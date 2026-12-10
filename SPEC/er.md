@@ -1,9 +1,11 @@
 # ER diagram (implemented schema)
 
-Reverse-engineered from `migrations/0001_init.sql`, `migrations/0002_meeting_next_on.sql`, `migrations/0003_notifications.sql`, `migrations/0004_invitations.sql`, `migrations/0005_notifications_recipient_unique.sql` and `migrations/0006_banned_phrases.sql` (D1 / SQLite). The design is in [requirements.md](../requirements.md) section 12.
+Reverse-engineered from `migrations/0001_init.sql`, `migrations/0002_meeting_next_on.sql`, `migrations/0003_notifications.sql`, `migrations/0004_invitations.sql`, `migrations/0005_notifications_recipient_unique.sql`, `migrations/0006_banned_phrases.sql`, `migrations/0007_weekly_retroactive.sql`, `migrations/0008_reply_manual_classification.sql`, `migrations/0009_draft_ai_body.sql`, `migrations/0010_workspace_store_profiles.sql` and `migrations/0011_lead_state_history.sql` (D1 / SQLite), applied in that order. The design is in [requirements.md](../requirements.md) section 12.
 
 - Timestamps are ISO 8601 text in JST; dates are `YYYY-MM-DD`.
 - No email, phone, reply body or free-text column exists (requirements 11.4). Reply text is classified and discarded.
+- Shop identity fields (trade name, industry, municipality) are stored per workspace in `workspace_store_profiles` (0010); the shared `stores` row keeps only the normalized URL for new stores.
+- `lead_state_history` (0011) keeps one row per lead state change, written in the same batch as the lead update; the weekly report reads the state at the end of the week from it.
 - Enumerations are enforced with CHECK constraints (lead states, roles, axes, channels, intents, and so on).
 
 ```mermaid
@@ -22,6 +24,7 @@ erDiagram
     users ||--o{ leads : assigned
     users ||--o{ weekly_reports : writes
     leads ||--o{ observations : has
+    leads ||--o{ lead_state_history : records
     leads ||--o{ diagnoses : has
     leads ||--o{ drafts : has
     leads ||--o{ contact_events : has
@@ -68,9 +71,9 @@ erDiagram
     }
     stores {
         text normalized_url PK
-        text trade_name
-        text industry
-        text municipality
+        text trade_name "NULL for stores registered after 0010; see workspace_store_profiles"
+        text industry "same"
+        text municipality "same"
     }
     workspace_store_profiles {
         text workspace_id PK, FK
@@ -195,6 +198,12 @@ erDiagram
         text used_at "NULL until accepted; set together with used_by"
         text used_by FK
     }
+    lead_state_history {
+        text id PK
+        text lead_id FK
+        text state "one of the 18 lead states"
+        text changed_at "UTC instant of the change; baseline rows of existing leads are dated 1970-01-01"
+    }
     workspace_banned_phrases {
         text workspace_id PK, FK
         text phrase PK "1 to 200 characters; default phrases stay in config/banned-phrases.json"
@@ -202,3 +211,18 @@ erDiagram
         text created_at
     }
 ```
+
+## Sources
+
+- `migrations/0001_init.sql`
+- `migrations/0002_meeting_next_on.sql`
+- `migrations/0003_notifications.sql`
+- `migrations/0004_invitations.sql`
+- `migrations/0005_notifications_recipient_unique.sql`
+- `migrations/0006_banned_phrases.sql`
+- `migrations/0007_weekly_retroactive.sql`
+- `migrations/0008_reply_manual_classification.sql`
+- `migrations/0009_draft_ai_body.sql`
+- `migrations/0010_workspace_store_profiles.sql`
+- `migrations/0011_lead_state_history.sql`
+- `src/core/types.ts` (`LEAD_STATES`)

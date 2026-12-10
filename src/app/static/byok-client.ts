@@ -1,6 +1,7 @@
 // Browser script for the personal AI keys (requirements 11.3), served same-origin as /assets/byok-client.js.
-// Keys live only in window.localStorage. The Settings part sends nothing. The only requests that carry a key are the
-// weekly summary POST and the message draft POST below, in request headers.
+// Keys live only in window.localStorage. The Settings part sends nothing. Only three requests carry a key, each in
+// request headers of one same-origin POST: the weekly summary POST and the message draft POST send the Gemini key and
+// model (X-Gemini-Key, X-Gemini-Model), and the reply classify POST (.../reply/classify) sends the Jev key (X-Jev-Key).
 // Labels and the storage key come from data attributes rendered by src/app/views/settings.tsx, so this file has no
 // user-facing text. The value of a key never goes into the DOM; the page only shows whether one is saved.
 import { BYOK_STORAGE_KEYS } from '../byok/keys';
