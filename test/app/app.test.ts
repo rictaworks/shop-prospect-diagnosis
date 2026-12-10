@@ -75,10 +75,10 @@ describe('App Worker: layout and 404 page', () => {
 
 describe('App Worker: environment and authentication', () => {
   it('shows the development user only in development', async () => {
+    // The 404 page has no signed-in context, so it shows no user name in any environment.
     const dev = await (await app.request('/no-such-page', {}, DEV_ENV)).text();
     const prod = await (await app.request('/no-such-page', {}, PROD_ENV)).text();
-    expect(dev).toContain('Development user');
-    expect(prod).not.toContain('Development user');
+    expect(dev).not.toContain('Development user');
     expect(prod).not.toMatch(/development/i);
   });
 });

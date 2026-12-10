@@ -6,7 +6,6 @@ import rawRules from '../../../config/rules.json';
 import rawLeadsConfig from '../../../config/leads.json';
 import { isSameOriginRequest } from '../auth/csrf';
 import { randomToken, sha256Hex } from '../auth/crypto';
-import { requireSession } from '../auth/session';
 import type { AuthEnvironment } from '../auth/bindings';
 import { loadRules, type Rules } from '../../core/config';
 import type { D1Like } from '../adapters/d1/database';
@@ -35,7 +34,7 @@ import { LeadsPage, type LeadFilterValues } from '../views/leads';
 import { LeadNewPage, type LeadFormValues } from '../views/lead-new';
 import { StatusPage } from '../views/status';
 import { t } from '../i18n';
-import { type AuthDeps, currentUser, nowJst, repositoryFor, shellOf } from './shared';
+import { type AuthDeps, currentUser, nowJst, repositoryFor, shellOf, sessionWithSidebar } from './shared';
 import type { Shell } from '../views/render';
 import type { Context } from 'hono';
 
@@ -161,7 +160,7 @@ function storeUrlErrorKey(error: StoreUrlError): string {
 
 export function createLeadRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
   const router = new Hono<AuthEnvironment>();
-  const session = requireSession(deps);
+  const session = sessionWithSidebar(deps);
   const leadsDb = (c: Context<AuthEnvironment>) => c.env.DB as unknown as D1Like;
 
   router.get('/workspaces/:id/leads', session, async (c) => {

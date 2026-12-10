@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import rawRules from '../../config/rules.json';
 import { loadRules } from '../../src/core/config';
+import { SETTINGS_CONFIG } from '../../src/app/settings/config';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   createGoogleKeys,
@@ -452,6 +453,69 @@ describe('personal AI keys (11.3)', () => {
     expect(script.match(/credentials: 'same-origin'/g)).toHaveLength(3);
     expect(script).toContain("credentials: 'same-origin'");
     expect(script).not.toMatch(/XMLHttpRequest|sendBeacon|WebSocket|\.submit\(/);
+  });
+});
+
+describe('AI provider data-use pages (11.3)', () => {
+  it('links each provider data-use page from the personal AI keys section', async () => {
+    const { rep, ws } = await setupTeam();
+    const html = await (await getPage(app(), env, settingsPath(ws), rep)).text();
+    expect(html).toContain('href="/settings/ai-terms/gemini"');
+    expect(html).toContain('href="/settings/ai-terms/jev"');
+  });
+
+  it('shows the Gemini data-use page with the Gemini terms link to a signed-in Rep', async () => {
+    const { rep } = await setupTeam();
+    const res = await getPage(app(), env, '/settings/ai-terms/gemini', rep);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('Gemini');
+    expect(html).toContain(`href="${SETTINGS_CONFIG.byok.providers.gemini.termsUrl}"`);
+    expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).toMatch(/<a href="https:\/\/aistudio\.google\.com\/docs\/terms"[^>]*target="_blank"/);
+    expect(html).toContain('weekly summary prompt');
+    expect(html).toContain('unpaid services');
+  });
+
+  it('shows the Jev data-use page with the Jev terms link', async () => {
+    const { rep } = await setupTeam();
+    const res = await getPage(app(), env, '/settings/ai-terms/jev', rep);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('Jev');
+    expect(html).toContain(`href="${SETTINGS_CONFIG.byok.providers.jev.termsUrl}"`);
+    expect(html).toContain('jev-1.13.0');
+    expect(html).toMatch(/<a href="https:\/\/typesafe\.ai\/legal\/privacy-policy"[^>]*target="_blank"/);
+    expect(html).toContain('does not store the reply body');
+    expect(html).toContain('does not train or fine-tune');
+  });
+
+  it('serves the data-use page to a signed-in user who is not a workspace member', async () => {
+    await setupTeam();
+    const outsider = await loginAs(app(), env, mock, 'outsider-2', 'Out');
+    const res = await getPage(app(), env, '/settings/ai-terms/gemini', outsider);
+    expect(res.status).toBe(200);
+  });
+
+  it('returns 404 for an unknown provider', async () => {
+    const { rep } = await setupTeam();
+    const res = await getPage(app(), env, '/settings/ai-terms/unknown', rep);
+    expect(res.status).toBe(404);
+  });
+
+  it('redirects a signed-out visitor to sign-in', async () => {
+    const res = await getPage(app(), env, '/settings/ai-terms/gemini');
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('/login');
+  });
+
+  it('has no form, no key input and no price or recommendation text', async () => {
+    const { rep } = await setupTeam();
+    const html = await (await getPage(app(), env, '/settings/ai-terms/gemini', rep)).text();
+    expect(html).not.toMatch(/<form[^>]*ai-terms/i);
+    expect(html).not.toMatch(/type="password"/i);
+    expect(html).not.toContain('id="byok-');
+    expect(html).not.toMatch(/\$\d|USD|per 1M|recommended|推奨|推定額|円/i);
   });
 });
 
