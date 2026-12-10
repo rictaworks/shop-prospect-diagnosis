@@ -35,5 +35,8 @@
       { "host": "twitter.com", "pathPrefix": "/" },
       { "host": "tiktok.com", "pathPrefix": "/" }
     ]
+  },
+  "reply": {
+    "maxLength": 2000
   }
 }

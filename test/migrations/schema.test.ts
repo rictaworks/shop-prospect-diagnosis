@@ -15,6 +15,7 @@ const MIGRATION = [
   '0005_notifications_recipient_unique.sql',
   '0006_banned_phrases.sql',
   '0007_weekly_retroactive.sql',
+  '0008_reply_manual_classification.sql',
 ]
   .map((name) => readFileSync(resolve(ROOT, 'migrations', name), 'utf8'))
   .join('\n');
@@ -350,6 +351,17 @@ describe('migrations/0001_init.sql: enumerations as CHECK constraints', () => {
       db.prepare(insert).run(`r${i}`, lead, intent, 0.9, 0.1, 'jev-1.13.0', 0, '2026-12-10T10:00:00+09:00');
     }
     expectRejected(insert, ['r-bad', lead, 'angry', 0.9, 0.1, 'jev-1.13.0', 0, '2026-12-10T10:00:00+09:00']);
+  });
+
+  it('accepts a manual classification (no scores, confirmed) and rejects inconsistent manual rows', () => {
+    const { lead } = seedLead();
+    const insert = `INSERT INTO reply_classifications
+      (id, lead_id, intent, confidence, stop_probability, model, human_confirmed, classified_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`;
+    db.prepare(insert).run('rm', lead, 'question', null, null, 'manual', 1, '2026-12-10T10:00:00+09:00');
+    expectRejected(insert, ['rm2', lead, 'question', 0.5, 0.1, 'manual', 1, '2026-12-10T10:00:00+09:00']);
+    expectRejected(insert, ['rm3', lead, 'question', null, null, 'manual', 0, '2026-12-10T10:00:00+09:00']);
+    expectRejected(insert, ['rm4', lead, 'question', null, null, 'jev-1.13.0', 0, '2026-12-10T10:00:00+09:00']);
   });
 
   it('restricts weekly report status and meeting outcome / lost reason to their lists', () => {

@@ -7,7 +7,6 @@ import type {
   DraftChannel,
   DraftResult,
   ObservationSet,
-  ReplyClassification,
   ReplyIntent,
   SenderProfile,
   ServiceCatalog,
@@ -59,7 +58,7 @@ export interface ReplyClassifierOutput {
   readonly intent: ReplyIntent;
   readonly confidence: number;
   readonly stopProbability: number;
-  readonly model: ReplyClassification['model'];
+  readonly model: 'jev-1.13.0';
 }
 
 /** F7: Jev (BYOK) classifies one reply. The reply text is sent for this call only. */

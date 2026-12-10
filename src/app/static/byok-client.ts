@@ -10,6 +10,61 @@ import { BYOK_STORAGE_KEYS } from '../byok/keys';
 export const SUMMARY_KEY_HEADER = 'X-Gemini-Key';
 export const SUMMARY_MODEL_HEADER = 'X-Gemini-Model';
 
+// Reply classification (requirements 7, 11.3). The Jev key is read from localStorage and sent only in this header of one
+// same-origin POST. The pasted reply travels in that request body and nowhere else: it is never put in a URL,
+// storage, a cookie or the page, and the box is cleared once the reply was classified.
+export const REPLY_KEY_HEADER = 'X-Jev-Key';
+
+const REPLY_SCRIPT = `
+(function () {
+  var button = document.getElementById('reply-classify');
+  if (!button) return;
+  var field = document.getElementById('reply-text');
+  var status = document.getElementById('reply-status');
+  var data = button.dataset;
+  function show(message) { status.textContent = message; }
+  function readBrowser(name) {
+    try { return window.localStorage.getItem(name) || ''; } catch (error) { return ''; }
+  }
+  var messages = {
+    key_missing: data.msgKeyMissing,
+    unsupported_model: data.msgKeyMissing,
+    auth_failed: data.msgAuth,
+    quota_exceeded: data.msgQuota,
+    provider_error: data.msgProvider
+  };
+  button.addEventListener('click', function () {
+    var text = field.value;
+    if (text.trim() === '') { show(data.msgEmpty); return; }
+    var headers = { 'Content-Type': 'application/json' };
+    headers[${JSON.stringify(REPLY_KEY_HEADER)}] = readBrowser(${JSON.stringify(BYOK_STORAGE_KEYS.jevKey)});
+    button.disabled = true;
+    show(data.msgWorking);
+    fetch(data.url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: headers,
+      body: JSON.stringify({ replyText: text })
+    }).then(function (response) {
+      return response.json().then(function (result) { return result; }, function () { return {}; });
+    }).then(function (result) {
+      if (result.status === 'ok') {
+        field.value = '';
+        window.location.assign(data.doneUrl);
+        return;
+      }
+      if (result.status === 'too_long') show(data.msgTooLong);
+      else if (result.status === 'error' && messages[result.reason]) show(messages[result.reason]);
+      else show(data.msgError);
+      button.disabled = false;
+    }).catch(function () {
+      show(data.msgError);
+      button.disabled = false;
+    });
+  });
+})();
+`;
+
 const SUMMARY_SCRIPT = `
 (function () {
   var button = document.getElementById('summary-generate');
@@ -184,4 +239,4 @@ const SETTINGS_SCRIPT = `
 })();
 `;
 
-export const BYOK_CLIENT_SCRIPT = `${SETTINGS_SCRIPT}\n${SUMMARY_SCRIPT}`;
+export const BYOK_CLIENT_SCRIPT = `${SETTINGS_SCRIPT}\n${SUMMARY_SCRIPT}\n${REPLY_SCRIPT}`;

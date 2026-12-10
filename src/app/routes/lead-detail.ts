@@ -3,6 +3,7 @@
 // only on own leads; an Owner reads them (any other Rep's lead: 404). Every POST checks the same-origin header.
 import type { Context } from 'hono';
 import { Hono } from 'hono';
+import type { Child } from 'hono/jsx';
 import rawRules from '../../../config/rules.json';
 import { evaluateChannels } from '../../core/channels';
 import { loadRules, type Rules } from '../../core/config';
@@ -35,6 +36,7 @@ import { D1LeadRepository, D1StoreRepository } from '../adapters/d1/leads';
 import { D1WorkspaceRepository } from '../adapters/d1/workspaces';
 import { htmlDocument } from '../views/render';
 import { LeadDetailPage } from '../views/lead-detail/page';
+import { renderLowerHalf } from './lead-lower-half';
 import { errorResponse, LEADS_CONFIG } from './leads';
 import { type AuthDeps, currentUser, nowJst, nowSeconds, repositoryFor, shellOf } from './shared';
 
@@ -82,7 +84,7 @@ async function loadContext(db: D1Like, workspaceId: string, lead: Lead): Promise
   };
 }
 
-interface Access {
+export interface Access {
   readonly role: 'Owner' | 'Rep';
   readonly workspace: { readonly id: string; readonly name: string };
   readonly lead: Lead;
@@ -90,7 +92,7 @@ interface Access {
 }
 
 /** Membership, then the lead's workspace, then the Rep rule. Anything missing is 404 (no existence leak). */
-async function resolveAccess(
+export async function resolveAccess(
   c: Context<AuthEnvironment>,
   workspaceId: string,
   leadId: string,
@@ -118,11 +120,13 @@ interface PageArgs {
   readonly values: RawObservationInput;
   readonly errors: readonly ObservationInputError[];
   readonly openedAt: number;
+  /** Lower half (reply, meeting brief and record), rendered by lead-lower-half. */
+  readonly lower: Child;
 }
 
 /** Renders the detail page for the stored lead state and the given observation values. */
 function renderPage(c: Context<AuthEnvironment>, shell: ReturnType<typeof shellOf>, args: PageArgs) {
-  const { access, context, now, saved, values, errors, openedAt } = args;
+  const { access, context, now, saved, values, errors, openedAt, lower } = args;
   const { lead, store } = access;
   const today = toJstCalendarDate(now);
   const evaluation = evaluateLead({
@@ -163,6 +167,7 @@ function renderPage(c: Context<AuthEnvironment>, shell: ReturnType<typeof shellO
       eligibility: evaluation.eligibility,
       diagnosis: evaluation.diagnosis,
       channels,
+      lower,
     }),
   );
 }
@@ -187,6 +192,15 @@ export function createLeadDetailRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
       values: observationSetToInput(context.observations),
       errors: [],
       openedAt: nowSeconds(deps),
+      lower: await renderLowerHalf({
+        db,
+        shell,
+        access,
+        observations: context.observations,
+        catalog: context.catalog,
+        today: toJstCalendarDate(nowJst(deps)),
+        notice: c.req.query('notice'),
+      }),
     });
   });
 
@@ -221,6 +235,15 @@ export function createLeadDetailRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
         values: raw,
         errors: parsed.errors,
         openedAt: nowSeconds(deps),
+        lower: await renderLowerHalf({
+          db,
+          shell,
+          access,
+          observations: context.observations,
+          catalog: context.catalog,
+          today,
+          notice: undefined,
+        }),
       });
     }
 
