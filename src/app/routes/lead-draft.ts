@@ -576,7 +576,7 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
   });
 
   // First contact by phone or visit (4.6, issue 55). No message is written: the Rep records the day only, and the lead
-  // moves to Contacted. The store must be usable by phone or visit (eligible) and its diagnosis must be stored and valid.
+  // moves to Contacted. The store must be usable by phone or visit (eligible) and its diagnosis must be valid, a fit and have a buildable brief.
   router.post('/workspaces/:id/leads/:leadId/contact/phone-visit', session, async (c) => {
     const guarded = await guardRepAction(c, (shell) => pageFailure(c, shell));
     if (guarded instanceof Response) return guarded;
@@ -588,9 +588,8 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
     const now = nowJst(deps);
     const db = c.env.DB as unknown as D1Like;
     const context = await loadContext(db, workspaceId, access.lead);
-    const { evaluation, channels } = evaluateStored(access, context, now);
-    const phoneUsable = channels.channels.some((entry) => entry.channel === 'phone_visit' && entry.available);
-    if (!phoneUsable || evaluation.diagnosis === null || evaluation.diagnosis.status === 'expired') return failure('conflict');
+    const { evaluation } = evaluateStored(access, context, now);
+    if (!phoneVisitUsable(access, context, now) || evaluation.diagnosis?.status !== 'valid') return failure('conflict');
 
     let result: ReturnType<typeof transitionLead>;
     try {

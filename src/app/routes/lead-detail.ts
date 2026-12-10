@@ -11,6 +11,7 @@ import { ownHostOf, type EvidencePolicy, type HostRule } from '../../core/eviden
 import { diagnose, type DiagnoseOutcome } from '../../core/diagnose';
 import { evaluateLead } from '../../core/lead-evaluation';
 import { toJstCalendarDate } from '../../core/lead-state';
+import { buildMeetingBrief, MeetingBriefError } from '../../core/meeting-brief';
 import {
   observationSetToInput,
   parseObservationInput,
@@ -180,12 +181,28 @@ export function evaluateStored(access: Access, context: LeadContext, now: string
 
 /**
  * True when a phone or visit contact can be recorded now (4.6): the channel is usable (E1 is no, so the store is
- * eligible) and a stored diagnosis is still valid. The record route enforces the same rule.
+ * eligible), the diagnosis is valid and a fit (the brief is the only material for this contact, so it must build).
+ * The record route enforces the same rule.
  */
 export function phoneVisitUsable(access: Access, context: LeadContext, now: string): boolean {
   const { evaluation, channels } = evaluateStored(access, context, now);
   const channelUsable = channels.channels.some((entry) => entry.channel === 'phone_visit' && entry.available);
-  return channelUsable && evaluation.diagnosis !== null && evaluation.diagnosis.status !== 'expired';
+  if (!channelUsable || evaluation.diagnosis === null || evaluation.diagnosis.status !== 'valid') return false;
+  const { diagnosis } = evaluation.diagnosis;
+  if (diagnosis.fit.status !== 'fit') return false;
+  try {
+    buildMeetingBrief({
+      diagnosis,
+      services: context.catalog,
+      observations: context.observations,
+      municipality: access.store.municipality,
+    });
+    return true;
+  } catch (error) {
+    // A diagnosis with unconfirmed evidence has no brief, so there is nothing to contact the store with.
+    if (error instanceof MeetingBriefError) return false;
+    throw error;
+  }
 }
 
 /** Renders the detail page for the stored lead state and the given observation values. */

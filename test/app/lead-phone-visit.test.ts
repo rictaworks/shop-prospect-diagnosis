@@ -49,6 +49,14 @@ function seedEligibleDiagnosis(f: Fixture, leadId: string): void {
   seedDiagnosis(f, leadId);
 }
 
+/** Eligible, with observations that confirm no issue on any axis: the diagnosis is valid but not a fit (no primary axis). */
+function seedNotFit(f: Fixture, leadId: string): void {
+  seedEligible(f, leadId);
+  f.db
+    .prepare('INSERT INTO observations (id, lead_id, item_id, value, evidence_url, observed_on) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(`${leadId}:D1`, leadId, 'D1', '"yes"', 'https://maps.google.com/?cid=1', '2026-12-08');
+}
+
 function lead(state: LeadState, overrides: Partial<Lead> = {}): Lead {
   return {
     id: 'lead-1',
@@ -166,6 +174,13 @@ describe('phone or visit contact screens (4.6, 8)', () => {
     }
   });
 
+  it('shows no contact form when the diagnosis is not a fit, so there is no brief to use', async () => {
+    const leadId = fx.seedLead({ state: 'Candidate' });
+    seedNotFit(fx, leadId);
+    const html = await (await getAs(fx, detailPath(leadId), REP_A)).text();
+    expect(html).not.toContain(`action="${path(leadId)}"`);
+  });
+
   it('shows no contact form to an Owner or after the first contact', async () => {
     const candidate = fx.seedLead({ state: 'Candidate' });
     seedEligibleDiagnosis(fx, candidate);
@@ -214,6 +229,14 @@ describe('record a phone or visit contact', () => {
     const leadId = fx.seedLead({ state: 'Candidate' });
     expect((await postFormAs(fx, path(leadId), REP_A, { date: '2026-12-10' })).status).toBe(409);
     expect(leadRow(fx, leadId).state).toBe('Candidate');
+  });
+
+  it('refuses a lead whose diagnosis is not a fit (no primary axis), and writes nothing', async () => {
+    const leadId = fx.seedLead({ state: 'Candidate' });
+    seedNotFit(fx, leadId);
+    expect((await postFormAs(fx, path(leadId), REP_A, { date: '2026-12-10' })).status).toBe(409);
+    expect(leadRow(fx, leadId).state).toBe('Candidate');
+    expect(rowsOf(fx, 'contact_events')).toHaveLength(0);
   });
 
   it('refuses a lead whose E1 is yes or unobserved, and writes nothing (4.6)', async () => {
