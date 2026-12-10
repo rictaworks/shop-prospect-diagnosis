@@ -83,3 +83,35 @@ export function evaluateLead(input: LeadEvaluationInput): LeadEvaluation {
 
   return { lead, eligibility, diagnosis };
 }
+
+export interface ServiceFitChangeInput {
+  /** The lead as stored before the service definition change. */
+  readonly lead: Lead;
+  /** The lead's diagnosis under the new catalog. An expired diagnosis judges nothing. */
+  readonly diagnosis: DiagnoseOutcome;
+  /** Injected clock, used only for the transition context. */
+  readonly now: Instant;
+  readonly rules: Rules;
+}
+
+/**
+ * The lead after a service definition change (requirements 4.5, 6.1). Only NotFit and Candidate leads are
+ * judged again: a NotFit lead returns to Candidate and is diagnosed with the new catalog, and a Candidate
+ * that is now not fit becomes NotFit. Any other state, and an expired diagnosis, leaves the lead unchanged.
+ * Pure: the caller persists the returned lead when its state differs from the stored one.
+ */
+export function applyServiceFitChange(input: ServiceFitChangeInput): Lead {
+  const { diagnosis, now, rules } = input;
+  const context = { now, rules };
+  let lead = input.lead;
+  if (lead.state !== 'NotFit' && lead.state !== 'Candidate') return lead;
+  if (diagnosis.status !== 'valid') return lead;
+
+  if (lead.state === 'NotFit') {
+    lead = transitionLead(lead, { type: 'observations_or_catalog_changed' }, context).lead;
+  }
+  if (lead.state === 'Candidate' && diagnosis.diagnosis.fit.status === 'not_fit') {
+    lead = transitionLead(lead, { type: 'diagnosed', fitStatus: 'not_fit' }, context).lead;
+  }
+  return lead;
+}
