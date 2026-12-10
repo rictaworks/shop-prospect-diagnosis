@@ -21,6 +21,8 @@ With `APP_ENV=development` (set in `.dev.vars` for `wrangler dev`) every request
 | Members | `/workspaces/:id/members` | Owner: create invitation links, remove Reps |
 | Invitation | `/invite/:token` | Accept an invitation (sign-in required, Turnstile) |
 | Stop contact | `/opt-out?token=...` | Public (no sign-in): a shop owner stops contact with one button (Turnstile); `POST /opt-out` records it |
+| Leads | `/workspaces/:id/leads` | Lead list with filters (state, primary issue, due date, store name); a Rep sees own leads, an Owner sees all |
+| New lead | `/workspaces/:id/leads/new` | Rep only: register a store from its own-site or Google Maps URL (`POST` creates a Candidate lead) |
 
 ## API
 
