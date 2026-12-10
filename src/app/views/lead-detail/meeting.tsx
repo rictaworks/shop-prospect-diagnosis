@@ -3,6 +3,7 @@ import {
   LOST_REASONS,
   MEETING_RESULTS,
   type LeadState,
+  type LostReason,
   type MeetingBrief,
 } from '../../../core/types';
 import type { MeetingRecord } from '../../adapters/d1/leads';
@@ -53,6 +54,8 @@ export interface MeetingPanelProps {
   /** The phone or visit channel is usable and a valid diagnosis is stored (4.6). The contact form needs both. */
   readonly phoneVisitUsable: boolean;
   readonly meetings: readonly MeetingRecord[];
+  /** The reason of a no-progress loss (Engaged closed as lost without a meeting), or null when there is none. */
+  readonly noProgressReason: LostReason | null;
   readonly paths: { readonly schedule: string; readonly held: string; readonly outcome: string; readonly contact: string };
 }
 
@@ -316,7 +319,18 @@ const MeetingList: FC<{ shell: Shell; meetings: readonly MeetingRecord[] }> = ({
   );
 };
 
-export const MeetingPanel: FC<MeetingPanelProps> = ({ shell, canAct, state, today, brief, showBrief, phoneVisitUsable, meetings, paths }) => {
+export const MeetingPanel: FC<MeetingPanelProps> = ({
+  shell,
+  canAct,
+  state,
+  today,
+  brief,
+  showBrief,
+  phoneVisitUsable,
+  meetings,
+  noProgressReason,
+  paths,
+}) => {
   const t = shell.t;
   return (
     <section class={classes('card', 'panel', 'meeting-card')} aria-labelledby="meeting-heading">
@@ -332,6 +346,12 @@ export const MeetingPanel: FC<MeetingPanelProps> = ({ shell, canAct, state, toda
       ) : null}
       <h3 class={classes('panel-title', 'obs-section')}>{t('meeting.record.heading')}</h3>
       <MeetingList shell={shell} meetings={meetings} />
+      {state === 'Lost' && noProgressReason !== null ? (
+        <p>
+          {t('meeting.noProgress.recorded')}
+          <span class="muted"> · {t(`meeting.lostReason.${noProgressReason}`)}</span>
+        </p>
+      ) : null}
       {canAct ? (
         <div class="meeting-forms">
           {phoneVisitUsable && PHONE_VISIT_STATES.includes(state) ? <ContactForm shell={shell} action={paths.contact} today={today} /> : null}

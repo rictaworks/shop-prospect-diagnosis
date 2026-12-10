@@ -764,7 +764,8 @@ export class D1LeadRepository {
    * Records a first contact made by phone or visit (4.6): the lead moves and the contact event is appended as ONE
    * D1 batch. The lead UPDATE is the claim (it matches only while the lead is still in `expectedState`); when it
    * does not match, the event is not written and this returns false. The event kind is `sent_initial` because the
-   * contact opens the contact round; it has no draft and no sent text.
+   * contact opens the contact round; it has no draft and no sent text. Unsent active drafts of the lead are voided in
+   * the same batch (kept, not deleted), as when a draft is marked sent.
    */
   async recordPhoneVisitContact(
     workspaceId: string,
@@ -803,6 +804,13 @@ export class D1LeadRepository {
            SELECT ?, ?, 'sent_initial', 'phone_visit', ?, ? WHERE changes() = 1`,
         )
         .bind(input.eventId, leadId, assertCalendarDate(input.occurredOn, 'occurredOn'), at),
+      // The contact closes the first-message round: an unsent draft of it must never be sent afterwards (for example
+      // as follow-up 1). Voided rows are kept. Gated on the event insert, so a failed claim voids nothing.
+      this.db
+        .prepare(
+          "UPDATE drafts SET status = 'voided' WHERE lead_id = ? AND sent_at IS NULL AND status = 'active' AND changes() = 1",
+        )
+        .bind(leadId),
     ]);
     const claimed = changesOf(results[0]) === 1;
     if (claimed && changesOf(results[2]) !== 1) throw new NotInWorkspaceError('lead', leadId);

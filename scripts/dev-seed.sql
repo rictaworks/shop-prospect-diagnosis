@@ -28,7 +28,8 @@ INSERT OR IGNORE INTO sender_profiles (workspace_id, business_name, address_or_u
 VALUES ('dev-workspace', 'Sample Sender Co.', 'https://sender.example.com', 'https://sender.example.com/contact');
 
 -- Issue 18 (reply, stop flow, meeting brief and record): leads for the Rep to work through. Unlike the rows above,
--- the leads are upserted so that running this file again puts them back into their starting state.
+-- the leads are upserted (and their state history reset) so that running this file again puts them back into their
+-- starting state.
 -- dev-lead-flow: Contacted, with a stored diagnosis (Discovery is the primary issue) so the meeting brief can be shown.
 -- dev-lead-stop: MeetingSet, to try "Stop contact" and the meeting-cancel notice.
 INSERT OR IGNORE INTO stores (normalized_url) VALUES ('flow-shop.example.jp');
@@ -45,7 +46,11 @@ ON CONFLICT (id) DO UPDATE SET state = excluded.state, next_due_on = excluded.ne
 INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, next_due_on, dormant_count, optout_token_hash, recorded_at)
 VALUES ('dev-lead-stop', 'dev-workspace', 'stop-shop.example.jp', 'development-rep', 'MeetingSet', NULL, 0, 'dev-seed-hash-stop', '2026-12-01T00:00:00.000Z')
 ON CONFLICT (id) DO UPDATE SET state = excluded.state, next_due_on = excluded.next_due_on, dormant_count = 0, recorded_at = excluded.recorded_at;
--- The state history (migration 0011) holds the seeded state as the lead's baseline.
+-- The state history (migration 0011) holds the seeded state as the lead's baseline. The weekly report reads a lead's
+-- state from its newest history row, so on a re-run the rows the app added later for these two leads are removed
+-- (only rows of the seeded dev leads) and the baseline is the only history left, matching leads.state again.
+DELETE FROM lead_state_history
+WHERE lead_id IN ('dev-lead-flow', 'dev-lead-stop') AND id NOT IN ('dev-hist-flow', 'dev-hist-stop');
 INSERT INTO lead_state_history (id, lead_id, state, changed_at)
 VALUES ('dev-hist-flow', 'dev-lead-flow', 'Contacted', '2026-12-01T00:00:00.000Z')
 ON CONFLICT (id) DO UPDATE SET state = excluded.state, changed_at = excluded.changed_at;

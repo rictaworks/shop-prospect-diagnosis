@@ -923,6 +923,27 @@ describe('claims re-entered for an edited or hand-written text (requirements 5.2
     expect(leadRow(leadId).state).toBe('Candidate');
   });
 
+  // Issue 75: a sentence missing from the text is told apart from an unconfirmed observation on the page.
+  it('says that the sentence is not in the text when a re-entered claim sentence is missing', async () => {
+    const { leadId, draftId, body } = await handWritten();
+    const edited = `${withProse(body)}\n${HAND_SENTENCE}`;
+    await post(savePath(leadId, draftId), REP_A, { body: edited, ...claimForm('Not written in the text.', 'D3', '') });
+    const html = await (await get(detail(leadId), REP_A)).text();
+    expect(html).toContain(en['leads.draft.where.sentenceMissing']);
+    expect(leadRow(leadId).state).toBe('Candidate');
+  });
+
+  it('does not say that the sentence is missing when the claim cites an unconfirmed observation', async () => {
+    const leadId = await diagnosedLead({ A1: 'unconfirmed' });
+    await post(`${detail(leadId)}/draft/manual`, REP_A, { channel: 'contact_form' });
+    const [row] = draftRows(leadId);
+    const edited = `${withProse(row?.body ?? '')}\n${HAND_SENTENCE}`;
+    await post(savePath(leadId, row?.id ?? ''), REP_A, { body: edited, ...claimForm(HAND_SENTENCE, 'A1', '') });
+    const html = await (await get(detail(leadId), REP_A)).text();
+    expect(html).toContain(en['leads.draft.check.evidence']);
+    expect(html).not.toContain(en['leads.draft.where.sentenceMissing']);
+  });
+
   it('a malformed figure is a bad request and nothing is written', async () => {
     const { leadId, draftId, body } = await handWritten();
     const res = await post(savePath(leadId, draftId), REP_A, {
@@ -931,5 +952,53 @@ describe('claims re-entered for an edited or hand-written text (requirements 5.2
     });
     expect(res.status).toBe(400);
     expect(draftRows(leadId)[0]?.body).toBe(body);
+  });
+});
+
+// Issue 75: a phone or visit first contact closes the first-message round. An unsent first-message draft is voided
+// (kept, never deleted), so it can never be marked sent later as follow-up 1 (5.4, 6.2).
+describe('phone or visit contact on a Ready lead (issue 75)', () => {
+  const sentPath = (leadId: string, draftId: string) => `${detail(leadId)}/draft/${draftId}/sent`;
+
+  async function readyLeadWithDraft(): Promise<{ leadId: string; draftId: string }> {
+    const leadId = await diagnosedLead();
+    script = [aiDraft()];
+    await generate(leadId, 'contact_form');
+    expect(leadRow(leadId).state).toBe('Ready');
+    return { leadId, draftId: draftRows(leadId)[0]?.id ?? '' };
+  }
+
+  it('voids the unsent first-message draft, which can then not be marked sent as follow-up 1', async () => {
+    const { leadId, draftId } = await readyLeadWithDraft();
+    const res = await post(`${detail(leadId)}/contact/phone-visit`, REP_A, { date: '2026-12-10' });
+    expect(res.status).toBe(303);
+    expect(leadRow(leadId).state).toBe('Contacted');
+    expect(draftRows(leadId)).toMatchObject([{ id: draftId, status: 'voided', sent_at: null }]);
+
+    // The first follow-up falls due; the old first-message draft must still be refused.
+    db.prepare('UPDATE contact_events SET occurred_on = ? WHERE lead_id = ?').run('2026-12-01', leadId);
+    db.prepare('UPDATE leads SET next_due_on = ? WHERE id = ?').run('2026-12-08', leadId);
+    expect((await post(sentPath(leadId, draftId), REP_A, {})).status).toBe(409);
+    expect(leadRow(leadId).state).toBe('Contacted');
+    expect(db.prepare("SELECT COUNT(*) AS n FROM contact_events WHERE lead_id = ? AND kind = 'sent_follow_up'").get(leadId)).toEqual({ n: 0 });
+  });
+
+  it('keeps the draft active when the contact is refused', async () => {
+    const { leadId, draftId } = await readyLeadWithDraft();
+    expect((await post(`${detail(leadId)}/contact/phone-visit`, REP_A, { date: '2026-12-11' })).status).toBe(400);
+    db.prepare("UPDATE leads SET state = 'Contacted' WHERE id = ?").run(leadId);
+    expect((await post(`${detail(leadId)}/contact/phone-visit`, REP_A, { date: '2026-12-10' })).status).toBe(409);
+    expect(draftRows(leadId)).toMatchObject([{ id: draftId, status: 'active', sent_at: null }]);
+  });
+});
+
+// Issue 75: the draft request carries the values code calculates from the observations (5.2, 5.3), so the model never
+// has to work them out. D4 (last post 2026-12-01, observed 2026-12-08) gives 7 days.
+describe('calculated values in the draft request (issue 75)', () => {
+  it('passes the calculated figures of the primary-axis observations to the drafter', async () => {
+    const leadId = await diagnosedLead();
+    script = [aiDraft()];
+    expect((await generate(leadId, 'contact_form')).status).toBe(200);
+    expect(calls[0]?.request.calculatedFigures).toEqual({ D4: [7] });
   });
 });

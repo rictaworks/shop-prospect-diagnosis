@@ -4,6 +4,8 @@ import rawRules from '../../config/rules.json';
 import { loadRules, type Rules } from '../../src/core/config';
 import { LeadTransitionError, transitionLead, type LeadTransitionContext } from '../../src/core/lead-state';
 import type { Lead, LeadState } from '../../src/core/types';
+import type { ReplyClassifier } from '../../src/core/ports';
+import { JevReplyClassifier } from '../../src/app/adapters/jev';
 import {
   OUTSIDER,
   OWNER,
@@ -14,6 +16,7 @@ import {
   getAs,
   leadRow,
   postFormAs,
+  postJsonAs,
   rowsOf,
   seedDiagnosis,
   type Fixture,
@@ -272,5 +275,99 @@ describe('record a phone or visit contact', () => {
     expect((await postFormAs(fx, path(leadId), OWNER, form)).status).toBe(403);
     expect(leadRow(fx, leadId).state).toBe('Candidate');
     expect(rowsOf(fx, 'contact_events')).toHaveLength(0);
+  });
+});
+
+// Issue 75: a phone or visit first contact is a real send. It is measured as 'sent' on the phone/visit channel (11.6),
+// and a reply to it is recorded, classified and measured like any other reply (4.6, 6.2, 7).
+describe('measurement and replies after a phone or visit contact (issue 75)', () => {
+  function metricRows(leadId: string): { name: string; payload: string }[] {
+    return fx.db.prepare('SELECT name, payload FROM metric_events WHERE lead_id = ? ORDER BY rowid').all(leadId) as {
+      name: string;
+      payload: string;
+    }[];
+  }
+
+  /** A Candidate lead with a valid fit diagnosis, first contacted by phone or visit today. */
+  async function phoneContacted(): Promise<string> {
+    const leadId = fx.seedLead({ state: 'Candidate' });
+    seedEligibleDiagnosis(fx, leadId);
+    expect((await postFormAs(fx, path(leadId), REP_A, { date: '2026-12-10' })).status).toBe(303);
+    return leadId;
+  }
+
+  function classifierAnswering(intent: string, confidence: number): ReplyClassifier {
+    const answer = JSON.stringify({
+      model: 'jev-1.13.0',
+      answers: {
+        intent: { type: 'choice', choice: intent, confidence },
+        stop_request: { type: 'noul', noul: 0.01 },
+      },
+    });
+    return new JevReplyClassifier({
+      fetch: (() => Promise.resolve(new Response(answer, { status: 200 }))) as unknown as typeof fetch,
+      timeoutMs: 1000,
+    });
+  }
+
+  it('records one sent measurement on the phone/visit channel with the diagnosis primary axis', async () => {
+    const leadId = await phoneContacted();
+    expect(metricRows(leadId)).toEqual([{ name: 'sent', payload: '{"channel":"phone_visit","primaryAxis":"discovery"}' }]);
+  });
+
+  it('records no sent measurement when the contact is refused', async () => {
+    const leadId = await phoneContacted();
+    expect((await postFormAs(fx, path(leadId), REP_A, { date: '2026-12-10' })).status).toBe(409);
+    const bad = fx.seedLead({ state: 'Candidate' });
+    seedEligibleDiagnosis(fx, bad);
+    expect((await postFormAs(fx, path(bad), REP_A, { date: '2026-12-11' })).status).toBe(400);
+    expect(metricRows(leadId).filter((row) => row.name === 'sent')).toHaveLength(1);
+    expect(metricRows(bad)).toEqual([]);
+  });
+
+  it('a reply the rep resolves as interested is recorded: Engaged, follow-ups cancelled, replied measured on phone/visit', async () => {
+    const leadId = await phoneContacted();
+    const res = await postFormAs(fx, `${detailPath(leadId)}/reply/resolve`, REP_A, { choice: 'interested' });
+    expect(res.status).toBe(303);
+    expect(leadRow(fx, leadId)).toEqual({ state: 'Engaged', next_due_on: null });
+    expect(
+      fx.db.prepare("SELECT COUNT(*) AS n FROM contact_events WHERE lead_id = ? AND kind = 'reply_recorded'").get(leadId),
+    ).toEqual({ n: 1 });
+    expect(
+      fx.db.prepare("SELECT model FROM reply_classifications WHERE lead_id = ?").all(leadId),
+    ).toEqual([{ model: 'manual' }]);
+    expect(metricRows(leadId).filter((row) => row.name === 'replied')).toEqual([
+      { name: 'replied', payload: '{"channel":"phone_visit","primaryAxis":"discovery"}' },
+    ]);
+    const counts = metricRows(leadId).reduce<Record<string, number>>((acc, row) => {
+      acc[row.name] = (acc[row.name] ?? 0) + 1;
+      return acc;
+    }, {});
+    expect(counts.replied ?? 0).toBeLessThanOrEqual(counts.sent ?? 0);
+  });
+
+  it('a reply Jev classifies as interested is recorded and measured on phone/visit', async () => {
+    const leadId = await phoneContacted();
+    const res = await postJsonAs(
+      fx,
+      `${detailPath(leadId)}/reply/classify`,
+      REP_A,
+      { replyText: 'phone reply' },
+      { classifier: classifierAnswering('interested', 0.9), key: 'jev-key-123' },
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: 'ok', action: 'mark_engaged' });
+    expect(leadRow(fx, leadId)).toEqual({ state: 'Engaged', next_due_on: null });
+    expect(metricRows(leadId).filter((row) => row.name === 'replied')).toEqual([
+      { name: 'replied', payload: '{"channel":"phone_visit","primaryAxis":"discovery"}' },
+    ]);
+  });
+
+  it('a declined reply moves the lead to Declined and writes the stop ledger', async () => {
+    const leadId = await phoneContacted();
+    const res = await postFormAs(fx, `${detailPath(leadId)}/reply/resolve`, REP_A, { choice: 'decline' });
+    expect(res.status).toBe(303);
+    expect(leadRow(fx, leadId).state).toBe('Declined');
+    expect(rowsOf(fx, 'opt_outs')).toHaveLength(1);
   });
 });

@@ -282,6 +282,11 @@ export interface Violation {
   readonly claimIndex?: number;
   /** Category of the banned phrase, when the rule is banned_phrase. */
   readonly bannedCategory?: BannedPhraseCategory;
+  /**
+   * Why an evidence violation was raised, when it is not the cited observation: the claim's sentence is not in the
+   * text (deleted, changed or empty). Absent for an unknown or unconfirmed observation.
+   */
+  readonly reason?: 'sentence_missing';
 }
 
 export type ValidationResult =

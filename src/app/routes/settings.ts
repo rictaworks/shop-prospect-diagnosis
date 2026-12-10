@@ -14,6 +14,7 @@ import type { AuthEnvironment } from '../auth/bindings';
 import { isSameOriginRequest } from '../auth/csrf';
 import { BYOK_CLIENT_SCRIPT } from '../static/byok-client';
 import { recalculateServiceFit } from '../settings/service-fit';
+import { recordFitJudgement } from '../adapters/d1/metrics';
 import { SETTINGS_CONFIG } from '../settings/config';
 import {
   parseBannedPhrase,
@@ -147,7 +148,11 @@ export function createSettingsRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
     await settings.voidUnsentDrafts(workspaceId);
     const catalog = await workspaces.listServiceOfferings(workspaceId);
     await recalculateServiceFit(
-      { leads: new D1LeadRepository(db), stores: new D1StoreRepository(db) },
+      {
+        leads: new D1LeadRepository(db),
+        stores: new D1StoreRepository(db),
+        recordFit: (workspace, leadId, fit, occurredAt) => recordFitJudgement(db, { workspaceId: workspace, leadId, fit, occurredAt }),
+      },
       { workspaceId, catalog, rules, createdAt: nowJst(deps) as Instant, newId: () => crypto.randomUUID() },
     );
     return c.redirect(`/workspaces/${workspaceId}/settings?saved=service`, 303);

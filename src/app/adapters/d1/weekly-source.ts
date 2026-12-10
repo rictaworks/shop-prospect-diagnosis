@@ -16,6 +16,7 @@ import {
   AXES,
   CHANNELS,
   ELIGIBILITY_EXCLUSION_REASONS,
+  LOST_REASONS,
   OPT_OUT_SOURCES,
   type Axis,
   type CalendarDate,
@@ -23,6 +24,7 @@ import {
   type ExclusionReason,
   type Instant,
   type LeadState,
+  type LostReason,
   type OptOutSource,
   type ReplyIntent,
   type WeeklyAggregates,
@@ -68,6 +70,10 @@ function isExclusionReason(value: unknown): value is ExclusionReason {
   return typeof value === 'string' && (ELIGIBILITY_EXCLUSION_REASONS as readonly string[]).includes(value);
 }
 
+function isLostReason(value: unknown): value is LostReason {
+  return typeof value === 'string' && (LOST_REASONS as readonly string[]).includes(value);
+}
+
 function reasonOf(payload: string): unknown {
   return (JSON.parse(payload) as { reason?: unknown }).reason;
 }
@@ -84,6 +90,7 @@ export class D1WeeklyAggregateSource {
       ...(await this.replies(workspaceId, repSub)),
       ...(await this.meetings(workspaceId, repSub)),
       ...(await this.stopRequests(workspaceId, repSub)),
+      ...(await this.noProgressLosses(workspaceId, repSub)),
     ];
     const report = buildWeeklyReport({
       weekStart,
@@ -361,6 +368,27 @@ export class D1WeeklyAggregateSource {
         occurredAt: row.occurred_at,
         recordedAt: row.occurred_at,
         payload: { kind: 'lead', event: { type: 'stop_requested', source } },
+      };
+    });
+  }
+  // An Engaged lead closed as lost without a meeting (6.1): its reason is in the no_progress_lost measurement, written
+  // by the no-progress route exactly when the lead moved to Lost. It counts in lost-by-reason, not as a meeting outcome.
+  private async noProgressLosses(workspaceId: string, repSub: string): Promise<WeeklyEventRecord[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT m.lead_id, m.payload, m.occurred_at FROM metric_events m JOIN leads l ON l.id = m.lead_id
+         WHERE l.workspace_id = ? AND l.rep_sub = ? AND m.name = 'no_progress_lost'`,
+      )
+      .bind(workspaceId, repSub)
+      .all<{ lead_id: string; payload: string; occurred_at: string }>();
+    return results.map((row): WeeklyEventRecord => {
+      const reason = reasonOf(row.payload);
+      if (!isLostReason(reason)) throw new TypeError('metric_event:invalid_lost_reason');
+      return {
+        leadId: row.lead_id,
+        occurredAt: row.occurred_at,
+        recordedAt: row.occurred_at,
+        payload: { kind: 'lead', event: { type: 'no_progress_lost', reason } },
       };
     });
   }

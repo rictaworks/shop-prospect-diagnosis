@@ -202,6 +202,14 @@ export function createLeadMeetingRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
       dormantCount: next.dormantCount,
     });
     if (!moved) return failure('conflict');
+    // The reason is kept for the weekly lost-by-reason count (9) and the lead page; there is no meeting row to hold it.
+    await recordMetricEvent(db, {
+      id: crypto.randomUUID(),
+      workspaceId,
+      leadId: lead.id,
+      event: { name: 'no_progress_lost', payload: { reason } },
+      occurredAt: now,
+    });
     return c.redirect(`/workspaces/${workspaceId}/leads/${lead.id}`, 303);
   });
 

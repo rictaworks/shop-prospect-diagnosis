@@ -66,6 +66,7 @@ function violationView(violation: Violation, claims: readonly Claim[]): Violatio
     bannedCategory: violation.bannedCategory,
     claimNumber: violation.claimIndex === undefined ? undefined : violation.claimIndex + 1,
     claimSentence: claim?.sentence,
+    reason: violation.reason,
   };
 }
 

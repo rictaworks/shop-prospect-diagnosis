@@ -351,10 +351,12 @@
   "dashboard.replies.reason.low_confidence": "Low confidence",
   "dashboard.replies.reason.unclassified": "Not classified yet",
   "dashboard.replies.reason.decline": "Possible decline",
+  "dashboard.replies.reason.other": "Classified as other",
   "dashboard.replies.next.possible_stop_request": "Follow-ups are paused. Open the lead and confirm whether the store asked you to stop.",
   "dashboard.replies.next.low_confidence": "The classification is not certain. Open the lead and classify the reply by hand.",
   "dashboard.replies.next.unclassified": "Open the lead and classify the reply by hand.",
   "dashboard.replies.next.decline": "Open the lead and confirm the decline.",
+  "dashboard.replies.next.other": "The reply did not fit any category. Open the lead and classify the reply by hand.",
   "dashboard.openLead": "Open lead",
   "dashboard.notifications.heading": "Notifications",
   "dashboard.notifications.empty": "No unread notifications.",
@@ -649,6 +651,7 @@
   "leads.draft.where.claim": "Claim",
   "leads.draft.where.category": "Banned phrase type",
   "leads.draft.where.text": "Message text",
+  "leads.draft.where.sentenceMissing": "This sentence is not in the text. Enter it in the text exactly as written, or remove the claim.",
   "leads.draft.where.length": "Length",
   "leads.draft.bannedCategory.guarantee": "Guarantee of results",
   "leads.draft.bannedCategory.review_manipulation": "Review manipulation",
@@ -690,5 +693,6 @@
   "meeting.noProgress.hint": "Use this when the store shows no progress after the reply. Pick one reason from the list. There is no free-text field.",
   "meeting.noProgress.reason": "Lost reason",
   "meeting.noProgress.reasonChoose": "Select a reason",
-  "meeting.noProgress.submit": "Mark as lost"
+  "meeting.noProgress.submit": "Mark as lost",
+  "meeting.noProgress.recorded": "Closed as lost (no progress)"
 }

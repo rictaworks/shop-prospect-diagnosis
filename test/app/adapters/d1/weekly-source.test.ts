@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { D1LeadRepository, D1StoreRepository, type LeadStatusPatch } from '../../../../src/app/adapters/d1/leads';
+import { recordMetricEvent } from '../../../../src/app/adapters/d1/metrics';
 import { D1WeeklyAggregateSource } from '../../../../src/app/adapters/d1/weekly-source';
 import { D1WorkspaceRepository } from '../../../../src/app/adapters/d1/workspaces';
 import { d1Over } from '../../auth/harness';
@@ -485,5 +486,68 @@ describe('D1WeeklyAggregateSource: state at the end of the week and Eligible / F
     const next = await source.aggregate('ws-1', 'rep-1', NEXT);
     expect(next.aggregates.fit).toBe(1);
     expect(next.aggregates.eligible).toBe(0);
+  });
+});
+
+// Issue 75: an Engaged lead closed as lost without a meeting counts in lost-by-reason (9), not as a meeting outcome.
+describe('D1WeeklyAggregateSource: no-progress losses (issue 75)', () => {
+  async function noProgressLost(leadId: string, reason: 'timing' | 'budget', occurredAt: string): Promise<void> {
+    await recordMetricEvent(d1Over(db), {
+      id: `np-${leadId}`,
+      workspaceId: 'ws-1',
+      leadId,
+      event: { name: 'no_progress_lost', payload: { reason } },
+      occurredAt,
+    });
+  }
+
+  it('counts a no-progress loss by its reason and not as a meeting outcome', async () => {
+    await addLead('l1');
+    await noProgressLost('l1', 'timing', '2026-12-09T10:00:00+09:00');
+    const { aggregates } = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(aggregates.lostByReason.timing).toBe(1);
+    expect(aggregates.outcomes.lost).toBe(0);
+  });
+
+  it('counts a meeting loss and a no-progress loss of the same week together', async () => {
+    await addLead('l1');
+    await addLead('l2');
+    db.prepare("UPDATE leads SET state = 'MeetingDone' WHERE id = 'l1'").run();
+    await leads.createMeeting('ws-1', 'l1', { id: 'mt-1', scheduledOn: '2026-12-08' });
+    at('2026-12-09T09:00:00+09:00');
+    expect(
+      await leads.recordMeetingOutcome('ws-1', 'l1', 'mt-1', {
+        expectedState: 'MeetingDone',
+        outcome: { result: 'lost', reason: 'budget' },
+        nextMeetingId: null,
+        status: { state: 'Lost', lockUntil: null, nextDueOn: null, dormantCount: 0 },
+      }),
+    ).toBe(true);
+    await noProgressLost('l2', 'timing', '2026-12-09T10:00:00+09:00');
+    const { aggregates } = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(aggregates.lostByReason.budget).toBe(1);
+    expect(aggregates.lostByReason.timing).toBe(1);
+    expect(aggregates.outcomes.lost).toBe(1);
+  });
+
+  it('leaves out a no-progress loss of another rep or another week', async () => {
+    await addLead('l1', 'rep-2');
+    await addLead('l2');
+    db.prepare(
+      "INSERT INTO metric_events (id, lead_id, name, payload, occurred_at) VALUES ('np-x', 'l1', 'no_progress_lost', '{\"reason\":\"timing\"}', '2026-12-09T10:00:00+09:00')",
+    ).run();
+    db.prepare(
+      "INSERT INTO metric_events (id, lead_id, name, payload, occurred_at) VALUES ('np-y', 'l2', 'no_progress_lost', '{\"reason\":\"timing\"}', '2026-12-15T10:00:00+09:00')",
+    ).run();
+    const { aggregates } = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(aggregates.lostByReason.timing).toBe(0);
+  });
+
+  it('rejects a stored no-progress loss with an unknown reason', async () => {
+    await addLead('l1');
+    db.prepare(
+      "INSERT INTO metric_events (id, lead_id, name, payload, occurred_at) VALUES ('np-z', 'l1', 'no_progress_lost', '{\"reason\":\"weather\"}', '2026-12-09T10:00:00+09:00')",
+    ).run();
+    await expect(source.aggregate('ws-1', 'rep-1', WEEK)).rejects.toThrow(TypeError);
   });
 });

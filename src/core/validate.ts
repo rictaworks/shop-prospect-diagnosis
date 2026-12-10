@@ -49,7 +49,7 @@ export interface ValidationContext {
 const ADDRESSEE_PLACEHOLDER = '{tradeName}';
 const ASCII_NUMBER = /\d+(?:,\d{3})*(?:\.\d+)?/g;
 // Dates: "2026年12月8日" (year optional, written with the 年 月 日 characters) or "2026-12-08" / "2026/12/08".
-// Escapes are used for the Japanese characters because the convention test forbids Japanese string literals in src/.
+// The Japanese characters are written as they are: the convention test scans only quoted string literals, not regex literals.
 const DATE_EXPRESSION = /(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日|(\d{4})[-/](\d{1,2})[-/](\d{1,2})/g;
 // Invisible characters that hide a break inside a phone number, an address or a banned phrase.
 // Every Unicode format character (Cf): zero-width, soft hyphen, invisible operators, Mongolian vowel separator, bidi marks.
@@ -181,6 +181,14 @@ function calculatedFiguresFor(itemId: ObservationItemId, set: ObservationSet, ru
   return [];
 }
 
+/**
+ * The calculated values of one observation item (the same ones the F5 figures check accepts). Exported so that the
+ * draft request can pass them to the model and the prompt and the check never disagree (5.2, 5.3).
+ */
+export function calculatedFiguresOf(itemId: ObservationItemId, set: ObservationSet, rules: Rules): number[] {
+  return calculatedFiguresFor(itemId, set, rules);
+}
+
 /** Numbers that a claim may state: its observed numeric value, a count list element, or a calculated value. */
 function figuresAllowedFor(itemId: ObservationItemId, context: ValidationContext, rules: Rules): readonly number[] {
   const observation = context.observations[itemId];
@@ -269,7 +277,9 @@ function checkClaimSentences(claims: readonly Claim[], body: string): Violation[
   const violations: Violation[] = [];
   claims.forEach((claim, claimIndex) => {
     const sentence = normalizeForChecks(claim.sentence).trim();
-    if (sentence === '' || !text.includes(sentence)) violations.push({ rule: 'evidence', claimIndex });
+    if (sentence === '' || !text.includes(sentence)) {
+      violations.push({ rule: 'evidence', claimIndex, reason: 'sentence_missing' });
+    }
   });
   return violations;
 }

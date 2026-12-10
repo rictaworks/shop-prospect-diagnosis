@@ -153,6 +153,35 @@ describe('close an Engaged lead as lost with a reason (requirements 8, 6.1)', ()
     expect(raced).toBe(true);
     expect(res.status).toBe(409);
     expect(leadRow(fx, leadId).state).toBe('MeetingSet');
+    expect(rowsOf(fx, 'metric_events').filter((row) => row.name === 'no_progress_lost')).toEqual([]);
+  });
+
+  // Issue 75: the reason of a no-progress loss is kept as a measurement event, for the weekly lost-by-reason count (9).
+  const noProgressRows = (leadId: string) =>
+    fx.db.prepare("SELECT payload, occurred_at FROM metric_events WHERE lead_id = ? AND name = 'no_progress_lost'").all(leadId);
+
+  it('keeps the reason of a no-progress loss as one measurement event', async () => {
+    const leadId = fx.seedLead({ state: 'Engaged', nextDueOn: null });
+    expect((await postFormAs(fx, noProgress(leadId), REP_A, { reason: 'timing' })).status).toBe(303);
+    expect(noProgressRows(leadId)).toEqual([{ payload: '{"reason":"timing"}', occurred_at: '2026-12-10T09:00:00+09:00' }]);
+  });
+
+  it('writes no reason event when the loss is refused', async () => {
+    const bad = fx.seedLead({ state: 'Engaged', nextDueOn: null });
+    expect((await postFormAs(fx, noProgress(bad), REP_A, { reason: 'free text' })).status).toBe(400);
+    const moved = fx.seedLead({ state: 'MeetingSet', nextDueOn: null });
+    expect((await postFormAs(fx, noProgress(moved), REP_A, { reason: 'budget' })).status).toBe(409);
+    expect(noProgressRows(bad)).toEqual([]);
+    expect(noProgressRows(moved)).toEqual([]);
+  });
+
+  it('shows the no-progress loss and its reason on the Lost lead page', async () => {
+    const leadId = fx.seedLead({ state: 'Engaged', nextDueOn: null });
+    await postFormAs(fx, noProgress(leadId), REP_A, { reason: 'timing' });
+    const html = await (await getAs(fx, detailPath(leadId), REP_A)).text();
+    const section = html.slice(html.indexOf('id="meeting-heading"'));
+    expect(section).toContain(en['meeting.noProgress.recorded']);
+    expect(section).toContain(en['meeting.lostReason.timing']);
   });
 
   it('guards origin, role and ownership', async () => {

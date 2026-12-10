@@ -10,6 +10,7 @@ import type { CalendarDate, MeetingBrief, ObservationSet, ReplyAction, ReplyClas
 import type { D1Like } from '../adapters/d1/database';
 import { listLeadHistory } from '../adapters/d1/history';
 import { D1LeadRepository } from '../adapters/d1/leads';
+import { latestNoProgressLostReason } from '../adapters/d1/metrics';
 import { HISTORY_STYLES, HistoryPanel } from '../views/lead-detail/history';
 import { BRIEF_STATES, MEETING_STYLES, MeetingPanel } from '../views/lead-detail/meeting';
 import { REPLY_STYLES, ReplyPanel } from '../views/lead-detail/reply';
@@ -72,6 +73,7 @@ export async function renderLowerHalf(input: LowerHalfInput): Promise<Child> {
   const meetings = [...(await repo.listMeetings(workspaceId, lead.id))].sort((a, b) =>
     (a.scheduledOn ?? '').localeCompare(b.scheduledOn ?? ''),
   );
+  const noProgressReason = lead.state === 'Lost' ? await latestNoProgressLostReason(db, workspaceId, lead.id) : null;
   const showBrief = BRIEF_STATES.includes(lead.state);
   const brief = showBrief ? await briefOf(input, repo) : null;
   const canAct = access.role === 'Rep';
@@ -109,6 +111,7 @@ export async function renderLowerHalf(input: LowerHalfInput): Promise<Child> {
           showBrief={showBrief}
           phoneVisitUsable={phoneVisitUsable}
           meetings={meetings}
+          noProgressReason={noProgressReason}
           paths={{
             schedule: `${base}/meeting/schedule`,
             held: `${base}/meeting/held`,
