@@ -126,7 +126,7 @@ export interface LeadTransitionResult {
 // ---------------------------------------------------------------------------
 
 /** States after first contact. The duplicate lock holds while a lead is in one of them (6.2). */
-const CONTACTED_OR_LATER: readonly LeadState[] = [
+export const CONTACTED_OR_LATER: readonly LeadState[] = [
   'Contacted', 'FollowedUp1', 'FollowedUp2', 'Dormant', 'Replied', 'Engaged', 'MeetingSet', 'MeetingDone',
 ];
 
@@ -339,7 +339,8 @@ function stepFor(lead: Lead, event: LeadEvent, context: LeadTransitionContext, t
       if (outcome.result === 'won') return { state: 'Won', nextDueOn: null };
       if (outcome.result === 'lost') return { state: 'Lost', nextDueOn: null };
       requireNotPast(lead, event, outcome.nextOn, today);
-      return { state: 'MeetingSet', nextDueOn: null };
+      // The lead's next step is the next meeting (6.1): next_due_on carries its date.
+      return { state: 'MeetingSet', nextDueOn: outcome.nextOn };
     }
 
     case 'no_progress_lost':

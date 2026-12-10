@@ -16,9 +16,13 @@ function draftChannelOf(channel: string | null): DraftChannel | null {
 export async function loadContactHistory(db: D1Like, workspaceId: string, leadId: string): Promise<ContactHistory> {
   const leads = new D1LeadRepository(db);
   const events = await leads.listContactEvents(workspaceId, leadId);
-  const initial = events.find((event) => event.kind === 'sent_initial');
+  // A re-engaged lead has several rounds: judge the newest one (events are oldest first).
+  const initials = events.filter((event) => event.kind === 'sent_initial');
+  const initial = initials.at(-1);
   if (initial === undefined) throw new Error('contact_history_missing');
-  const followUp1 = events.find((event) => event.kind === 'sent_follow_up');
+  const followUp1 = events
+    .slice(events.lastIndexOf(initial) + 1)
+    .find((event) => event.kind === 'sent_follow_up');
   const observations = await leads.getObservations(workspaceId, leadId);
   if (observations === null) throw new Error('lead_missing');
   const sender = await new D1WorkspaceRepository(db).getSenderProfile(workspaceId);

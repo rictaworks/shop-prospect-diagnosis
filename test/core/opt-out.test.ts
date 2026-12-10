@@ -14,7 +14,7 @@ import type { Lead, LeadState } from '../../src/core/types';
 const rules = loadRules(rulesJson);
 const NOW = '2026-12-10T10:00:00+09:00';
 
-function leadIn(state: LeadState, storeUrl = 'https://www.Example-Shop.jp/menu/'): Lead {
+function leadIn(state: LeadState, storeUrl = 'example-shop.jp/menu'): Lead {
   return {
     id: 'lead-1',
     workspaceId: 'ws-1',
@@ -130,6 +130,11 @@ describe('processOptOut (F10, 6.3)', () => {
     const { promise, notices } = run(leadIn('Engaged'));
     expect((await promise).notifyMeetingCancellation).toBe(false);
     expect(notices.map((n) => n.kind)).not.toContain('meeting_cancel_required');
+  });
+
+  it('writes the stored store identity as is, even when its path contains "://"', async () => {
+    const { promise } = run(leadIn('Contacted', 'example.com/r/http://x'));
+    expect((await promise).ledger.storeUrl).toBe('example.com/r/http://x');
   });
 
   it.each(TERMINAL)('still writes the stop ledger by normalized store URL when the lead is %s, with no notice', async (state) => {

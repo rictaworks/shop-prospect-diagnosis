@@ -13,7 +13,6 @@ import { toJstCalendarDate, transitionLead } from '../../core/lead-state';
 import { processOptOut } from '../../core/opt-out';
 import type { AiFailureKind, ReplyClassifier } from '../../core/ports';
 import { decideReplyAction } from '../../core/reply-policy';
-import { normalizeStoreUrl } from '../../core/url';
 import type { Lead, OptOutEntry, ReplyIntent } from '../../core/types';
 import { JEV_MODEL } from '../adapters/jev';
 import type { D1Like } from '../adapters/d1/database';
@@ -122,7 +121,7 @@ async function stopContact(db: D1Like, lead: Lead, now: string, asReply: boolean
         recipients.map((userSub) => ({ kind: 'meeting_cancel_required', userSub })),
       );
     }
-    await repo.updateLeadStatus(lead.workspaceId, lead.id, {
+    await repo.stopLead(lead.workspaceId, lead.id, {
       state: outcome.lead.state,
       lockUntil: outcome.lead.lockUntil,
       nextDueOn: outcome.lead.nextDueOn,
@@ -280,7 +279,7 @@ export function createLeadReplyRoutes(deps: AuthDeps, classifier: ReplyClassifie
     if (declined) {
       await repo.recordOptOut({
         workspaceId,
-        storeUrl: normalizeStoreUrl(lead.storeUrl),
+        storeUrl: lead.storeUrl,
         source: 'reply_classification',
         createdAt: now,
       });

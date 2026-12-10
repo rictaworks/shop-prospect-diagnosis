@@ -43,8 +43,9 @@ export interface ValidationContext {
 
 const ADDRESSEE_PLACEHOLDER = '{tradeName}';
 const ASCII_NUMBER = /\d+(?:,\d{3})*(?:\.\d+)?/g;
-// Zero-width characters that hide a break inside a phone number, an address or a banned phrase.
-const INVISIBLE_CHARS = /[\u200B-\u200D\u2060\uFEFF]/g;
+// Invisible characters that hide a break inside a phone number, an address or a banned phrase.
+// Every Unicode format character (Cf): zero-width, soft hyphen, invisible operators, Mongolian vowel separator, bidi marks.
+const INVISIBLE_CHARS = /\p{Cf}/gu;
 const DASH_VARIANTS = /[\u2010-\u2015\u2212\u30FC]/g;
 const PHONE_NUMBER = new RegExp(
   [

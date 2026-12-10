@@ -25,7 +25,7 @@ export async function notifyFollowUpsDue(ctx: JobContext): Promise<JobOutcome> {
       const history = await loadContactHistory(ctx.db, ref.workspaceId, ref.id);
       if (history.initialChannel === 'instagram_dm' && !history.otherFollowUpChannelAvailable) return 'unchanged';
     }
-    const created = await notifications.create({
+    const { created, rerouted } = await notifications.createForAssignedRep({
       id: crypto.randomUUID(),
       workspaceId: ref.workspaceId,
       userSub: lead.repId,
@@ -34,6 +34,8 @@ export async function notifyFollowUpsDue(ctx: JobContext): Promise<JobOutcome> {
       dueOn: lead.nextDueOn,
       createdAt: ctx.now,
     });
+    // The assigned Rep left the workspace: the Owners were notified instead (owner's responsibility). Id only.
+    if (rerouted) ctx.log.warn('assigned_rep_not_member', { job: 'follow_up_due', leadId: ref.id });
     return created ? 'flagged' : 'unchanged';
   });
 }

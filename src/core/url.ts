@@ -26,6 +26,24 @@ const SCHEME_WITHOUT_SLASHES = /^[a-z][a-z0-9+.-]*:(?!\/\/)(?!\d+(?:[/?#]|$))/i;
 const PERCENT_ESCAPE = /%([0-9a-f]{2})/gi;
 const UNRESERVED = /^[A-Za-z0-9\-._~]$/;
 
+// Google Maps URLs may carry the place only in the query, so those parameters are part of the identity.
+const MAPS_PATH_PREFIX = '/maps';
+const MAPS_IDENTITY_PARAMS = ['cid', 'ftid', 'place_id', 'q', 'query_place_id'] as const;
+
+function isMapsUrl(hostname: string, path: string): boolean {
+  if (hostname === 'maps.google.com') return true;
+  return hostname === 'google.com' && (path === MAPS_PATH_PREFIX || path.startsWith(`${MAPS_PATH_PREFIX}/`));
+}
+
+/** "?name=value" pairs of the identifying parameters in a fixed order, or "" when there are none. */
+function mapsIdentityQuery(parsed: URL): string {
+  const pairs = MAPS_IDENTITY_PARAMS.flatMap((name) => {
+    const value = parsed.searchParams.get(name);
+    return value === null || value === '' ? [] : [`${name}=${encodeURIComponent(value)}`];
+  });
+  return pairs.length === 0 ? '' : `?${pairs.join('&')}`;
+}
+
 /** Decodes escapes of unreserved characters and uppercases the hex of the others. */
 function normalizePercentEncoding(path: string): string {
   return path.replace(PERCENT_ESCAPE, (_match, hex: string) => {
@@ -36,7 +54,7 @@ function normalizePercentEncoding(path: string): string {
 
 /**
  * Normalizes a store URL to its identity form: scheme, leading "www.", trailing slashes,
- * query and fragment are removed, and the host is lowercased. A missing scheme is read as https.
+ * query and fragment are removed (a Google Maps URL keeps its place-identifying parameters), and the host is lowercased. A missing scheme is read as https.
  * Throws StoreUrlError for an empty, malformed or non-HTTP(S) input.
  */
 export function normalizeStoreUrl(raw: string): Url {
@@ -66,7 +84,8 @@ export function normalizeStoreUrl(raw: string): Url {
   const hostname = bareHost.startsWith(WWW_PREFIX) ? bareHost.slice(WWW_PREFIX.length) : bareHost;
   const host = parsed.port === '' ? hostname : `${hostname}:${parsed.port}`;
   const path = normalizePercentEncoding(parsed.pathname).replace(/\/+$/, '');
-  return `${host}${path}`;
+  const query = isMapsUrl(hostname, path) ? mapsIdentityQuery(parsed) : '';
+  return `${host}${path === '' && query !== '' ? '/' : path}${query}`;
 }
 
 export interface StoreUrlSources {

@@ -67,6 +67,11 @@ describe('findNativeDialogs', () => {
     expect(findNativeDialogs('a.ts', src)).toHaveLength(3);
   });
 
+  it('reports the global object forms', () => {
+    const src = 'globalThis.alert(a);\nself.confirm(b);';
+    expect(findNativeDialogs('a.ts', src)).toHaveLength(2);
+  });
+
   it('ignores methods and identifiers containing the names', () => {
     const src = 'dialog.confirm(x);\nbuildPrompt(y);\nconst alerted = 1;';
     expect(findNativeDialogs('a.ts', src)).toEqual([]);

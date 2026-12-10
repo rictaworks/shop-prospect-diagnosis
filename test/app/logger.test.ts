@@ -75,9 +75,10 @@ describe('redactPath', () => {
     expect(redactPath('/invite/abc123SECRET/accept')).toBe('/invite/[redacted]/accept');
   });
 
-  it('redacts the token query parameter and keeps other parameters', () => {
-    expect(redactPath('/optout?token=abc123SECRET')).toBe('/optout?token=[redacted]');
-    expect(redactPath('/optout?a=1&token=abc123SECRET&b=2')).toBe('/optout?a=1&token=[redacted]&b=2');
+  it('drops the whole query string so next, code and state never reach the logs', () => {
+    expect(redactPath('/login?next=%2Finvite%2Fabc123SECRET')).toBe('/login');
+    expect(redactPath('/auth/google/callback?code=C0DE&state=ST8')).toBe('/auth/google/callback');
+    expect(redactPath('/optout?a=1&token=abc123SECRET')).toBe('/optout');
   });
 
   it('leaves other paths unchanged', () => {

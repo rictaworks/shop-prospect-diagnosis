@@ -193,14 +193,21 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
    * one). After a send the token is taken back from the sent text, found by its stored hash, so the link already
    * delivered keeps working and no second raw copy is kept. Null when it cannot be found.
    */
-  async function stopToken(p: Prepared): Promise<{ token: string; newHash: string | null } | null> {
+  async function stopToken(p: Prepared): Promise<{ token: string; newHash: string | null; keepEarlier: boolean } | null> {
     if (p.lastSent === null) {
+      // While an unsent draft exists its token is kept, so regenerating does not void it and no edit is lost.
+      const active = await p.repo.latestActiveDraft(p.access.workspace.id, p.access.lead.id);
+      const activeHash = active === null ? null : await p.repo.getOptOutTokenHash(p.access.workspace.id, p.access.lead.id);
+      if (active !== null && activeHash !== null) {
+        const kept = await recoverOptOutToken(active.result.body, RULES, activeHash, hashOptOutToken);
+        if (kept !== null) return { token: kept, newHash: null, keepEarlier: true };
+      }
       const token = generateOptOutToken(RULES, (length) => crypto.getRandomValues(new Uint8Array(length)));
-      return { token, newHash: await hashOptOutToken(token) };
+      return { token, newHash: await hashOptOutToken(token), keepEarlier: false };
     }
     const stored = await p.repo.getOptOutTokenHash(p.access.workspace.id, p.access.lead.id);
     const token = stored === null ? null : await recoverOptOutToken(p.lastSent.result.body, RULES, stored, hashOptOutToken);
-    return token === null ? null : { token, newHash: null };
+    return token === null ? null : { token, newHash: null, keepEarlier: false };
   }
 
   function blocked(c: Context<AuthEnvironment>, json: boolean, reason: string): Failure {
@@ -339,6 +346,7 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
       validation,
       aiBody: outcome.draft.body,
       optOutTokenHash: stop.newHash,
+      keepEarlierDrafts: stop.keepEarlier,
     });
     await recordViolations(p.db, p.access.workspace.id, p.access.lead.id, p.now, validation);
     if (outcome.status === 'usable') await markReady(p);
@@ -388,6 +396,7 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
       validation,
       aiBody: null,
       optOutTokenHash: stop.newHash,
+      keepEarlierDrafts: stop.keepEarlier,
     });
     await recordViolations(p.db, p.access.workspace.id, p.access.lead.id, p.now, validation);
     return c.redirect(`/workspaces/${p.access.workspace.id}/leads/${p.access.lead.id}?draft=manual#draft`, 303);
@@ -497,6 +506,7 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
     // One batch: the draft claim, the contact event and the lead move are all written or none is. The conditional
     // draft update is the claim (only one request can mark this draft sent); a failed claim writes nothing.
     const recorded = await p.repo.recordDraftSent(p.access.workspace.id, p.access.lead.id, draft.id, {
+      expectedState: p.access.lead.state,
       sentAt: p.now,
       editRatio: ratio,
       event: {

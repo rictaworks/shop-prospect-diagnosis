@@ -3,7 +3,6 @@
 // No module-level mutable state.
 import type { Rules } from './config';
 import { isTerminalLeadState, transitionLead } from './lead-state';
-import { normalizeStoreUrl } from './url';
 import type { Instant, Lead, OptOutEntry } from './types';
 
 /** Minimum token entropy in bytes (128 bits, requirements 10). Also enforced against config. */
@@ -99,7 +98,8 @@ export async function processOptOut(input: OptOutInput): Promise<OptOutOutcome> 
   const { lead, now, rules, ownerSubs } = input;
   const ledger: OptOutEntry = {
     workspaceId: lead.workspaceId,
-    storeUrl: normalizeStoreUrl(lead.storeUrl),
+    // lead.storeUrl is already the normalized identity key: it is used as stored, never normalized again.
+    storeUrl: lead.storeUrl,
     source: 'opt_out_page',
     createdAt: now,
   };

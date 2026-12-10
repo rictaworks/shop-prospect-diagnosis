@@ -4,7 +4,7 @@
 // the same day through UNIQUE (lead_id, kind, due_on).
 import type { OptOutNotice } from '../../../core/opt-out';
 import type { Instant } from '../../../core/types';
-import { type D1Like, NotInWorkspaceError } from './database';
+import { type D1Like, isNotActiveMember } from './database';
 import { D1NotificationRepository } from './notifications';
 
 /** JST calendar date of an instant written as YYYY-MM-DDTHH:mm:ss+09:00. */
@@ -30,7 +30,7 @@ export class D1OptOutNotifier {
       try {
         await this.create(workspaceId, leadId, now, notice);
       } catch (error) {
-        if (!(error instanceof NotInWorkspaceError) || error.entity !== 'member') throw error;
+        if (!isNotActiveMember(error)) throw error;
         notMembers += 1;
       }
     }

@@ -152,3 +152,8 @@ export class NotInWorkspaceError extends Error {
     this.name = 'NotInWorkspaceError';
   }
 }
+
+/** True for the refusal of a recipient who is not an active member of the workspace (a Rep who left). */
+export function isNotActiveMember(error: unknown): boolean {
+  return error instanceof NotInWorkspaceError && error.entity === 'member';
+}

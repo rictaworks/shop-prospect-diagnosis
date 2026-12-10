@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import worker from '../../src/app/index';
+import worker, { createApp } from '../../src/app/index';
 
 // Calls the Worker's fetch handler directly with a test environment.
 const app = {
@@ -192,5 +192,16 @@ describe('App Worker: security headers', () => {
   it('pins Font Awesome with an SRI hash and anonymous CORS', async () => {
     const html = await (await app.request('/x', {}, DEV_ENV)).text();
     expect(html).toMatch(/font-awesome\/6\.5\.2\/css\/all\.min\.css"[^>]*integrity="sha512-SnH5WK[^"]+"[^>]*crossorigin="anonymous"|integrity="sha512-SnH5WK[^"]+"[^>]*crossorigin="anonymous"[^>]*font-awesome\/6\.5\.2|crossorigin="anonymous"[^>]*integrity="sha512-SnH5WK/);
+  });
+});
+
+describe('createApp', () => {
+  it('builds a separate app per call and the default export still exposes fetch and scheduled', async () => {
+    const first = createApp();
+    expect(createApp()).not.toBe(first);
+    const res = await first.request('/healthz-unknown', {}, { APP_ENV: 'development' } as never);
+    expect(res.status).toBe(404);
+    expect(typeof worker.fetch).toBe('function');
+    expect(typeof worker.scheduled).toBe('function');
   });
 });

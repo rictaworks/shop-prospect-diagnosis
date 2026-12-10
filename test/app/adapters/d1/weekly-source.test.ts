@@ -242,7 +242,7 @@ describe('D1WeeklyAggregateSource', () => {
     } as never);
     await leads.saveReplyClassification('ws-1', 'l1', 'rc2', {
       intent: 'interested',
-      confidence: 0.9,
+      confidence: 0.5,
       stopProbability: 0.1,
       model: 'jev',
       humanConfirmed: false,
@@ -258,6 +258,17 @@ describe('D1WeeklyAggregateSource', () => {
     expect(aggregates.meetingsHeld).toBe(1);
     expect(aggregates.outcomes.lost).toBe(1);
     expect(aggregates.lostByReason.budget).toBe(1);
+  });
+
+  it('counts a high-confidence engaged intent that the system applied itself, but not one still waiting for the rep', async () => {
+    await addLead('l1');
+    await addLead('l2');
+    const row = { model: 'jev', humanConfirmed: false, classifiedAt: '2026-12-09T10:00:00+09:00' };
+    await leads.saveReplyClassification('ws-1', 'l1', 'rc1', { ...row, intent: 'interested', confidence: 0.9, stopProbability: 0.05 } as never);
+    await leads.saveReplyClassification('ws-1', 'l2', 'rc2', { ...row, intent: 'question', confidence: 0.9, stopProbability: 0.4 } as never);
+    const { aggregates } = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(aggregates.repliesByIntent.interested).toBe(1);
+    expect(aggregates.repliesByIntent.question).toBe(0);
   });
 
   it('counts exclusions by reason, not-fit by reason, head office routes and stop requests', async () => {
