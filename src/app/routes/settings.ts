@@ -12,7 +12,6 @@ import { D1SettingsRepository } from '../adapters/d1/settings';
 import { D1WorkspaceRepository } from '../adapters/d1/workspaces';
 import type { AuthEnvironment } from '../auth/bindings';
 import { isSameOriginRequest } from '../auth/csrf';
-import { requireSession } from '../auth/session';
 import { BYOK_CLIENT_SCRIPT } from '../static/byok-client';
 import { recalculateServiceFit } from '../settings/service-fit';
 import { SETTINGS_CONFIG } from '../settings/config';
@@ -24,15 +23,16 @@ import {
   type SettingsLimits,
 } from '../settings/validate';
 import { htmlDocument } from '../views/render';
-import { type SettingsFlash, SettingsPage } from '../views/settings';
+import { AiTermsPage, type AiTermsProvider, type SettingsFlash, SettingsPage } from '../views/settings';
 import type { Shell } from '../views/render';
-import { type AuthDeps, currentUser, nowJst, repositoryFor, shellOf } from './shared';
+import { type AuthDeps, currentUser, nowJst, repositoryFor, shellOf, sessionWithSidebar } from './shared';
 import { errorResponse, type ErrorKind } from './workspace';
 
 const rules: Rules = loadRules(rawRules);
 const DEFAULT_PHRASES: readonly string[] = Object.values(loadBannedPhrases(rawBannedPhrases)).flat();
 const LIMITS: SettingsLimits = SETTINGS_CONFIG;
 const FLASHES: readonly SettingsFlash[] = ['service', 'sender', 'phrase'];
+const AI_TERMS_PROVIDERS: readonly AiTermsProvider[] = ['gemini', 'jev'];
 
 function flashFrom(value: string | undefined): SettingsFlash | undefined {
   return FLASHES.find((flash) => flash === value);
@@ -60,7 +60,7 @@ async function refused(c: Context<AuthEnvironment>, shell: Shell, kind: ErrorKin
 
 export function createSettingsRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
   const router = new Hono<AuthEnvironment>();
-  const session = requireSession(deps);
+  const session = sessionWithSidebar(deps);
 
   // The browser script for the personal keys. It is public, holds no secret, and makes no network call.
   router.get('/assets/byok-client.js', (c) =>
@@ -69,6 +69,15 @@ export function createSettingsRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
       'cache-control': 'public, max-age=3600',
     }),
   );
+
+  // Provider data-use pages (11.3). Any signed-in user may read them; an unknown provider is a 404.
+  router.get('/settings/ai-terms/:provider', session, async (c) => {
+    const user = currentUser(c);
+    const shell = shellOf(c, user);
+    const provider = AI_TERMS_PROVIDERS.find((name) => name === c.req.param('provider'));
+    if (provider === undefined) return await refused(c, shell, 'notFound');
+    return htmlDocument(c, 200, AiTermsPage({ shell, provider }));
+  });
 
   // Opens the first workspace; a user without one goes to the workspace list.
   router.get('/settings', session, async (c) => {

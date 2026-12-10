@@ -6,7 +6,6 @@ import { AUTH_CONFIG } from '../auth/config';
 import { isSameOriginRequest } from '../auth/csrf';
 import { createInvitationToken, formatJstSeconds, invitationExpiry } from '../auth/invitations';
 import { sha256Hex } from '../auth/crypto';
-import { requireSession } from '../auth/session';
 import type { MembershipRole } from '../adapters/d1/workspaces';
 import { htmlDocument } from '../views/render';
 import { MembersPage, WorkspaceListPage, WorkspacePage } from '../views/workspace';
@@ -19,6 +18,7 @@ import {
   nowJst,
   repositoryFor,
   shellOf,
+  sessionWithSidebar,
 } from './shared';
 import type { Shell } from '../views/render';
 import type { Context } from 'hono';
@@ -43,7 +43,7 @@ export function errorResponse(c: Context<AuthEnvironment>, shell: Shell, kind: E
 
 export function createWorkspaceRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
   const router = new Hono<AuthEnvironment>();
-  const session = requireSession(deps);
+  const session = sessionWithSidebar(deps);
 
   router.get('/workspaces', session, async (c) => {
     const user = currentUser(c);
@@ -73,6 +73,15 @@ export function createWorkspaceRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
       nowJst: nowJst(deps),
     });
     return c.redirect(`/workspaces/${workspaceId}`, 303);
+  });
+
+  // Target of the sidebar selector: members go to that workspace's dashboard; anyone else gets 404 (existence is not revealed).
+  router.get('/workspaces/switch', session, async (c) => {
+    const user = currentUser(c);
+    const target = c.req.query('ws') ?? '';
+    const membership = target.length === 0 ? null : await repositoryFor(c).getActiveMembership(target, user.sub);
+    if (membership === null) return errorResponse(c, shellOf(c, user), 'notFound');
+    return c.redirect(`/workspaces/${encodeURIComponent(target)}/dashboard`, 303);
   });
 
   router.get('/workspaces/:id', session, async (c) => {

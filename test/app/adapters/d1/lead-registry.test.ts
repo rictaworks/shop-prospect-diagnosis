@@ -97,3 +97,51 @@ describe('store details are kept per workspace (issue #53)', () => {
     });
   });
 });
+
+// Issue #63: the list shows how many leads match, even when the list itself is cut at the row limit.
+describe('lead counts are not capped by the list limit (issue #63)', () => {
+  const countFilter = {
+    repSub: null,
+    state: null,
+    primaryAxis: null,
+    due: null,
+    today: '2026-12-10' as const,
+    windowEnd: '2026-12-17' as const,
+    storeNameContains: null,
+  };
+
+  beforeEach(async () => {
+    for (const n of [1, 2, 3]) {
+      expect(
+        await new D1LeadRegistry(d1Over(db)).registerLead({
+          ...input(`count-${n}.jp`),
+          leadId: `lead-count-${n}`,
+          optOutTokenHash: `hash-count-${n}`,
+        }),
+      ).toBe(true);
+    }
+  });
+
+  it('counts every matching lead in the workspace, beyond the list limit', async () => {
+    const registry = new D1LeadRegistry(d1Over(db));
+    expect(await registry.listLeads('ws', { ...countFilter, limit: 2 })).toHaveLength(2);
+    expect(await registry.countLeads('ws', countFilter)).toBe(3);
+  });
+
+  it('counts only the leads that match the filters', async () => {
+    const registry = new D1LeadRegistry(d1Over(db));
+    expect(await registry.countLeads('ws', { ...countFilter, state: 'Candidate' })).toBe(3);
+    expect(await registry.countLeads('ws', { ...countFilter, state: 'Ready' })).toBe(0);
+    expect(await registry.countLeads('ws', { ...countFilter, storeNameContains: 'no-such-store' })).toBe(0);
+  });
+
+  it('counts only the leads assigned to the given Rep', async () => {
+    const registry = new D1LeadRegistry(d1Over(db));
+    expect(await registry.countLeads('ws', { ...countFilter, repSub: 'rep' })).toBe(3);
+    expect(await registry.countLeads('ws', { ...countFilter, repSub: 'someone-else' })).toBe(0);
+  });
+
+  it('counts leads of its own workspace only', async () => {
+    expect(await new D1LeadRegistry(d1Over(db)).countLeads('ws-b', countFilter)).toBe(0);
+  });
+});

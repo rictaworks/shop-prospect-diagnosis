@@ -4,7 +4,7 @@ import type { FC, PropsWithChildren } from 'hono/jsx';
 import type { AuthEnvironment } from '../auth/bindings';
 import type { CurrentUser } from '../env';
 import type { Translate } from '../i18n';
-import { Layout } from './layout';
+import { Layout, type SidebarInfo } from './layout';
 
 // Shared page shell for the sign-in, workspace and invitation screens.
 // Styles follow app-ui/README.md tokens. Values avoid multi-word letter pairs (hardcoded-text convention).
@@ -31,6 +31,7 @@ export type Shell = {
   user: CurrentUser | null;
   nonce?: string | undefined;
   analyticsToken?: string | undefined;
+  sidebar?: SidebarInfo | undefined;
 };
 
 export type PageStatus = 200 | 400 | 403 | 404 | 409 | 422 | 500;
@@ -54,6 +55,7 @@ export const AppPage: FC<PropsWithChildren<{ title: string; shell: Shell; active
     workspaceId={workspaceId}
     analyticsToken={shell.analyticsToken}
     nonce={shell.nonce}
+    sidebar={shell.sidebar}
   >
     <PageStyles nonce={shell.nonce} />
     {children}

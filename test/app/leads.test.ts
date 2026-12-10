@@ -7,7 +7,7 @@ import en from '../../src/app/i18n/en.json';
 import { AXES, INDUSTRIES, LEAD_STATES } from '../../src/core/types';
 import { createSessionToken } from '../../src/app/auth/session';
 import { SESSION_COOKIE, SESSION_SECRET, ORIGIN, createTestApp, createTestDb, testEnv, type TestEnv } from './auth/harness';
-import { createLeadRoutes } from '../../src/app/routes/leads';
+import { LEADS_CONFIG, createLeadRoutes } from '../../src/app/routes/leads';
 import type { AppEnvironment } from '../../src/app/env';
 import { findHardcodedStrings, listFiles, scan } from '../conventions/scanner';
 
@@ -485,6 +485,52 @@ describe('registration: success (requirements 4.2, 6.2, 10 normalization)', () =
     const html = await (await get(LIST_PATH, REP_A)).text();
     expect(html).toContain('Cafe Hinata');
     expect(html).toContain(en['leads.state.Candidate']);
+  });
+});
+
+// Issue #63: the list states how many leads exist in scope and how many match, and never cuts rows silently.
+describe('lead list: counts and the row limit (issue #63)', () => {
+  const countText = (html: string, label: string, count: number): boolean =>
+    new RegExp(`>\\s*${count}\\s+${label}\\s*<`).test(html);
+
+  it('shows the workspace total to an Owner', async () => {
+    seedLead({ storeUrl: 'c1.jp', repSub: REP_A });
+    seedLead({ storeUrl: 'c2.jp', repSub: REP_B });
+    const html = await (await get(LIST_PATH, OWNER)).text();
+    expect(countText(html, en['leads.count.scopeOwner'], 2)).toBe(true);
+  });
+
+  it('shows the total of the leads assigned to a Rep, not the workspace total', async () => {
+    seedLead({ storeUrl: 'd1.jp', repSub: REP_A });
+    seedLead({ storeUrl: 'd2.jp', repSub: REP_B });
+    seedLead({ storeUrl: 'd3.jp', repSub: REP_B });
+    const html = await (await get(LIST_PATH, REP_A)).text();
+    expect(countText(html, en['leads.count.scopeRep'], 1)).toBe(true);
+  });
+
+  it('shows how many leads match the filters', async () => {
+    seedLead({ storeUrl: 'e1.jp', state: 'Ready', nextDueOn: '2026-12-09' });
+    seedLead({ storeUrl: 'e2.jp', state: 'Candidate' });
+    seedLead({ storeUrl: 'e3.jp', state: 'Candidate' });
+    const html = await (await get(`${LIST_PATH}?state=Candidate`, OWNER)).text();
+    expect(countText(html, en['leads.count.matching'], 2)).toBe(true);
+    expect(html).not.toContain(en['leads.truncated.prefix']);
+  });
+
+  it('says so when the list is cut at the row limit, with the shown and matching counts', async () => {
+    const total = LEADS_CONFIG.list.maxRows + 1;
+    for (let i = 0; i < total; i += 1) seedLead({ storeUrl: `bulk-${i}.jp`, tradeName: `Bulk ${i}` });
+    const html = await (await get(LIST_PATH, OWNER)).text();
+    expect(html).toContain(en['leads.truncated.prefix']);
+    expect(html).toContain(en['leads.truncated.suffix']);
+    expect(countText(html, en['leads.count.matching'], total)).toBe(true);
+    expect(html.match(/class="store-link"/g)?.length).toBe(LEADS_CONFIG.list.maxRows);
+  });
+
+  it('shows no limit notice when every matching lead is listed', async () => {
+    seedLead({ storeUrl: 'f1.jp' });
+    const html = await (await get(LIST_PATH, OWNER)).text();
+    expect(html).not.toContain(en['leads.truncated.prefix']);
   });
 });
 

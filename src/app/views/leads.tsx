@@ -31,6 +31,8 @@ export const LEADS_STYLES = `
 .empty-state h3 { margin: 0 0 8px; color: #0a1628; font-size: 18px; }
 .notice { margin: 0; padding: 12px 16px; border-radius: 8px; background: #e6f4ea; color: #0a1628; font-weight: 500; }
 .register-link i { margin-right: 4px; }
+.lead-count { margin: 0 0 12px; color: #4a5b78; font-size: 13px; }
+.lead-note { margin: 12px 0 0; color: #4a5b78; font-size: 13px; }
 `;
 
 export interface LeadFilterValues {
@@ -65,12 +67,16 @@ export const LeadsPage: FC<{
   shell: Shell;
   workspace: { id: string; name: string };
   leads: LeadListItem[];
+  /** Leads in scope (the whole workspace for an Owner, the Rep's own leads for a Rep), before filters. */
+  scopeTotal: number;
+  /** Leads matching the filters, before the row limit cuts the list. */
+  matchingTotal: number;
   filters: LeadFilterValues;
   filtered: boolean;
   canRegister: boolean;
   registered: boolean;
   isOwnerView: boolean;
-}> = ({ shell, workspace, leads, filters, filtered, canRegister, registered, isOwnerView }) => {
+}> = ({ shell, workspace, leads, scopeTotal, matchingTotal, filters, filtered, canRegister, registered, isOwnerView }) => {
   const t = shell.t;
   const listPath = `/workspaces/${workspace.id}/leads`;
   return (
@@ -82,6 +88,9 @@ export const LeadsPage: FC<{
             <h1>{t('leads.heading')}</h1>
             <div class="underline"></div>
             <p>{isOwnerView ? t('leads.scope.owner') : t('leads.scope.rep')}</p>
+            <p class="lead-count">
+              {scopeTotal} {t(isOwnerView ? 'leads.count.scopeOwner' : 'leads.count.scopeRep')}
+            </p>
           </div>
           {canRegister ? (
             <div>
@@ -146,6 +155,9 @@ export const LeadsPage: FC<{
         </form>
         <section class="lead-list-card">
           <h2>{t('leads.listHeading')}</h2>
+          <p class="lead-count">
+            {matchingTotal} {t('leads.count.matching')}
+          </p>
           {leads.length === 0 ? (
             <div class="empty-state">
               <div class="icon">
@@ -201,6 +213,12 @@ export const LeadsPage: FC<{
               </table>
             </div>
           )}
+          {matchingTotal > leads.length ? (
+            <p class="lead-note" role="status">
+              {t('leads.truncated.prefix')} {leads.length} {t('leads.truncated.middle')} {matchingTotal}{' '}
+              {t('leads.truncated.suffix')}
+            </p>
+          ) : null}
         </section>
       </div>
     </AppPage>

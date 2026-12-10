@@ -29,11 +29,10 @@ import { recordMetricEvent } from '../adapters/d1/metrics';
 import { D1OptOutNotifier } from '../adapters/d1/opt-out-notifier';
 import { D1WorkspaceRepository } from '../adapters/d1/workspaces';
 import type { AuthEnvironment } from '../auth/bindings';
-import { requireSession } from '../auth/session';
 import { REPLY_STATES } from '../views/lead-detail/reply';
 import { REPLY_KEY_HEADER } from '../static/byok-client';
 import { allows, detailUrl, guardRepAction, jsonFailure, pageFailure, transitionFailure } from './lead-flow';
-import { type AuthDeps, nowJst } from './shared';
+import { type AuthDeps, nowJst, sessionWithSidebar } from './shared';
 
 const RULES: Rules = loadRules(rawRules);
 export const REPLY_CHOICES = [
@@ -186,7 +185,7 @@ async function stopContact(db: D1Like, lead: Lead, now: string, asReply: boolean
 
 export function createLeadReplyRoutes(deps: AuthDeps, classifier: ReplyClassifier): Hono<AuthEnvironment> {
   const router = new Hono<AuthEnvironment>();
-  const session = requireSession(deps);
+  const session = sessionWithSidebar(deps);
 
   router.post('/workspaces/:id/leads/:leadId/reply/classify', session, async (c) => {
     const guarded = await guardRepAction(c, () => jsonFailure(c));

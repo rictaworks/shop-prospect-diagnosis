@@ -6,7 +6,6 @@ import rawRules from '../../../config/rules.json';
 import rawLeadsConfig from '../../../config/leads.json';
 import { isSameOriginRequest } from '../auth/csrf';
 import { randomToken, sha256Hex } from '../auth/crypto';
-import { requireSession } from '../auth/session';
 import type { AuthEnvironment } from '../auth/bindings';
 import { loadRules, type Rules } from '../../core/config';
 import type { D1Like } from '../adapters/d1/database';
@@ -35,7 +34,7 @@ import { LeadsPage, type LeadFilterValues } from '../views/leads';
 import { LeadNewPage, type LeadFormValues } from '../views/lead-new';
 import { StatusPage } from '../views/status';
 import { t } from '../i18n';
-import { type AuthDeps, currentUser, nowJst, repositoryFor, shellOf } from './shared';
+import { type AuthDeps, currentUser, nowJst, repositoryFor, shellOf, sessionWithSidebar } from './shared';
 import type { Shell } from '../views/render';
 import type { Context } from 'hono';
 
@@ -161,7 +160,7 @@ function storeUrlErrorKey(error: StoreUrlError): string {
 
 export function createLeadRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
   const router = new Hono<AuthEnvironment>();
-  const session = requireSession(deps);
+  const session = sessionWithSidebar(deps);
   const leadsDb = (c: Context<AuthEnvironment>) => c.env.DB as unknown as D1Like;
 
   router.get('/workspaces/:id/leads', session, async (c) => {
@@ -192,7 +191,17 @@ export function createLeadRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
       storeNameContains: q === '' ? null : q,
       limit: LEADS_CONFIG.list.maxRows,
     };
-    const rows = await new D1LeadRegistry(leadsDb(c)).listLeads(workspace.id, filter);
+    const registry = new D1LeadRegistry(leadsDb(c));
+    const rows = await registry.listLeads(workspace.id, filter);
+    const matchingTotal = await registry.countLeads(workspace.id, filter);
+    // The scope is the workspace (Owner) or the Rep's own leads, before any filter is applied.
+    const scopeTotal = await registry.countLeads(workspace.id, {
+      ...filter,
+      state: null,
+      primaryAxis: null,
+      due: null,
+      storeNameContains: null,
+    });
     const filters: LeadFilterValues = {
       state: state ?? 'all',
       axis: axis ?? 'all',
@@ -206,6 +215,8 @@ export function createLeadRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
         shell,
         workspace: { id: workspace.id, name: workspace.name },
         leads: rows,
+        scopeTotal,
+        matchingTotal,
         filters,
         filtered: state !== null || axis !== null || due !== null || q !== '',
         canRegister: membership.role === 'Rep',

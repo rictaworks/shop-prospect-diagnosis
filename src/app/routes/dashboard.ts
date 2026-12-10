@@ -3,7 +3,6 @@
 // Notifications are always the signed-in user's own. Dates are JST calendar days.
 import { Hono } from 'hono';
 import type { AuthEnvironment } from '../auth/bindings';
-import { requireSession } from '../auth/session';
 import { isSameOriginRequest } from '../auth/csrf';
 import { D1NotificationRepository } from '../adapters/d1/notifications';
 import dashboardConfigRaw from '../../../config/dashboard.json';
@@ -16,7 +15,7 @@ import { htmlDocument } from '../views/render';
 import { DashboardPage, type DashboardViewModel } from '../views/dashboard';
 import { StatusPage } from '../views/status';
 import { t } from '../i18n';
-import { type AuthDeps, currentUser, nowJst, repositoryFor, shellOf } from './shared';
+import { type AuthDeps, currentUser, nowJst, repositoryFor, shellOf, sessionWithSidebar } from './shared';
 
 // config/dashboard.json: list limits. Counts are never capped; only the rows shown are. Every value must be a positive integer.
 export interface DashboardConfig {
@@ -45,7 +44,7 @@ const DASHBOARD_CONFIG = loadDashboardConfig(dashboardConfigRaw);
 
 export function createDashboardRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
   const router = new Hono<AuthEnvironment>();
-  const session = requireSession(deps);
+  const session = sessionWithSidebar(deps);
 
   // The bare address has no workspace of its own, so it leads to the workspace chooser.
   router.get('/dashboard', session, (c) => c.redirect('/workspaces', 303));
