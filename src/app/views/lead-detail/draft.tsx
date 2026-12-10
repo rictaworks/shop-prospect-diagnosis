@@ -3,6 +3,7 @@ import {
   type BannedPhraseCategory,
   DRAFT_CHANNELS,
   type DraftChannel,
+  OBSERVATION_ITEM_IDS,
   type ObservationItemId,
   VALIDATION_RULES,
   type ValidationRule,
@@ -46,7 +47,15 @@ export const DRAFT_STYLES = `
 `;
 
 export type DraftNotice = 'reengaged' | 'generated' | 'generatedManual' | 'manual' | 'saved' | 'sent' | 'notSendable';
-export const DRAFT_NOTICES: readonly DraftNotice[] = ['reengaged', 'generated', 'generatedManual', 'manual', 'saved', 'sent', 'notSendable'];
+export const DRAFT_NOTICES: readonly DraftNotice[] = [
+  'reengaged',
+  'generated',
+  'generatedManual',
+  'manual',
+  'saved',
+  'sent',
+  'notSendable',
+];
 
 export interface ViolationView {
   readonly rule: ValidationRule;
@@ -119,9 +128,16 @@ const ValidationBox: FC<{ shell: Shell; draft: DraftView }> = ({ shell, draft })
   const t = shell.t;
   const overLength = draft.violations.some((violation) => violation.rule === 'length');
   return (
-    <div class={draft.sendable ? 'check-box' : classes('check-box', 'check-box-fail')} role="status" id="draft-validation">
+    <div
+      class={draft.sendable ? 'check-box' : classes('check-box', 'check-box-fail')}
+      role="status"
+      id="draft-validation"
+    >
       <div class="check-title">
-        <i class={draft.sendable ? classes('fa-solid', 'fa-circle-check') : classes('fa-solid', 'fa-circle-xmark')} aria-hidden="true"></i>
+        <i
+          class={draft.sendable ? classes('fa-solid', 'fa-circle-check') : classes('fa-solid', 'fa-circle-xmark')}
+          aria-hidden="true"
+        ></i>
         {draft.sendable ? t('leads.draft.ready') : t('leads.draft.notReady')}
       </div>
       <ul class="check-list">
@@ -185,6 +201,64 @@ const ClaimsTable: FC<{ shell: Shell; claims: readonly ClaimView[] }> = ({ shell
           </tbody>
         </table>
       )}
+    </div>
+  );
+};
+
+/** The claims of an editable text: the Rep re-enters one row per sentence, plus two blank rows for new ones (5.3). */
+const ClaimsEditor: FC<{ shell: Shell; claims: readonly ClaimView[] }> = ({ shell, claims }) => {
+  const t = shell.t;
+  const rows: readonly (ClaimView | null)[] = [...claims, null, null];
+  return (
+    <div>
+      <h3 class="obs-heading">{t('leads.draft.claims.edit')}</h3>
+      <p class="hint">{t('leads.draft.claims.editHint')}</p>
+      <input type="hidden" name="claimsSubmitted" value="1" />
+      <table class="claims-table">
+        <thead>
+          <tr>
+            <th scope="col">{t('leads.draft.claims.claim')}</th>
+            <th scope="col">{t('leads.draft.claims.item')}</th>
+            <th scope="col">{t('leads.draft.claims.value')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((claim) => (
+            <tr>
+              <td>
+                <input
+                  type="text"
+                  name="claimSentence"
+                  class="field-input"
+                  aria-label={t('leads.draft.claims.claim')}
+                  value={claim?.sentence ?? ''}
+                />
+              </td>
+              <td>
+                <select name="claimItemId" class="field-select" aria-label={t('leads.draft.claims.item')}>
+                  <option value="" selected={claim === null}></option>
+                  {OBSERVATION_ITEM_IDS.map((itemId) => (
+                    <option value={itemId} selected={claim?.itemId === itemId}>
+                      {itemId}
+                    </option>
+                  ))}
+                </select>
+              </td>
+              <td>
+                <input
+                  type="number"
+                  name="claimFigure"
+                  class="field-input"
+                  min="0"
+                  step="any"
+                  aria-label={t('leads.draft.claims.value')}
+                  value={claim === null || claim.figure === null ? '' : String(claim.figure)}
+                />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 };
@@ -289,13 +363,7 @@ export const DraftPanel: FC<DraftPanelProps> = (props) => {
               <label class="field-label" for="draft-text">
                 {t('leads.draft.bodyLabel')}
               </label>
-              <textarea
-                id="draft-text"
-                name="body"
-                class="draft-textarea"
-                rows={props.bodyRows}
-                readonly={!editable}
-              >
+              <textarea id="draft-text" name="body" class="draft-textarea" rows={props.bodyRows} readonly={!editable}>
                 {draft.body}
               </textarea>
               <div class="draft-counters">
@@ -311,7 +379,11 @@ export const DraftPanel: FC<DraftPanelProps> = (props) => {
             </div>
             <div class="draft-side">
               <ValidationBox shell={shell} draft={draft} />
-              <ClaimsTable shell={shell} claims={draft.claims} />
+              {editable ? (
+                <ClaimsEditor shell={shell} claims={draft.claims} />
+              ) : (
+                <ClaimsTable shell={shell} claims={draft.claims} />
+              )}
             </div>
           </div>
           {sent ? (
@@ -325,7 +397,14 @@ export const DraftPanel: FC<DraftPanelProps> = (props) => {
                 {t('leads.draft.save')}
               </button>
             ) : null}
-            <button type="button" class="button-outline" id="draft-copy" data-target="draft-text" data-msg-copied={t('leads.draft.copied')} data-msg-failed={t('leads.draft.copyFailed')}>
+            <button
+              type="button"
+              class="button-outline"
+              id="draft-copy"
+              data-target="draft-text"
+              data-msg-copied={t('leads.draft.copied')}
+              data-msg-failed={t('leads.draft.copyFailed')}
+            >
               {t('leads.draft.copy')}
             </button>
             {editable ? (
