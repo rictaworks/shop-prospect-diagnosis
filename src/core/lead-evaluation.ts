@@ -1,7 +1,7 @@
 // One save-and-judge step for a lead (requirements.md 4.2 to 4.5, 6.1 and 6.2). Pure: the caller reads
 // the store, its leads and the stop ledger, and passes the clock in. Nothing here writes or fetches.
 import type { Rules } from './config';
-import { checkEligibility, type EligibilityInput } from './eligibility';
+import { checkEligibility, eligibilityChecks, type EligibilityInput, type RuleCheck } from './eligibility';
 import { diagnose, type DiagnoseOutcome } from './diagnose';
 import { isDuplicateLockActive, transitionLead } from './lead-state';
 import type { CalendarDate, EligibilityResult, Industry, Instant, Lead, ObservationSet, ServiceCatalog } from './types';
@@ -26,6 +26,8 @@ export interface LeadEvaluation {
   /** The lead after the transitions this evaluation triggers. Not persisted by this function. */
   readonly lead: Lead;
   readonly eligibility: EligibilityResult;
+  /** Each F1 rule judged on its own, for the rule checklist on the lead detail screen (4.2). */
+  readonly checks: readonly RuleCheck[];
   /** Present only for an eligible store (4.1 F2 runs after F1). */
   readonly diagnosis: DiagnoseOutcome | null;
 }
@@ -55,7 +57,9 @@ function eligibilityInputOf(input: LeadEvaluationInput): Omit<EligibilityInput, 
  * diagnosis becomes NotFit. Leads past the pre-contact states are evaluated for display only.
  */
 export function evaluateLead(input: LeadEvaluationInput): LeadEvaluation {
-  const eligibility = checkEligibility({ ...eligibilityInputOf(input), observations: input.observations });
+  const eligibilityInput: EligibilityInput = { ...eligibilityInputOf(input), observations: input.observations };
+  const eligibility = checkEligibility(eligibilityInput);
+  const checks = eligibilityChecks(eligibilityInput);
   const context = { now: input.now, rules: input.rules };
   let lead = input.lead;
 
@@ -81,7 +85,7 @@ export function evaluateLead(input: LeadEvaluationInput): LeadEvaluation {
     lead = transitionLead(lead, { type: 'diagnosed', fitStatus: 'not_fit' }, context).lead;
   }
 
-  return { lead, eligibility, diagnosis };
+  return { lead, eligibility, checks, diagnosis };
 }
 
 export interface ServiceFitChangeInput {

@@ -297,12 +297,17 @@ describe('main issue and service fit (4.4)', () => {
     const diagnosis = valid(run(withObs({ D3: ok<TriStateAnswer>('no'), C2: ok<ObservationValueMap['C2']>(1) }), { catalog }));
     expect(diagnosis.axes.discovery.severity).toBe('medium');
     expect(diagnosis.axes.selection.severity).toBe('medium');
-    expect(diagnosis.fit).toEqual({ status: 'fit', primaryAxis: 'selection' });
+    expect(diagnosis.fit).toEqual({ status: 'fit', primaryAxis: 'selection', decidedByPriority: true });
   });
 
   it('reports a minor issue when the main issue is low', () => {
     // All axes none: the best candidate is none, which is at most low.
-    expect(valid(run(baseline())).fit).toEqual({ status: 'not_fit', reason: 'minor_issue', primaryAxis: 'discovery' });
+    expect(valid(run(baseline())).fit).toEqual({
+      status: 'not_fit',
+      reason: 'minor_issue',
+      primaryAxis: 'discovery',
+      decidedByPriority: true,
+    });
   });
 
   it('reports no candidate when every serviceable axis is cannot_assess', () => {
