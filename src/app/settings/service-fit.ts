@@ -23,7 +23,7 @@ export async function recalculateServiceFit(
       continue;
     }
     const observations = await repos.leads.getObservations(input.workspaceId, lead.id);
-    const store = await repos.stores.getStore(lead.storeUrl);
+    const store = await repos.stores.getStore(input.workspaceId, lead.storeUrl);
     if (observations === null || store === null) throw new Error('FIT_RECALCULATION_INPUT_MISSING');
 
     const outcome: DiagnoseOutcome = diagnose({

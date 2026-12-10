@@ -114,7 +114,8 @@ export async function resolveAccess(
   const lead = await new D1LeadRepository(db).getLead(workspaceId, leadId);
   if (lead === null) return null;
   if (membership.role === 'Rep' && lead.repId !== userSub) return null;
-  const store = await new D1StoreRepository(db).getStore(lead.storeUrl);
+  // The store details are this workspace's own (issue #53), never another workspace's entry for the same URL.
+  const store = await new D1StoreRepository(db).getStore(workspaceId, lead.storeUrl);
   if (store === null) return null;
   return { role: membership.role, workspace: { id: workspace.id, name: workspace.name }, lead, store };
 }
