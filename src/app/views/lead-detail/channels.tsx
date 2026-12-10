@@ -30,6 +30,9 @@ export const ChannelsPanel: FC<{ shell: Shell; evaluation: ChannelEvaluation | n
                     ? t('leads.detail.channel.available')
                     : t(`leads.detail.channel.reason.${channel.reason}`)}
                 </div>
+                {channel.available && channel.channel === 'phone_visit' ? (
+                  <div class="muted">{t('leads.detail.channel.phoneHint')}</div>
+                ) : null}
               </div>
             </li>
           ))}

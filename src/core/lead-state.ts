@@ -26,6 +26,7 @@ export const LEAD_TRANSITION_ERROR_CODES = [
   'context_missing',
   'draft_not_sendable',
   'follow_up_channel_unavailable',
+  'diagnosis_expired',
 ] as const;
 export type LeadTransitionErrorCode = (typeof LEAD_TRANSITION_ERROR_CODES)[number];
 
@@ -191,6 +192,13 @@ function requireHistory(lead: Lead, event: LeadEvent, context: LeadTransitionCon
   return context.history;
 }
 
+/** A phone or visit contact needs a diagnosis that is still valid today (4.5); it has no draft to check. */
+function requireDiagnosisValid(lead: Lead, event: LeadEvent, context: LeadTransitionContext, today: CalendarDate): void {
+  const status = context.draft;
+  if (status === undefined) fail('context_missing', lead, event);
+  if (calendarDaysBetween(today, status.diagnosisValidUntil) < 0) fail('diagnosis_expired', lead, event);
+}
+
 /** A recorded send or reply day must not be after today (JST). */
 function requireNotFuture(lead: Lead, event: LeadEvent, day: CalendarDate, today: CalendarDate): void {
   if (calendarDaysBetween(today, day) > 0) fail('invalid_date', lead, event);
@@ -346,6 +354,13 @@ function stepFor(lead: Lead, event: LeadEvent, context: LeadTransitionContext, t
     case 'no_progress_lost':
       if (from !== 'Engaged') return invalid();
       return { state: 'Lost', nextDueOn: null };
+
+    case 'phone_visit_contacted':
+      // First contact by phone or visit (4.6): from a pre-contact state, with a valid diagnosis (the brief is its source).
+      if (from !== 'Candidate' && from !== 'Ready') return invalid();
+      requireDiagnosisValid(lead, event, context, today);
+      requireNotFuture(lead, event, event.contactedOn, today);
+      return { state: 'Contacted', nextDueOn: addCalendarDays(event.contactedOn, rules.followUp.firstMinDays) };
   }
 }
 
