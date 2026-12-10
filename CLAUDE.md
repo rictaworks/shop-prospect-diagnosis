@@ -61,7 +61,9 @@ issue > setting & coding > security review > add, commit, push > reviewer & pr-c
 - Install: `npm ci`
 - Typecheck: `npm run typecheck`
 - Test: `npm test`
-- Lint / Build: 環境構築 issue で追加する（現時点では未設定）
+- Build: `npm run build`（`wrangler deploy --dry-run` を App Worker と管理画面 Worker の両方に実行）
+- Format: `npm run format`（Biome。`src` と `test` のみ対象）
+- Lint: `npm run lint`（Biome。typescript-eslint が TypeScript 7 に未対応のため採用）
 
 ## 6. リリース
 
