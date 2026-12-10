@@ -6,9 +6,10 @@ import { NotInWorkspaceError, type D1Like, type D1Statement } from '../../../../
 import { D1NotificationRepository } from '../../../../src/app/adapters/d1/notifications';
 import { D1LeadRepository, D1StoreRepository } from '../../../../src/app/adapters/d1/leads';
 import { D1WorkspaceRepository } from '../../../../src/app/adapters/d1/workspaces';
+import { D1DashboardRepository } from '../../../../src/app/adapters/d1/dashboard';
 
 // Requirements 6.2, 4.5, 10 (in-app notifications), 2 (workspace isolation), 11.4 (no free text).
-const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0007_weekly_retroactive.sql']
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0006_banned_phrases.sql', '0007_weekly_retroactive.sql']
   .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
   .join('\n');
 
@@ -167,5 +168,70 @@ describe('D1NotificationRepository.listUnread and markRead', () => {
     expect(await notifications.markRead('ws-1', 'sub-rep', 'n-1', JST)).toBe(true);
     expect(await notifications.listUnread('ws-1', 'sub-rep')).toEqual([]);
     expect(await notifications.markRead('ws-1', 'sub-rep', 'n-1', JST)).toBe(false);
+  });
+});
+
+// Issue 56: a follow-up cancelled by a reply, a stop or a decline (6.2, 6.3) must not leave a follow_up_due notice unread.
+describe('follow_up_due notices after the follow-up is cancelled (6.2, 6.3)', () => {
+  const leads = () => new D1LeadRepository(d1Over(db));
+  const setLead = (state: string, nextDueOn: string | null) =>
+    leads().updateLeadStatus('ws-1', 'lead-1', {
+      state: state as never,
+      lockUntil: null,
+      nextDueOn,
+      dormantCount: 0,
+    });
+  const dueRow = () =>
+    db.prepare("SELECT read_at FROM notifications WHERE kind = 'follow_up_due' AND lead_id = 'lead-1'").get() as
+      | { read_at: string | null }
+      | undefined;
+
+  beforeEach(async () => {
+    await setLead('Contacted', '2026-12-10');
+    expect(await notifications.create(input({ dueOn: '2026-12-10' }))).toBe(true);
+  });
+
+  it('marks the notice read when the lead is Replied (reply recorded, follow-up cancelled)', async () => {
+    await setLead('Replied', null);
+    expect(dueRow()?.read_at).not.toBeNull();
+    expect(await notifications.listUnread('ws-1', 'sub-rep')).toEqual([]);
+  });
+
+  it('marks the notice read when the lead is Stopped by stopLead', async () => {
+    await leads().stopLead('ws-1', 'lead-1', { state: 'Stopped', lockUntil: null, nextDueOn: null, dormantCount: 0 });
+    expect(dueRow()?.read_at).not.toBeNull();
+    expect(await notifications.listUnread('ws-1', 'sub-rep')).toEqual([]);
+  });
+
+  it('marks the notice read when the lead is Declined', async () => {
+    await setLead('Declined', null);
+    expect(dueRow()?.read_at).not.toBeNull();
+  });
+
+  it('keeps the notice unread while the follow-up is still due on the same date', async () => {
+    await setLead('Contacted', '2026-12-10');
+    expect(dueRow()?.read_at).toBeNull();
+    expect(await notifications.listUnread('ws-1', 'sub-rep')).toHaveLength(1);
+  });
+
+  it('marks the old notice read when the follow-up is rescheduled to another date', async () => {
+    await setLead('FollowedUp1', '2026-12-17');
+    expect(dueRow()?.read_at).not.toBeNull();
+  });
+
+  it('the dashboard hides a stale unread notice whose lead is no longer due on that date', async () => {
+    const dashboard = new D1DashboardRepository(d1Over(db));
+    // A notice written before this fix: the lead was changed without the sweep.
+    db.prepare("UPDATE leads SET state = 'Replied', next_due_on = NULL WHERE id = 'lead-1'").run();
+    const counted = await dashboard.unreadNotifications('ws-1', 'sub-rep', 10);
+    expect(counted.total).toBe(0);
+    expect(counted.rows).toEqual([]);
+  });
+
+  it('the dashboard still shows a due follow-up notice for a lead that is still due', async () => {
+    const dashboard = new D1DashboardRepository(d1Over(db));
+    const counted = await dashboard.unreadNotifications('ws-1', 'sub-rep', 10);
+    expect(counted.total).toBe(1);
+    expect(counted.rows.map((row) => row.kind)).toEqual(['follow_up_due']);
   });
 });
