@@ -17,7 +17,7 @@ type NavItem = { href: string; icon: string; labelKey: string; workspaceScoped?:
 
 // Same order and icons as app-ui/Main.dc.html. Page routes are added by later issues.
 const NAV_ITEMS: readonly NavItem[] = [
-  { href: '/dashboard', icon: 'fa-table-cells-large', labelKey: 'nav.dashboard' },
+  { href: '/dashboard', icon: 'fa-table-cells-large', labelKey: 'nav.dashboard', workspaceScoped: true },
   { href: '/leads', icon: 'fa-list-check', labelKey: 'nav.leads', workspaceScoped: true },
   { href: '/weekly-report', icon: 'fa-chart-column', labelKey: 'nav.weeklyReport', workspaceScoped: true },
   { href: '/settings', icon: 'fa-gear', labelKey: 'nav.settings' },
@@ -116,7 +116,7 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
             </a>
           ))}
           <div class="sidebar-footer">
-            {user?.isDevelopment === true ? <div>{t('user.development')}</div> : null}
+            {user?.isDevelopment === true && user.displayNameKey !== undefined ? <div>{t(user.displayNameKey)}</div> : null}
             {user !== null ? (
               <form method="post" action="/logout" class="signout-form">
                 <button type="submit" class={['nav-link', 'signout-button'].join(' ')}>

@@ -6,7 +6,19 @@ Status: under development. Nothing is deployed yet; the sections below list only
 
 ## Auto login (development)
 
-With `APP_ENV=development` (set in `.dev.vars` for `wrangler dev`) every request is treated as signed in as a fixed development user ("Development user"), so no Google account is needed and `/login` redirects to `/workspaces`. Production (`APP_ENV=production`) has no such shortcut: only a valid signed session cookie from Google sign-in authenticates a visitor.
+With `APP_ENV=development` (set in `.dev.vars` for `wrangler dev`) every request is treated as signed in as a fixed development user, so no Google account is needed and `/login` redirects to `/workspaces`. By default this is the Owner ("Development user"). Production (`APP_ENV=production`) has no such shortcut: only a valid signed session cookie from Google sign-in authenticates a visitor, and `DEV_AUTH_AS` is ignored there.
+
+To test Rep-only pages (shop registration, diagnosis, drafting, reply classification, weekly report confirmation) as the fixed Rep ("Development rep"):
+
+1. Put these lines in `.dev.vars` (not committed): `APP_ENV=development` and `DEV_AUTH_AS=rep`. Allowed values are `owner` (default) and `rep`; any other value makes every request fail with an error.
+2. Create the local database tables and the sample data (one workspace with the development Owner and Rep as members, a sample service definition and sender info). The seed is safe to run repeatedly:
+
+```bash
+npx wrangler d1 migrations apply shop-prospect-diagnosis --local
+npm run dev:seed
+```
+
+3. Start `npx wrangler dev`, open `/workspaces` and enter "Development workspace". Change `DEV_AUTH_AS` and restart `wrangler dev` to switch between Owner and Rep.
 
 ## Pages
 
@@ -24,6 +36,7 @@ With `APP_ENV=development` (set in `.dev.vars` for `wrangler dev`) every request
 | Settings | `/settings` | Opens the first workspace's settings |
 | Workspace settings | `/workspaces/:id/settings` | Owner: service definition (`POST .../settings/service`), sender profile (`POST .../settings/sender`), banned phrases (`POST .../settings/banned-phrases`), member list. Everyone: personal AI keys, stored only in the browser |
 | Personal AI keys script | `/assets/byok-client.js` | Browser script for the AI keys; Settings screen stores keys only in the browser; the weekly report page also sends the Gemini key and model in request headers of one same-origin POST |
+| Dashboard | `/workspaces/:id/dashboard` | Key figures, today's follow-ups, replies to confirm and unread notifications (`POST .../dashboard/notifications/:notificationId/read` marks one as read); `/dashboard` redirects to the workspace chooser. A Rep sees own leads, an Owner sees all |
 | Leads | `/workspaces/:id/leads` | Lead list with filters (state, primary issue, due date, store name); a Rep sees own leads, an Owner sees all |
 | Weekly report | `/workspaces/:id/weekly-report` | Rep: own report for the current week (`?week=YYYY-MM-DD`), confirm (`POST .../confirm`), summary (`POST .../summary`, key in `X-Gemini-Key` / `X-Gemini-Model` headers). Owner: landing with Reps and their confirmed weeks (week selector), each linking to `?rep=<id>&week=...`; drafts are never shown |
 | New lead | `/workspaces/:id/leads/new` | Rep only: register a store from its own-site or Google Maps URL (`POST` creates a Candidate lead) |

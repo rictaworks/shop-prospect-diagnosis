@@ -19,7 +19,7 @@ export function createSessionToken(sub: string, secret: string, nowSeconds: numb
 
 export async function resolveUser(c: Context<AuthEnvironment>, nowSeconds: number): Promise<CurrentUser | null> {
   const appEnv = resolveAppEnv(c.env.APP_ENV);
-  if (appEnv === 'development') return resolveCurrentUser(appEnv);
+  if (appEnv === 'development') return resolveCurrentUser(appEnv, c.env.DEV_AUTH_AS);
   const token = readCookie(c.req.header('cookie'), SESSION_COOKIE);
   if (token === undefined) return null;
   const secret = requireBinding(c.env.SESSION_SECRET, 'SESSION_SECRET');

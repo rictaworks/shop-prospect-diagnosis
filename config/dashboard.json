@@ -1,0 +1,8 @@
+{
+  "list": {
+    "maxRows": 100
+  },
+  "notifications": {
+    "maxRows": 50
+  }
+}

@@ -17,6 +17,7 @@ import { createSettingsRoutes } from './routes/settings';
 import { createWeeklyReportRoutes } from './routes/weekly-report';
 import { createWorkspaceRoutes } from './routes/workspace';
 import { createLeadRoutes } from './routes/leads';
+import { createDashboardRoutes } from './routes/dashboard';
 import { redactPath, requestLogger } from './logger';
 import { t } from './i18n';
 import { ErrorPage } from './views/errors';
@@ -55,7 +56,7 @@ app.use(
 app.use('*', async (c, next) => {
   const appEnv = resolveAppEnv(c.env.APP_ENV);
   c.set('appEnv', appEnv);
-  c.set('user', resolveCurrentUser(appEnv));
+  c.set('user', resolveCurrentUser(appEnv, c.env.DEV_AUTH_AS));
   await next();
 });
 
@@ -68,6 +69,7 @@ app.route('/', createWorkspaceRoutes(authDeps));
 app.route('/', createInviteRoutes(authDeps));
 app.route('/', createSettingsRoutes(authDeps));
 app.route('/', createLeadRoutes(authDeps));
+app.route('/', createDashboardRoutes(authDeps));
 
 // Weekly report (F9). Counts come from D1 per request; the summary is written by Gemini with the key the
 // browser sends with the request (BYOK). Limits come from config/rules.json, the Gemini settings from config/gemini.json.
