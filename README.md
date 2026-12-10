@@ -41,6 +41,7 @@ npm run dev:seed
 | Weekly report | `/workspaces/:id/weekly-report` | Rep: own report for the current week (`?week=YYYY-MM-DD`), confirm (`POST .../confirm`), summary (`POST .../summary`, key in `X-Gemini-Key` / `X-Gemini-Model` headers). Owner: landing with Reps and their confirmed weeks (week selector), each linking to `?rep=<id>&week=...`; drafts are never shown |
 | New lead | `/workspaces/:id/leads/new` | Rep only: register a store from its own-site or Google Maps URL (`POST` creates a Candidate lead) |
 | Lead detail | `/workspaces/:id/leads/:leadId` | Observation checklist (value, evidence URL, observed date, or unconfirmed), eligibility, diagnosis and usable contact channels; a Rep edits own pre-contact leads (`POST /workspaces/:id/leads/:leadId/observations` saves and judges), an Owner reads them |
+| Lead detail: reply, stop, meeting | `/workspaces/:id/leads/:leadId` (lower half) | Rep: paste a store reply and classify it with Jev (`POST .../reply/classify`, JSON body, key in the `X-Jev-Key` header; the text is never stored), choose the outcome by hand (`POST .../reply/resolve`), stop contact (`POST .../stop`); meeting brief and selection-only records (`POST .../meeting/schedule`, `.../meeting/held`, `.../meeting/outcome`). An Owner reads them |
 
 ## API
 

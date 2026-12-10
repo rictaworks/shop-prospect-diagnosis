@@ -1,0 +1,258 @@
+import type { FC } from 'hono/jsx';
+import {
+  LOST_REASONS,
+  MEETING_RESULTS,
+  type LeadState,
+  type MeetingBrief,
+} from '../../../core/types';
+import type { MeetingRecord } from '../../adapters/d1/leads';
+import { classes, EXTERNAL_LINK_REL, type Shell } from '../render';
+import { isHttpUrl } from './diagnosis';
+
+// Lead detail, lower half, meeting brief and meeting record (requirements 8, 11.5). The brief is built by code from
+// the stored diagnosis. Every record field is a selection (a date input, radios, a list): no free text (8, 11.4).
+
+export const MEETING_STYLES = `
+.brief-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px 32px; font-size: 13px; line-height: 1.7; }
+.brief-grid h3 { margin: 0 0 4px; font-size: 13px; font-weight: 700; }
+.brief-grid ul { margin: 0; padding-left: 18px; }
+.meeting-forms { display: grid; gap: 20px; margin-top: 20px; }
+.meeting-form { display: grid; gap: 10px; max-width: 520px; }
+.meeting-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+.meeting-table th, .meeting-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #eef1f6; }
+`;
+
+/** States in which the brief is shown: from "ready to contact" on, until the store is stopped, declined or unusable. */
+export const BRIEF_STATES: readonly LeadState[] = [
+  'Ready',
+  'Contacted',
+  'FollowedUp1',
+  'FollowedUp2',
+  'Dormant',
+  'Replied',
+  'Engaged',
+  'MeetingSet',
+  'MeetingDone',
+  'Won',
+  'Lost',
+];
+
+export interface MeetingPanelProps {
+  readonly shell: Shell;
+  readonly canAct: boolean;
+  readonly state: LeadState;
+  readonly today: string;
+  /** Null when the brief cannot be built; `unavailable` then says so. */
+  readonly brief: MeetingBrief | null;
+  readonly showBrief: boolean;
+  readonly meetings: readonly MeetingRecord[];
+  readonly paths: { readonly schedule: string; readonly held: string; readonly outcome: string };
+}
+
+const ANSWER_VALUES: readonly string[] = ['yes', 'no'];
+const MAIL_SOURCE_VALUES: readonly string[] = ['store_site', 'third_party_only', 'none'];
+
+/** Shows an observation value as the screen text of its answer; a number or date stays as it is. */
+function valueLabel(t: Shell['t'], value: string): string {
+  if (ANSWER_VALUES.includes(value)) return t(`leads.detail.answer.${value}`);
+  if (MAIL_SOURCE_VALUES.includes(value)) return t(`leads.detail.mailSource.${value}`);
+  return value;
+}
+
+const Brief: FC<{ shell: Shell; brief: MeetingBrief }> = ({ shell, brief }) => {
+  const t = shell.t;
+  return (
+    <div class="brief-grid">
+      <div>
+        <h3>{t('meeting.brief.store')}</h3>
+        {t(`leads.industry.${brief.industry}`)} · {brief.municipality}
+      </div>
+      <div>
+        <h3>{t('meeting.brief.primary')}</h3>
+        {t(`leads.detail.axis.${brief.primaryAxis}`)} · {t(`leads.detail.severity.${brief.primarySeverity}`)}
+      </div>
+      <div>
+        <h3>{t('meeting.brief.evidence')}</h3>
+        <ul>
+          {brief.primaryEvidence.map((ref) => (
+            <li>
+              <b class="item-id">{ref.itemId}</b> {valueLabel(t, ref.value)}{' '}
+              <span class="muted">
+                ({t('meeting.brief.observed')} {ref.observedOn})
+              </span>{' '}
+              {isHttpUrl(ref.evidenceUrl) ? (
+                <a href={ref.evidenceUrl} rel={EXTERNAL_LINK_REL} target="_blank">
+                  {t('meeting.brief.source')}
+                </a>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div>
+        <h3>{t('meeting.brief.confirm')}</h3>
+        <ul>
+          {brief.checkItems.map((item) => (
+            <li>{t(`meeting.check.${item}`)}</li>
+          ))}
+        </ul>
+      </div>
+      <div>
+        <h3>{t('meeting.brief.others')}</h3>
+        {brief.secondaryAxes.length === 0 ? (
+          t('meeting.brief.noOthers')
+        ) : (
+          <ul>
+            {brief.secondaryAxes.map((axis) => (
+              <li>
+                {t(`leads.detail.axis.${axis.axis}`)} · {t(`leads.detail.severity.${axis.severity}`)} (
+                {axis.serviceable ? t('meeting.brief.serviceable') : t('meeting.brief.notServiceable')})
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const ScheduleForm: FC<{ shell: Shell; action: string; today: string }> = ({ shell, action, today }) => {
+  const t = shell.t;
+  return (
+    <form class="meeting-form" method="post" action={action}>
+      <h3 class="reply-subtitle">{t('meeting.schedule.heading')}</h3>
+      <label class="reply-label" for="meeting-date">
+        {t('meeting.schedule.date')}
+      </label>
+      <input id="meeting-date" class="field-input" type="date" name="date" min={today} required />
+      <div>
+        <button type="submit" class="button-primary">
+          {t('meeting.schedule.submit')}
+        </button>
+      </div>
+    </form>
+  );
+};
+
+const HeldForm: FC<{ shell: Shell; action: string }> = ({ shell, action }) => {
+  const t = shell.t;
+  return (
+    <form class="meeting-form" method="post" action={action}>
+      <h3 class="reply-subtitle">{t('meeting.held.heading')}</h3>
+      <p class="hint">{t('meeting.held.body')}</p>
+      <div>
+        <button type="submit" class="button-primary">
+          {t('meeting.held.submit')}
+        </button>
+      </div>
+    </form>
+  );
+};
+
+const OutcomeForm: FC<{ shell: Shell; action: string; today: string }> = ({ shell, action, today }) => {
+  const t = shell.t;
+  return (
+    <form class="meeting-form" method="post" action={action}>
+      <h3 class="reply-subtitle">{t('meeting.outcome.heading')}</h3>
+      <fieldset class="reply-fieldset">
+        <legend>{t('meeting.outcome.result')}</legend>
+        {MEETING_RESULTS.map((result) => (
+          <label class="reply-choice">
+            <input type="radio" name="result" value={result} required />
+            {t(`meeting.result.${result}`)}
+          </label>
+        ))}
+      </fieldset>
+      <label class="reply-label" for="meeting-reason">
+        {t('meeting.outcome.reason')}
+      </label>
+      <select id="meeting-reason" class="field-input" name="reason">
+        <option value="">{t('meeting.outcome.reasonChoose')}</option>
+        {LOST_REASONS.map((reason) => (
+          <option value={reason}>{t(`meeting.lostReason.${reason}`)}</option>
+        ))}
+      </select>
+      <label class="reply-label" for="meeting-next">
+        {t('meeting.outcome.nextOn')}
+      </label>
+      <input id="meeting-next" class="field-input" type="date" name="nextOn" min={today} />
+      <p class="hint">{t('meeting.outcome.hint')}</p>
+      <div>
+        <button type="submit" class="button-primary">
+          {t('meeting.outcome.submit')}
+        </button>
+      </div>
+    </form>
+  );
+};
+
+const MeetingList: FC<{ shell: Shell; meetings: readonly MeetingRecord[] }> = ({ shell, meetings }) => {
+  const t = shell.t;
+  if (meetings.length === 0) return <p class="muted">{t('meeting.record.none')}</p>;
+  return (
+    <div class="table-scroll">
+      <table class="meeting-table">
+        <thead>
+          <tr>
+            <th scope="col">{t('meeting.list.scheduled')}</th>
+            <th scope="col">{t('meeting.list.result')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {meetings.map((meeting) => (
+            <tr>
+              <td>{meeting.scheduledOn ?? ''}</td>
+              <td>
+                {meeting.outcome === null ? (
+                  t('meeting.list.waiting')
+                ) : (
+                  <>
+                    {t(`meeting.result.${meeting.outcome.result}`)}
+                    {meeting.outcome.result === 'lost' ? (
+                      <span class="muted"> · {t(`meeting.lostReason.${meeting.outcome.reason}`)}</span>
+                    ) : null}
+                    {meeting.outcome.result === 'continued' ? (
+                      <span class="muted">
+                        {' '}
+                        {t('meeting.list.nextOn')} {meeting.outcome.nextOn}
+                      </span>
+                    ) : null}
+                  </>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+export const MeetingPanel: FC<MeetingPanelProps> = ({ shell, canAct, state, today, brief, showBrief, meetings, paths }) => {
+  const t = shell.t;
+  return (
+    <section class={classes('card', 'panel', 'meeting-card')} aria-labelledby="meeting-heading">
+      <h2 id="meeting-heading" class="card-title">
+        {t('meeting.brief.heading')}
+      </h2>
+      {showBrief ? (
+        brief === null ? (
+          <p class="muted">{t('meeting.brief.unavailable')}</p>
+        ) : (
+          <Brief shell={shell} brief={brief} />
+        )
+      ) : null}
+      <h3 class={classes('panel-title', 'obs-section')}>{t('meeting.record.heading')}</h3>
+      <MeetingList shell={shell} meetings={meetings} />
+      {canAct ? (
+        <div class="meeting-forms">
+          {state === 'Engaged' ? <ScheduleForm shell={shell} action={paths.schedule} today={today} /> : null}
+          {state === 'MeetingSet' ? <HeldForm shell={shell} action={paths.held} /> : null}
+          {state === 'MeetingDone' ? <OutcomeForm shell={shell} action={paths.outcome} today={today} /> : null}
+        </div>
+      ) : (
+        <p class="muted">{t('meeting.record.readOnly')}</p>
+      )}
+    </section>
+  );
+};

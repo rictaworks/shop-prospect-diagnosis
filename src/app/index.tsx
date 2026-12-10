@@ -8,6 +8,7 @@ import { loadRules } from '../core/config';
 import { D1WeeklyAggregateSource } from './adapters/d1/weekly-source';
 import type { D1Like } from './adapters/d1/database';
 import { createGeminiAdapter, parseGeminiConfig } from './adapters/gemini';
+import { JevReplyClassifier } from './adapters/jev';
 import { handleScheduled, type ScheduledController } from './scheduled';
 import { type AppEnvironment, type Bindings, resolveAnalyticsToken, resolveAppEnv, resolveCurrentUser } from './env';
 import { createAuthRoutes } from './routes/auth';
@@ -19,6 +20,8 @@ import { createWorkspaceRoutes } from './routes/workspace';
 import { createLeadRoutes } from './routes/leads';
 import { createDashboardRoutes } from './routes/dashboard';
 import { createLeadDetailRoutes } from './routes/lead-detail';
+import { createLeadMeetingRoutes } from './routes/lead-meeting';
+import { createLeadReplyRoutes } from './routes/lead-reply';
 import { redactPath, requestLogger } from './logger';
 import { t } from './i18n';
 import { ErrorPage } from './views/errors';
@@ -88,6 +91,14 @@ app.route(
   ),
 );
 app.route('/', createLeadDetailRoutes(authDeps));
+
+// Reply classification (F7) and meeting records (F8): Jev classifies with the key the browser sends (BYOK); the reply
+// text is used for that one call only. There is no other classifier: a Jev failure is shown and the rep classifies by hand.
+app.route(
+  '/',
+  createLeadReplyRoutes(authDeps, new JevReplyClassifier({ fetch: (input, init) => fetch(input, init), timeoutMs: rules.ai.jevTimeoutMs })),
+);
+app.route('/', createLeadMeetingRoutes(authDeps));
 
 app.notFound((c) =>
   c.html(

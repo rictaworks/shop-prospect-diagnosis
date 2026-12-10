@@ -418,12 +418,15 @@ export interface Lead {
 // Reply classification (7)
 // ---------------------------------------------------------------------------
 
-/** Output of the reply classifier kept after the call. The reply body is never kept. */
+/**
+ * Output of the reply classifier kept after the call. The reply body is never kept.
+ * A rep's manual classification has model 'manual', no confidence and no stop probability, and is human confirmed.
+ */
 export interface ReplyClassification {
   readonly intent: ReplyIntent;
-  readonly confidence: number;
-  readonly stopProbability: number;
-  readonly model: 'jev-1.13.0';
+  readonly confidence: number | null;
+  readonly stopProbability: number | null;
+  readonly model: 'jev-1.13.0' | 'manual';
   readonly classifiedAt: Instant;
   readonly humanConfirmed: boolean;
 }

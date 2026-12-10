@@ -1,4 +1,4 @@
-import type { FC } from 'hono/jsx';
+import type { Child, FC } from 'hono/jsx';
 import type { ChannelEvaluation } from '../../../core/channels';
 import type { DiagnoseOutcome } from '../../../core/diagnose';
 import type { ObservationInputError, RawObservationInput } from '../../../core/observation-input';
@@ -92,6 +92,8 @@ export interface LeadDetailPageProps {
   readonly eligibility: EligibilityResult;
   readonly diagnosis: DiagnoseOutcome | null;
   readonly channels: ChannelEvaluation | null;
+  /** Lower half: reply, meeting brief and meeting record (issue 18). */
+  readonly lower?: Child;
 }
 
 export const LeadDetailPage: FC<LeadDetailPageProps> = ({
@@ -104,6 +106,7 @@ export const LeadDetailPage: FC<LeadDetailPageProps> = ({
   eligibility,
   diagnosis,
   channels,
+  lower,
 }) => {
   const t = shell.t;
   const listPath = `/workspaces/${workspace.id}/leads`;
@@ -150,6 +153,7 @@ export const LeadDetailPage: FC<LeadDetailPageProps> = ({
             <ChannelsPanel shell={shell} evaluation={channels} />
           </div>
         </div>
+        {lower}
       </div>
     </AppPage>
   );

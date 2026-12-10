@@ -124,9 +124,9 @@ erDiagram
         text id PK
         text lead_id FK
         text intent "7 intents of section 7"
-        real confidence "0 to 1"
-        real stop_probability "0 to 1"
-        text model
+        real confidence "0 to 1, NULL for a manual row"
+        real stop_probability "0 to 1, NULL for a manual row"
+        text model "jev-1.13.0, or manual when the rep classified by hand"
         int human_confirmed "0 or 1"
         text classified_at
     }

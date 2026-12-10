@@ -149,8 +149,8 @@ interface DraftRow {
 interface ReplyRow {
   id: string;
   intent: ReplyClassification['intent'];
-  confidence: number;
-  stop_probability: number;
+  confidence: number | null;
+  stop_probability: number | null;
   model: ReplyClassification['model'];
   human_confirmed: number;
   classified_at: string;
@@ -523,7 +523,7 @@ export class D1LeadRepository {
     const row = await this.db
       .prepare(
         `SELECT id, intent, confidence, stop_probability, model, human_confirmed, classified_at
-         FROM reply_classifications WHERE lead_id = ? ORDER BY classified_at DESC LIMIT 1`,
+         FROM reply_classifications WHERE lead_id = ? ORDER BY classified_at DESC, rowid DESC LIMIT 1`,
       )
       .bind(leadId)
       .first<ReplyRow>();
@@ -551,6 +551,20 @@ export class D1LeadRepository {
       .prepare('UPDATE reply_classifications SET human_confirmed = 1 WHERE id = ?')
       .bind(classificationId)
       .run();
+  }
+
+  /** Marks the lead's newest classification as confirmed by a human. Returns false when there is none. */
+  async confirmLatestReplyClassification(workspaceId: string, leadId: string): Promise<boolean> {
+    const latest = await this.db
+      .prepare(
+        `SELECT r.id FROM reply_classifications r JOIN leads l ON l.id = r.lead_id
+         WHERE r.lead_id = ? AND l.workspace_id = ? ORDER BY r.classified_at DESC, r.rowid DESC LIMIT 1`,
+      )
+      .bind(leadId, workspaceId)
+      .first<{ id: string }>();
+    if (latest === null) return false;
+    await this.confirmReplyClassification(workspaceId, latest.id);
+    return true;
   }
 
   // -- Meetings (8). ------------------------------------------------------------------------------

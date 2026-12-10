@@ -14,6 +14,7 @@ const MIGRATION = [
   '0003_notifications.sql',
   '0005_notifications_recipient_unique.sql',
   '0007_weekly_retroactive.sql',
+  '0008_reply_manual_classification.sql',
 ]
   .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
   .join('\n');
