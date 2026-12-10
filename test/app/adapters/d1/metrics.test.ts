@@ -8,7 +8,7 @@ import { D1LeadRepository, D1StoreRepository } from '../../../../src/app/adapter
 import { D1WorkspaceRepository } from '../../../../src/app/adapters/d1/workspaces';
 
 // Requirements 11.6 (measurement axes), 11.4 (no personal data in payloads).
-const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql']
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql']
   .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
   .join('\n');
 
@@ -128,7 +128,13 @@ describe('recordMetricEvent', () => {
 
   it('stores each event with its lead, name, JST time and a JSON payload', async () => {
     for (const [index, event] of SAMPLES.entries()) {
-      await recordMetricEvent(handle, { id: `me-${index}`, workspaceId: 'ws-1', leadId: 'lead-1', event, occurredAt: JST });
+      await recordMetricEvent(handle, {
+        id: `me-${index}`,
+        workspaceId: 'ws-1',
+        leadId: 'lead-1',
+        event,
+        occurredAt: JST,
+      });
     }
     const rows = storedRows();
     expect(rows).toHaveLength(SAMPLES.length);
@@ -144,7 +150,13 @@ describe('recordMetricEvent', () => {
       name: 'sent',
       payload: { channel: 'email', primaryAxis: 'discovery', email: 'owner@example.jp', replyBody: 'Hi' },
     } as unknown as MetricEvent;
-    await recordMetricEvent(handle, { id: 'me-x', workspaceId: 'ws-1', leadId: 'lead-1', event: smuggled, occurredAt: JST });
+    await recordMetricEvent(handle, {
+      id: 'me-x',
+      workspaceId: 'ws-1',
+      leadId: 'lead-1',
+      event: smuggled,
+      occurredAt: JST,
+    });
     const payload = storedRows()[0]?.payload ?? '';
     expect(JSON.parse(payload)).toEqual({ channel: 'email', primaryAxis: 'discovery' });
     expect(payload).not.toMatch(/example\.jp|Hi/);
@@ -160,7 +172,13 @@ describe('recordMetricEvent', () => {
     ];
     for (const event of bad) {
       await expect(
-        recordMetricEvent(handle, { id: 'me-bad', workspaceId: 'ws-1', leadId: 'lead-1', event: event as MetricEvent, occurredAt: JST }),
+        recordMetricEvent(handle, {
+          id: 'me-bad',
+          workspaceId: 'ws-1',
+          leadId: 'lead-1',
+          event: event as MetricEvent,
+          occurredAt: JST,
+        }),
       ).rejects.toThrow(TypeError);
     }
     expect(storedRows()).toEqual([]);

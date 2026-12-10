@@ -54,5 +54,9 @@
   "weeklyReport": {
     "summaryMinSentences": 3,
     "summaryMaxSentences": 5
+  },
+  "cron": {
+    "batchSize": 100,
+    "maxBatchesPerJob": 50
   }
 }

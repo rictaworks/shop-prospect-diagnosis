@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // The D1 migration is plain SQLite SQL, so it is applied to an in-memory SQLite DB here.
 const ROOT = resolve(__dirname, '../..');
 // Migrations are applied in order, as D1 does.
-const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql']
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql']
   .map((name) => readFileSync(resolve(ROOT, 'migrations', name), 'utf8'))
   .join('\n');
 
@@ -28,6 +28,7 @@ const TABLES = [
   'opt_outs',
   'weekly_reports',
   'metric_events',
+  'notifications',
 ] as const;
 
 const LEAD_STATES = [
@@ -200,6 +201,39 @@ describe('migrations/0001_init.sql: tables and columns (ER 12)', () => {
     expect(columnsOf('metric_events')).toEqual(
       expect.arrayContaining(['id', 'lead_id', 'name', 'payload', 'occurred_at']),
     );
+    expect(columnsOf('notifications')).toEqual([
+      'id',
+      'workspace_id',
+      'user_sub',
+      'kind',
+      'lead_id',
+      'due_on',
+      'created_at',
+      'read_at',
+    ]);
+  });
+});
+
+describe('migrations/0003_notifications.sql', () => {
+  const insert =
+    'INSERT INTO notifications (id, workspace_id, user_sub, kind, lead_id, due_on, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)';
+
+  it('accepts the four kinds and rejects any other kind, a bad date or an unknown lead', () => {
+    const { ws, lead } = seedLead();
+    const kinds = ['follow_up_due', 'diagnosis_expired', 'opt_out_received', 'meeting_cancel_required'];
+    kinds.forEach((kind, i) => {
+      db.prepare(insert).run(`n${i}`, ws, 'sub-rep', kind, lead, '2026-12-10', '2026-12-10T09:00:00+09:00');
+    });
+    expectRejected(insert, ['nx', ws, 'sub-rep', 'other', lead, '2026-12-11', '2026-12-10T09:00:00+09:00']);
+    expectRejected(insert, ['ny', ws, 'sub-rep', 'follow_up_due', lead, '2026/12/11', '2026-12-10T09:00:00+09:00']);
+    expectRejected(insert, ['nz', ws, 'sub-rep', 'follow_up_due', 'nolead', '2026-12-11', '2026-12-10T09:00:00+09:00']);
+  });
+
+  it('is unique per lead, kind and due date so the daily job is idempotent', () => {
+    const { ws, lead } = seedLead();
+    db.prepare(insert).run('n1', ws, 'sub-rep', 'follow_up_due', lead, '2026-12-10', '2026-12-10T09:00:00+09:00');
+    expectRejected(insert, ['n2', ws, 'sub-rep', 'follow_up_due', lead, '2026-12-10', '2026-12-10T09:00:00+09:00']);
+    db.prepare(insert).run('n3', ws, 'sub-rep', 'follow_up_due', lead, '2026-12-17', '2026-12-17T09:00:00+09:00');
   });
 });
 

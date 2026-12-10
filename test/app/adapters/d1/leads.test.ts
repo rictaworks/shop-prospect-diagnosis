@@ -9,7 +9,7 @@ import type { Diagnosis, ObservationSet } from '../../../../src/core/types';
 
 // Requirements 4 (observations, diagnosis), 5 (drafts), 6 (states), 7 (reply), 8 (meeting),
 // 10 (stop ledger), 9 (weekly report), 11.4 (no reply body, no personal data), 2 (isolation).
-const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql']
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql']
   .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
   .join('\n');
 

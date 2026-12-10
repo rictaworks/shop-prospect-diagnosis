@@ -7,11 +7,7 @@ function clone<T>(value: T): Record<string, unknown> {
   return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
 }
 
-function withPath(
-  source: Record<string, unknown>,
-  path: readonly string[],
-  value: unknown,
-): Record<string, unknown> {
+function withPath(source: Record<string, unknown>, path: readonly string[], value: unknown): Record<string, unknown> {
   const copy = clone(source);
   let node: Record<string, unknown> = copy;
   for (const key of path.slice(0, -1)) {
@@ -80,7 +76,11 @@ describe('loadRules with the shipped config/rules.json', () => {
   it('loads the reply thresholds of 7 and the fixed text elements of 5', () => {
     const rules = loadRules(rawRules);
     expect(rules.reply).toEqual({ stopProbabilityThreshold: 0.3, confidenceThreshold: 0.7 });
-    expect(rules.messageLimits).toEqual({ email: expect.any(Number), contact_form: expect.any(Number), instagram_dm: expect.any(Number) });
+    expect(rules.messageLimits).toEqual({
+      email: expect.any(Number),
+      contact_form: expect.any(Number),
+      instagram_dm: expect.any(Number),
+    });
     expect(rules.fixedElements.addresseeFormat).toContain('{tradeName}');
     expect(rules.fixedElements.meetingRequest).toEqual({ minMinutes: 15, maxMinutes: 30 });
     expect(rules.optOut.tokenMinBytes).toBe(16);
@@ -91,6 +91,25 @@ describe('loadRules with the shipped config/rules.json', () => {
   });
 });
 
+describe('loadRules cron section (6.2, 11.1)', () => {
+  it('loads the daily job batch size and the batches-per-job limit', () => {
+    expect(loadRules(rawRules).cron).toEqual({ batchSize: 100, maxBatchesPerJob: 50 });
+  });
+
+  it('rejects a missing, unknown or out-of-range cron value without defaults', () => {
+    expectConfigError(() => loadRules(withoutPath(rawRules, ['cron'])), 'missing', 'cron');
+    expectConfigError(() => loadRules(withoutPath(rawRules, ['cron', 'batchSize'])), 'missing', 'cron.batchSize');
+    expectConfigError(() => loadRules(withPath(rawRules, ['cron', 'batchSize'], 0)), 'range', 'cron.batchSize');
+    expectConfigError(() => loadRules(withPath(rawRules, ['cron', 'batchSize'], '100')), 'type', 'cron.batchSize');
+    expectConfigError(
+      () => loadRules(withPath(rawRules, ['cron', 'maxBatchesPerJob'], 1.5)),
+      'range',
+      'cron.maxBatchesPerJob',
+    );
+    expectConfigError(() => loadRules(withPath(rawRules, ['cron', 'extra'], 1)), 'unknown_key', 'cron.extra');
+  });
+});
+
 describe('loadRules rejects invalid or missing configuration', () => {
   it('does not substitute defaults for an empty object or null', () => {
     expectConfigError(() => loadRules({}), 'missing', 'timezone');
@@ -98,7 +117,11 @@ describe('loadRules rejects invalid or missing configuration', () => {
   });
 
   it('reports a missing section by its path', () => {
-    expectConfigError(() => loadRules(withoutPath(rawRules, ['severity', 'discovery'])), 'missing', 'severity.discovery');
+    expectConfigError(
+      () => loadRules(withoutPath(rawRules, ['severity', 'discovery'])),
+      'missing',
+      'severity.discovery',
+    );
   });
 
   it('reports a missing threshold by its path', () => {
@@ -140,8 +163,16 @@ describe('loadRules rejects invalid or missing configuration', () => {
   });
 
   it('rejects non-integer and non-positive day counts', () => {
-    expectConfigError(() => loadRules(withPath(rawRules, ['diagnosis', 'validityDays'], 30.5)), 'range', 'diagnosis.validityDays');
-    expectConfigError(() => loadRules(withPath(rawRules, ['diagnosis', 'validityDays'], 0)), 'range', 'diagnosis.validityDays');
+    expectConfigError(
+      () => loadRules(withPath(rawRules, ['diagnosis', 'validityDays'], 30.5)),
+      'range',
+      'diagnosis.validityDays',
+    );
+    expectConfigError(
+      () => loadRules(withPath(rawRules, ['diagnosis', 'validityDays'], 0)),
+      'range',
+      'diagnosis.validityDays',
+    );
   });
 
   it('rejects a confidence threshold outside 0 to 1', () => {
@@ -186,16 +217,23 @@ describe('loadRules rejects invalid or missing configuration', () => {
   });
 
   it('rejects a non-positive character limit for a channel', () => {
-    expectConfigError(() => loadRules(withPath(rawRules, ['messageLimits', 'email'], 0)), 'range', 'messageLimits.email');
+    expectConfigError(
+      () => loadRules(withPath(rawRules, ['messageLimits', 'email'], 0)),
+      'range',
+      'messageLimits.email',
+    );
   });
 });
 
 describe('loadBannedPhrases with the shipped config/banned-phrases.json', () => {
   it('loads the four default categories of 5.3', () => {
     const phrases = loadBannedPhrases(rawBannedPhrases);
-    expect(Object.keys(phrases).sort()).toEqual(
-      ['fear_appeal', 'guarantee', 'rating_reference', 'review_manipulation'],
-    );
+    expect(Object.keys(phrases).sort()).toEqual([
+      'fear_appeal',
+      'guarantee',
+      'rating_reference',
+      'review_manipulation',
+    ]);
     expect(phrases.guarantee).toContain('必ず');
     expect(phrases.fear_appeal).toContain('このままでは');
     for (const list of Object.values(phrases)) {
@@ -212,11 +250,7 @@ describe('loadBannedPhrases with the shipped config/banned-phrases.json', () => 
   });
 
   it('rejects an unknown category', () => {
-    expectConfigError(
-      () => loadBannedPhrases({ ...clone(rawBannedPhrases), other: ['x'] }),
-      'unknown_key',
-      'other',
-    );
+    expectConfigError(() => loadBannedPhrases({ ...clone(rawBannedPhrases), other: ['x'] }), 'unknown_key', 'other');
   });
 
   it('rejects an empty or blank phrase', () => {
@@ -233,10 +267,6 @@ describe('loadBannedPhrases with the shipped config/banned-phrases.json', () => 
   });
 
   it('rejects a category that is not a list', () => {
-    expectConfigError(
-      () => loadBannedPhrases(withPath(rawBannedPhrases, ['guarantee'], '必ず')),
-      'type',
-      'guarantee',
-    );
+    expectConfigError(() => loadBannedPhrases(withPath(rawBannedPhrases, ['guarantee'], '必ず')), 'type', 'guarantee');
   });
 });
