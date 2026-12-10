@@ -45,7 +45,7 @@ async function diagnosedLead(page: Page): Promise<{ name: string }> {
     await page.locator(`#date-${item}`).fill(today);
   }
   await page.getByRole('button', { name: 'Save and diagnose' }).click();
-  await expect(page.getByText('Observations saved and diagnosed.')).toBeVisible();
+  await expect(page.getByText('Observations saved and judged.')).toBeVisible();
   return { name };
 }
 
