@@ -12,10 +12,24 @@ import { loadRules, type Rules } from '../../core/config';
 import type { D1Like } from '../adapters/d1/database';
 import { D1LeadRegistry, type DueFilter, type LeadListFilter } from '../adapters/d1/lead-registry';
 import { D1LeadRepository } from '../adapters/d1/leads';
-import { isDuplicateLockActive, registrationLockUntil, toJstCalendarDate, addCalendarDays } from '../../core/lead-state';
+import { recordMetricEvent } from '../adapters/d1/metrics';
+import {
+  isDuplicateLockActive,
+  registrationLockUntil,
+  toJstCalendarDate,
+  addCalendarDays,
+} from '../../core/lead-state';
 import { resolveStoreUrl, StoreUrlError } from '../../core/url';
 import type { HostRule } from '../../core/evidence-url';
-import { AXES, INDUSTRIES, LEAD_STATES, type Axis, type Industry, type LeadState, type StoreIdentity } from '../../core/types';
+import {
+  AXES,
+  INDUSTRIES,
+  LEAD_STATES,
+  type Axis,
+  type Industry,
+  type LeadState,
+  type StoreIdentity,
+} from '../../core/types';
 import { htmlDocument } from '../views/render';
 import { LeadsPage, type LeadFilterValues } from '../views/leads';
 import { LeadNewPage, type LeadFormValues } from '../views/lead-new';
@@ -33,7 +47,11 @@ export interface LeadsConfig {
     readonly tradeNameMaxLength: number;
     readonly municipalityMaxLength: number;
   };
-  readonly observation: { readonly maxCount: number; readonly comparisonMaxCount: number; readonly timingMaxSeconds: number };
+  readonly observation: {
+    readonly maxCount: number;
+    readonly comparisonMaxCount: number;
+    readonly timingMaxSeconds: number;
+  };
   readonly evidence: {
     readonly maxLength: number;
     readonly maps: readonly HostRule[];
@@ -113,7 +131,13 @@ export function errorResponse(c: Context<AuthEnvironment>, shell: Shell, kind: E
   return htmlDocument(
     c,
     message.status,
-    StatusPage({ shell, title: message.title, body: message.body, actionHref: '/workspaces', actionLabel: t('workspaces.title') }),
+    StatusPage({
+      shell,
+      title: message.title,
+      body: message.body,
+      actionHref: '/workspaces',
+      actionLabel: t('workspaces.title'),
+    }),
   );
 }
 
@@ -239,7 +263,10 @@ export function createLeadRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
       );
 
     const { registration } = LEADS_CONFIG;
-    if (values.ownSiteUrl.length > registration.storeUrlMaxLength || values.mapsUrl.length > registration.storeUrlMaxLength) {
+    if (
+      values.ownSiteUrl.length > registration.storeUrlMaxLength ||
+      values.mapsUrl.length > registration.storeUrlMaxLength
+    ) {
       return rejected('leads.error.storeUrlInvalid');
     }
     if (
@@ -279,9 +306,10 @@ export function createLeadRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
       industry: values.industry as Industry,
       municipality: values.municipality,
     };
+    const leadId = crypto.randomUUID();
     const created = await leads.registerLead({
       store,
-      leadId: crypto.randomUUID(),
+      leadId,
       workspaceId,
       storeUrl,
       repSub: user.sub,
@@ -294,6 +322,14 @@ export function createLeadRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
       const reason = await registrationRefusal(ledger, leads, workspaceId, storeUrl, now);
       return rejected(reason ?? 'leads.error.duplicate', 409);
     }
+    // 11.6: the funnel's first stage. Written after the lead row exists, so the lead ownership check passes.
+    await recordMetricEvent(leadsDb(c), {
+      id: crypto.randomUUID(),
+      workspaceId,
+      leadId,
+      event: { name: 'registered', payload: {} },
+      occurredAt: now,
+    });
     return c.redirect(`/workspaces/${workspaceId}/leads?registered=1`, 303);
   });
 
@@ -317,4 +353,3 @@ async function registrationRefusal(
 function emptyFormValues(): LeadFormValues {
   return { ownSiteUrl: '', mapsUrl: '', tradeName: '', industry: 'restaurant', municipality: '' };
 }
-

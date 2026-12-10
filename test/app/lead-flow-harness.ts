@@ -44,6 +44,28 @@ export interface SeedOptions {
   storeUrl?: string;
   nextDueOn?: string | null;
   dormantCount?: number;
+  /** Past Candidate, a lead is diagnosed by default (its first message needed one); false leaves it undiagnosed. */
+  diagnosed?: boolean;
+}
+
+const DIAGNOSIS_AXES = {
+  discovery: { axis: 'discovery', severity: 'high', evidence: ['D1', 'D2'] },
+  selection: { axis: 'selection', severity: 'medium', evidence: ['C1'] },
+  action: { axis: 'action', severity: 'none', evidence: [] },
+  return: { axis: 'return', severity: 'cannot_assess', evidence: [] },
+};
+
+/** Stores one fit diagnosis (primary axis discovery) for a lead, replacing the one the lead already has. */
+function storeDiagnosis(db: DatabaseSync, leadId: string): void {
+  db.prepare(
+    `INSERT OR REPLACE INTO diagnoses (id, lead_id, axis_severities, primary_axis, fit, valid_until, created_at)
+     VALUES (?, ?, ?, 'discovery', 'fit', '2027-01-07', ?)`,
+  ).run(
+    `dg-${leadId}`,
+    leadId,
+    JSON.stringify({ industry: 'hair_salon', diagnosedOn: '2026-12-08', axes: DIAGNOSIS_AXES }),
+    NOW_JST,
+  );
 }
 
 const UNUSED_CLASSIFIER: ReplyClassifier = {
@@ -111,6 +133,15 @@ export function createFixture(): Fixture {
         options.dormantCount ?? 0,
         `hash-${id}`,
       );
+      // A lead past Candidate has been contacted and diagnosed (requirements 6.2, 11.6). The reply measurement
+      // reads the channel of that first message and the primary axis of that diagnosis, so both are stored.
+      if ((options.state ?? 'Contacted') !== 'Candidate') {
+        db.prepare(
+          `INSERT INTO contact_events (id, lead_id, kind, channel, occurred_on, recorded_at)
+           VALUES (?, ?, 'sent_initial', 'email', '2026-12-08', ?)`,
+        ).run(`ce-${id}`, id, NOW_JST);
+        if (options.diagnosed !== false) storeDiagnosis(db, id);
+      }
       return id;
     },
     app(classifier = UNUSED_CLASSIFIER) {
@@ -132,7 +163,12 @@ export function detailPath(leadId: string, workspaceId = W1): string {
   return `/workspaces/${workspaceId}/leads/${leadId}`;
 }
 
-export async function getAs(fixture: Fixture, path: string, sub: string, classifier?: ReplyClassifier): Promise<Response> {
+export async function getAs(
+  fixture: Fixture,
+  path: string,
+  sub: string,
+  classifier?: ReplyClassifier,
+): Promise<Response> {
   return fixture.app(classifier).request(path, { headers: { cookie: await cookieFor(sub) } }, fixture.env);
 }
 
@@ -148,7 +184,9 @@ export async function postFormAs(
     cookie: await cookieFor(sub),
   };
   if (origin !== null) headers.origin = origin;
-  return fixture.app().request(path, { method: 'POST', headers, body: new URLSearchParams(form).toString() }, fixture.env);
+  return fixture
+    .app()
+    .request(path, { method: 'POST', headers, body: new URLSearchParams(form).toString() }, fixture.env);
 }
 
 export async function postJsonAs(
@@ -186,23 +224,7 @@ export function wholeDatabaseText(fixture: Fixture): string {
 
 /** Stores a valid stored diagnosis with a Discovery primary issue, and the observations it cites. */
 export function seedDiagnosis(fixture: Fixture, leadId: string): void {
-  const axes = {
-    discovery: { axis: 'discovery', severity: 'high', evidence: ['D1', 'D2'] },
-    selection: { axis: 'selection', severity: 'medium', evidence: ['C1'] },
-    action: { axis: 'action', severity: 'none', evidence: [] },
-    return: { axis: 'return', severity: 'cannot_assess', evidence: [] },
-  };
-  fixture.db
-    .prepare(
-      `INSERT INTO diagnoses (id, lead_id, axis_severities, primary_axis, fit, valid_until, created_at)
-       VALUES (?, ?, ?, 'discovery', 'fit', '2027-01-07', ?)`,
-    )
-    .run(
-      `dg-${leadId}`,
-      leadId,
-      JSON.stringify({ industry: 'hair_salon', diagnosedOn: '2026-12-08', axes }),
-      NOW_JST,
-    );
+  storeDiagnosis(fixture.db, leadId);
   const observed: [string, string][] = [
     ['D1', '"no"'],
     ['D2', '6'],
@@ -210,7 +232,9 @@ export function seedDiagnosis(fixture: Fixture, leadId: string): void {
   ];
   for (const [item, value] of observed) {
     fixture.db
-      .prepare('INSERT INTO observations (id, lead_id, item_id, value, evidence_url, observed_on) VALUES (?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO observations (id, lead_id, item_id, value, evidence_url, observed_on) VALUES (?, ?, ?, ?, ?, ?)',
+      )
       .run(`${leadId}:${item}`, leadId, item, value, 'https://maps.google.com/?cid=1', '2026-12-08');
   }
 }

@@ -9,7 +9,7 @@ import { evaluateChannels } from '../../core/channels';
 import { loadRules, type Rules } from '../../core/config';
 import { ownHostOf, type EvidencePolicy, type HostRule } from '../../core/evidence-url';
 import { diagnose, type DiagnoseOutcome } from '../../core/diagnose';
-import { evaluateLead } from '../../core/lead-evaluation';
+import { evaluateLead, type LeadEvaluation } from '../../core/lead-evaluation';
 import { toJstCalendarDate } from '../../core/lead-state';
 import {
   observationSetToInput,
@@ -31,7 +31,7 @@ import { isSameOriginRequest } from '../auth/csrf';
 import type { AuthEnvironment } from '../auth/bindings';
 import { requireSession } from '../auth/session';
 import type { D1Like } from '../adapters/d1/database';
-import { recordMetricEvent } from '../adapters/d1/metrics';
+import { recordMetricEvent, type MetricEvent } from '../adapters/d1/metrics';
 import { D1LeadRegistry } from '../adapters/d1/lead-registry';
 import { D1LeadRepository, D1StoreRepository } from '../adapters/d1/leads';
 import { D1WorkspaceRepository } from '../adapters/d1/workspaces';
@@ -141,7 +141,11 @@ interface PageArgs {
  * contacted lead keeps the diagnosis as it stood on the day its first message was sent. A re-engaged lead
  * has been re-observed before its new first message, so the newest first message is the reference.
  */
-function diagnosisForContactRound(access: Access, context: LeadContext, current: DiagnoseOutcome | null): DiagnoseOutcome | null {
+function diagnosisForContactRound(
+  access: Access,
+  context: LeadContext,
+  current: DiagnoseOutcome | null,
+): DiagnoseOutcome | null {
   const followUpState = access.lead.state === 'Contacted' || access.lead.state === 'FollowedUp1';
   if (!followUpState || current?.status !== 'expired' || context.initialSentOn === null) return current;
   return diagnose({
@@ -231,6 +235,34 @@ export async function renderPage(c: Context<AuthEnvironment>, shell: ReturnType<
 
 function draftNoticeOf(raw: string | undefined): DraftNotice | null {
   return DRAFT_NOTICES.find((notice) => notice === raw) ?? null;
+}
+
+/**
+ * 11.6: one measurement event per judgement that an observation save makes. An exclusion and a not-fit diagnosis
+ * carry their reason; a fit diagnosis carries its primary axis. Held and HQ-routed results record nothing here.
+ */
+async function recordJudgements(
+  db: D1Like,
+  workspaceId: string,
+  leadId: string,
+  evaluation: LeadEvaluation,
+  now: string,
+): Promise<void> {
+  const record = (event: MetricEvent) =>
+    recordMetricEvent(db, { id: crypto.randomUUID(), workspaceId, leadId, event, occurredAt: now });
+  const { eligibility, diagnosis } = evaluation;
+  if (eligibility.status === 'excluded') {
+    await record({ name: 'excluded', payload: { reason: eligibility.reason } });
+  } else if (eligibility.status === 'eligible') {
+    await record({ name: 'eligible', payload: {} });
+  }
+  if (diagnosis?.status !== 'valid') return;
+  const { fit } = diagnosis.diagnosis;
+  if (fit.status === 'fit') {
+    await record({ name: 'fit', payload: { primaryAxis: fit.primaryAxis } });
+  } else {
+    await record({ name: 'not_fit', payload: { reason: fit.reason } });
+  }
 }
 
 export function createLeadDetailRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
@@ -338,6 +370,7 @@ export function createLeadDetailRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
       dormantCount: evaluation.lead.dormantCount,
     });
 
+    await recordJudgements(db, workspaceId, lead.id, evaluation, now);
     // 11.6: seconds spent on the form. A missing or out-of-range start time is not recorded; the save still counts.
     const openedRaw = typeof form.openedAt === 'string' ? form.openedAt : '';
     if (WHOLE_NUMBER.test(openedRaw)) {

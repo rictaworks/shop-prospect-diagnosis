@@ -44,7 +44,7 @@ describe('meeting brief (F8, requirements 8)', () => {
   });
 
   it('says so when no diagnosis exists, with nothing made up', async () => {
-    const leadId = fx.seedLead({ state: 'Engaged' });
+    const leadId = fx.seedLead({ state: 'Engaged', diagnosed: false });
     const html = await (await getAs(fx, detailPath(leadId), REP_A)).text();
     expect(html).toContain(en['meeting.brief.unavailable']);
   });
@@ -137,9 +137,13 @@ describe('record the meeting held and its outcome', () => {
   it('lost needs one reason from the list and ends in Lost', async () => {
     const leadId = meetingDone();
     expect((await postFormAs(fx, path(leadId, 'outcome'), REP_A, { result: 'lost' })).status).toBe(400);
-    expect((await postFormAs(fx, path(leadId, 'outcome'), REP_A, { result: 'lost', reason: 'free text' })).status).toBe(400);
+    expect((await postFormAs(fx, path(leadId, 'outcome'), REP_A, { result: 'lost', reason: 'free text' })).status).toBe(
+      400,
+    );
     expect(leadRow(fx, leadId).state).toBe('MeetingDone');
-    expect((await postFormAs(fx, path(leadId, 'outcome'), REP_A, { result: 'lost', reason: 'budget' })).status).toBe(303);
+    expect((await postFormAs(fx, path(leadId, 'outcome'), REP_A, { result: 'lost', reason: 'budget' })).status).toBe(
+      303,
+    );
     expect(leadRow(fx, leadId).state).toBe('Lost');
     expect(rowsOf(fx, 'meetings')).toMatchObject([{ outcome: 'lost', lost_reason: 'budget' }]);
   });
@@ -147,8 +151,12 @@ describe('record the meeting held and its outcome', () => {
   it('continue needs a next date, returns to MeetingSet and opens the next meeting', async () => {
     const leadId = meetingDone();
     expect((await postFormAs(fx, path(leadId, 'outcome'), REP_A, { result: 'continued' })).status).toBe(400);
-    expect((await postFormAs(fx, path(leadId, 'outcome'), REP_A, { result: 'continued', nextOn: '2026-12-01' })).status).toBe(400);
-    expect((await postFormAs(fx, path(leadId, 'outcome'), REP_A, { result: 'continued', nextOn: '2026-12-20' })).status).toBe(303);
+    expect(
+      (await postFormAs(fx, path(leadId, 'outcome'), REP_A, { result: 'continued', nextOn: '2026-12-01' })).status,
+    ).toBe(400);
+    expect(
+      (await postFormAs(fx, path(leadId, 'outcome'), REP_A, { result: 'continued', nextOn: '2026-12-20' })).status,
+    ).toBe(303);
     expect(leadRow(fx, leadId)).toMatchObject({ state: 'MeetingSet', next_due_on: '2026-12-20' });
     const meetings = rowsOf(fx, 'meetings');
     expect(meetings).toHaveLength(2);

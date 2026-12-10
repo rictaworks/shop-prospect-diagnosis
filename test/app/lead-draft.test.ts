@@ -38,11 +38,44 @@ const MAPS = 'https://maps.google.com/?cid=1';
 const INSTAGRAM = 'https://instagram.com/aoba_hair';
 const KEY = 'AIza-secret-test-key-value';
 const BANNED_WORD = '必ず';
-const ITEMS = ['E1', 'E2', 'E3', 'M1', 'M2', 'M3', 'D1', 'D2', 'D3', 'D4', 'C1', 'C2', 'C3', 'A1', 'A2', 'A3', 'R1'] as const;
+const ITEMS = [
+  'E1',
+  'E2',
+  'E3',
+  'M1',
+  'M2',
+  'M3',
+  'D1',
+  'D2',
+  'D3',
+  'D4',
+  'C1',
+  'C2',
+  'C3',
+  'A1',
+  'A2',
+  'A3',
+  'R1',
+] as const;
 const TRI_STATE = ['E1', 'E2', 'E3', 'M2', 'M3', 'D1', 'D3', 'A1', 'A2', 'A3', 'R1'];
 const ELIGIBLE: Record<string, string> = {
-  E1: 'no', E2: 'no', E3: 'no', M1: 'store_site', M2: 'yes', M3: 'yes', D1: 'yes', D2: '20', D3: 'no', D4: '2026-12-01',
-  C1: '90', C2: '5', C3: '80, 100', A1: 'yes', A2: 'yes', A3: 'yes', R1: 'yes',
+  E1: 'no',
+  E2: 'no',
+  E3: 'no',
+  M1: 'store_site',
+  M2: 'yes',
+  M3: 'yes',
+  D1: 'yes',
+  D2: '20',
+  D3: 'no',
+  D4: '2026-12-01',
+  C1: '90',
+  C2: '5',
+  C3: '80, 100',
+  A1: 'yes',
+  A2: 'yes',
+  A3: 'yes',
+  R1: 'yes',
 };
 const ADDRESSEE = 'Aoba Hair ご担当者様';
 const SENDER = ['Sample Sender Co.', 'https://sender.example.com', 'https://sender.example.com/contact'] as const;
@@ -69,7 +102,12 @@ beforeEach(() => {
   counter = 0;
   calls = [];
   script = [];
-  for (const [sub, name] of [[OWNER, 'Owner'], [REP_A, 'Rep A'], [REP_B, 'Rep B'], [OUTSIDER, 'Outsider']] as const) {
+  for (const [sub, name] of [
+    [OWNER, 'Owner'],
+    [REP_A, 'Rep A'],
+    [REP_B, 'Rep B'],
+    [OUTSIDER, 'Outsider'],
+  ] as const) {
     db.prepare('INSERT INTO users (sub, display_name) VALUES (?, ?)').run(sub, name);
   }
   db.prepare('INSERT INTO workspaces (id, name, created_at) VALUES (?, ?, ?)').run(W1, 'Workspace 1', NOW_JST);
@@ -78,17 +116,32 @@ beforeEach(() => {
   member(W1, REP_A, 'Rep');
   member(W1, REP_B, 'Rep');
   member('ws-2', OUTSIDER, 'Owner');
-  for (const [axis, description, priority] of [['discovery', 'Discovery service', 1], ['selection', 'Selection service', 2], ['action', 'Action service', 3], ['repeat', 'Return service', 4]] as const) {
-    db.prepare('INSERT INTO service_offerings (id, workspace_id, axis, priority, description) VALUES (?, ?, ?, ?, ?)').run(`svc-${axis}`, W1, axis, priority, description);
+  for (const [axis, description, priority] of [
+    ['discovery', 'Discovery service', 1],
+    ['selection', 'Selection service', 2],
+    ['action', 'Action service', 3],
+    ['repeat', 'Return service', 4],
+  ] as const) {
+    db.prepare(
+      'INSERT INTO service_offerings (id, workspace_id, axis, priority, description) VALUES (?, ?, ?, ?, ?)',
+    ).run(`svc-${axis}`, W1, axis, priority, description);
   }
-  db.prepare('INSERT INTO sender_profiles (workspace_id, business_name, address_or_url, contact_url) VALUES (?, ?, ?, ?)').run(W1, ...SENDER);
+  db.prepare(
+    'INSERT INTO sender_profiles (workspace_id, business_name, address_or_url, contact_url) VALUES (?, ?, ?, ?)',
+  ).run(W1, ...SENDER);
 });
 
 afterEach(() => db.close());
 
 function member(workspaceId: string, sub: string, role: 'Owner' | 'Rep'): void {
   counter += 1;
-  db.prepare('INSERT INTO memberships (id, workspace_id, user_sub, role, joined_at) VALUES (?, ?, ?, ?, ?)').run(`m-${counter}`, workspaceId, sub, role, NOW_JST);
+  db.prepare('INSERT INTO memberships (id, workspace_id, user_sub, role, joined_at) VALUES (?, ?, ?, ?, ?)').run(
+    `m-${counter}`,
+    workspaceId,
+    sub,
+    role,
+    NOW_JST,
+  );
 }
 
 function app(): Hono<AppEnvironment> {
@@ -110,7 +163,9 @@ async function cookieFor(sub: string): Promise<string> {
 function seedLead(options: { repSub?: string; state?: string } = {}): string {
   counter += 1;
   const id = `lead-${counter}`;
-  db.prepare('INSERT OR IGNORE INTO stores (normalized_url, trade_name, industry, municipality) VALUES (?, ?, ?, ?)').run(STORE, 'Aoba Hair', 'hair_salon', 'Setagaya');
+  db.prepare(
+    'INSERT OR IGNORE INTO stores (normalized_url, trade_name, industry, municipality) VALUES (?, ?, ?, ?)',
+  ).run(STORE, 'Aoba Hair', 'hair_salon', 'Setagaya');
   db.prepare(
     `INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, lock_until, dormant_count, optout_token_hash)
      VALUES (?, ?, ?, ?, ?, NULL, 0, ?)`,
@@ -184,13 +239,19 @@ interface DraftRow {
 
 function draftRows(leadId: string): DraftRow[] {
   return db
-    .prepare('SELECT id, channel, body, status, sent_at, edit_ratio, ai_body, validation FROM drafts WHERE lead_id = ? ORDER BY rowid')
+    .prepare(
+      'SELECT id, channel, body, status, sent_at, edit_ratio, ai_body, validation FROM drafts WHERE lead_id = ? ORDER BY rowid',
+    )
     .all(leadId) as never;
 }
 
+// The observation that makes a lead eligible and diagnosed records eligible and fit (11.6); this helper lists the
+// draft-side events only.
 function metricNames(leadId: string): { name: string; payload: string }[] {
   return db
-    .prepare("SELECT name, payload FROM metric_events WHERE lead_id = ? AND name != 'observation_time' ORDER BY rowid")
+    .prepare(
+      "SELECT name, payload FROM metric_events WHERE lead_id = ? AND name NOT IN ('observation_time', 'eligible', 'fit') ORDER BY rowid",
+    )
     .all(leadId) as never;
 }
 
@@ -352,12 +413,9 @@ describe('generate: Gemini (requirements 5.2, 11.3)', () => {
 
   it('applies the banned phrases the Owner added to the workspace', async () => {
     const leadId = await diagnosedLead();
-    db.prepare('INSERT INTO workspace_banned_phrases (workspace_id, phrase, created_by, created_at) VALUES (?, ?, ?, ?)').run(
-      W1,
-      'special-offer',
-      OWNER,
-      NOW_JST,
-    );
+    db.prepare(
+      'INSERT INTO workspace_banned_phrases (workspace_id, phrase, created_by, created_at) VALUES (?, ?, ?, ?)',
+    ).run(W1, 'special-offer', OWNER, NOW_JST);
     script = [aiDraft(' special-offer'), aiDraft(' special-offer')];
     expect(await (await generate(leadId)).json()).toEqual({ status: 'drafted', outcome: 'manual_edit' });
   });
@@ -575,7 +633,9 @@ describe('mark as sent (requirements 5.4, 6.2, 11.6, 1.4)', () => {
 
   it('is refused when the diagnosis has expired by send time', async () => {
     const { leadId, draftId } = await readyDraft();
-    db.prepare("UPDATE observations SET observed_on = '2026-10-01' WHERE lead_id = ? AND observed_on IS NOT NULL").run(leadId);
+    db.prepare("UPDATE observations SET observed_on = '2026-10-01' WHERE lead_id = ? AND observed_on IS NOT NULL").run(
+      leadId,
+    );
     expect((await post(sentPath(leadId, draftId), REP_A, {})).status).toBe(409);
     expect(draftRows(leadId)[0]?.sent_at).toBeNull();
   });
@@ -714,7 +774,9 @@ describe('follow-ups and re-engagement (requirements 4.6, 6.2)', () => {
   it('a follow-up is still possible after the diagnosis expired, because it was valid at the initial send (4.5, 6.2)', async () => {
     const { leadId } = await contactedLead();
     // Observed 2026-11-05 (valid until 2026-12-05); first message sent 2026-11-20; today is later than the validity.
-    db.prepare("UPDATE observations SET observed_on = '2026-11-05' WHERE lead_id = ? AND observed_on IS NOT NULL").run(leadId);
+    db.prepare("UPDATE observations SET observed_on = '2026-11-05' WHERE lead_id = ? AND observed_on IS NOT NULL").run(
+      leadId,
+    );
     ageContact(leadId, '2026-11-20', '2026-11-27');
     script = [aiDraft()];
     expect(await (await generate(leadId, 'contact_form')).json()).toEqual({ status: 'drafted', outcome: 'usable' });
@@ -735,10 +797,17 @@ describe('follow-ups and re-engagement (requirements 4.6, 6.2)', () => {
     script = [aiDraft(), aiDraft()];
     await generate(leadId, 'contact_form');
     await post(sentPath(leadId, draftRows(leadId)[1]?.id ?? ''), REP_A, {});
-    expect(await (await generate(leadId, 'contact_form')).json()).toEqual({ status: 'blocked', reason: 'follow_up_not_due' });
+    expect(await (await generate(leadId, 'contact_form')).json()).toEqual({
+      status: 'blocked',
+      reason: 'follow_up_not_due',
+    });
 
-    db.prepare("UPDATE contact_events SET occurred_on = '2026-11-01' WHERE lead_id = ? AND kind = 'sent_initial'").run(leadId);
-    db.prepare("UPDATE contact_events SET occurred_on = '2026-11-20' WHERE lead_id = ? AND kind = 'sent_follow_up'").run(leadId);
+    db.prepare("UPDATE contact_events SET occurred_on = '2026-11-01' WHERE lead_id = ? AND kind = 'sent_initial'").run(
+      leadId,
+    );
+    db.prepare(
+      "UPDATE contact_events SET occurred_on = '2026-11-20' WHERE lead_id = ? AND kind = 'sent_follow_up'",
+    ).run(leadId);
     db.prepare("UPDATE leads SET next_due_on = '2026-12-04' WHERE id = ?").run(leadId);
     expect(await (await generate(leadId, 'contact_form')).json()).toEqual({ status: 'drafted', outcome: 'usable' });
     const second = draftRows(leadId).at(-1) as DraftRow;
@@ -763,7 +832,9 @@ describe('follow-ups and re-engagement (requirements 4.6, 6.2)', () => {
 
     it('starts once after the due date, back to Candidate, and then needs a fresh draft that reuses the token', async () => {
       const { leadId, token } = await contactedLead();
-      db.prepare("UPDATE leads SET state = 'Dormant', dormant_count = 1, next_due_on = '2026-12-01' WHERE id = ?").run(leadId);
+      db.prepare("UPDATE leads SET state = 'Dormant', dormant_count = 1, next_due_on = '2026-12-01' WHERE id = ?").run(
+        leadId,
+      );
       const res = await post(reengagePath(leadId), REP_A, {});
       expect(res.status).toBe(303);
       expect(leadRow(leadId).state).toBe('Candidate');
@@ -778,11 +849,13 @@ describe('follow-ups and re-engagement (requirements 4.6, 6.2)', () => {
 
     it('is refused before the due date, for a second Dormant, for an Owner and for another rep', async () => {
       const { leadId } = await contactedLead();
-      db.prepare("UPDATE leads SET state = 'Dormant', dormant_count = 1, next_due_on = '2027-03-01' WHERE id = ?").run(leadId);
+      db.prepare("UPDATE leads SET state = 'Dormant', dormant_count = 1, next_due_on = '2027-03-01' WHERE id = ?").run(
+        leadId,
+      );
       expect((await post(reengagePath(leadId), REP_A, {})).status).toBe(409);
       expect((await post(reengagePath(leadId), OWNER, {})).status).toBe(403);
       expect((await post(reengagePath(leadId), REP_B, {})).status).toBe(404);
-      db.prepare("UPDATE leads SET dormant_count = 2, next_due_on = NULL WHERE id = ?").run(leadId);
+      db.prepare('UPDATE leads SET dormant_count = 2, next_due_on = NULL WHERE id = ?').run(leadId);
       expect((await post(reengagePath(leadId), REP_A, {})).status).toBe(409);
       expect((await post(reengagePath(leadId), REP_A, {}, {}, null)).status).toBe(403);
       expect(leadRow(leadId).state).toBe('Dormant');
@@ -790,7 +863,9 @@ describe('follow-ups and re-engagement (requirements 4.6, 6.2)', () => {
 
     it('the page offers the button only when it is allowed', async () => {
       const { leadId } = await contactedLead();
-      db.prepare("UPDATE leads SET state = 'Dormant', dormant_count = 1, next_due_on = '2026-12-01' WHERE id = ?").run(leadId);
+      db.prepare("UPDATE leads SET state = 'Dormant', dormant_count = 1, next_due_on = '2026-12-01' WHERE id = ?").run(
+        leadId,
+      );
       expect(await (await get(detail(leadId), REP_A)).text()).toContain(en['leads.draft.reengage']);
       db.prepare("UPDATE leads SET next_due_on = '2027-03-01' WHERE id = ?").run(leadId);
       expect(await (await get(detail(leadId), REP_A)).text()).not.toContain(en['leads.draft.reengage']);

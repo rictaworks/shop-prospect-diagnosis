@@ -450,7 +450,9 @@ describe('observation time measurement (requirements 11.6)', () => {
   it('records the seconds spent on the observation form as an observation_time event', async () => {
     const leadId = seedLead();
     await post(observationsPath(leadId), REP_A, formFor({}, { openedAt: String(NOW_SECONDS - 120) }));
-    const row = db.prepare('SELECT name, payload FROM metric_events WHERE lead_id = ?').get(leadId) as {
+    const row = db
+      .prepare("SELECT name, payload FROM metric_events WHERE lead_id = ? AND name = 'observation_time'")
+      .get(leadId) as {
       name: string;
       payload: string;
     };
@@ -462,7 +464,59 @@ describe('observation time measurement (requirements 11.6)', () => {
     const res = await post(observationsPath(leadId), REP_A, formFor({}, { openedAt: 'soon' }));
     expect(res.status).toBe(303);
     expect(countRows('observations', leadId)).toBe(17);
-    expect((db.prepare('SELECT COUNT(*) AS n FROM metric_events').get() as { n: number }).n).toBe(0);
+    expect(metricEvents(leadId).map((e) => e.name)).not.toContain('observation_time');
+  });
+});
+
+interface MetricRow {
+  name: string;
+  payload: string;
+}
+
+function metricEvents(leadId: string): MetricRow[] {
+  return db
+    .prepare('SELECT name, payload FROM metric_events WHERE lead_id = ? ORDER BY rowid')
+    .all(leadId) as unknown as MetricRow[];
+}
+
+// Requirements 11.6: each judgement made by an observation save is recorded (excluded and not_fit with their
+// reason, eligible, fit with the primary axis) so the funnel and the weekly reasons can count it.
+describe('observation save: judgement measurement events (requirements 11.6)', () => {
+  it('an eligible store with a fit diagnosis records eligible and fit with the diagnosis primary axis', async () => {
+    const leadId = seedLead();
+    await post(observationsPath(leadId), REP_A, formFor());
+    const { primary_axis: axis } = db.prepare('SELECT primary_axis FROM diagnoses WHERE lead_id = ?').get(leadId) as {
+      primary_axis: string;
+    };
+    const events = metricEvents(leadId).filter((e) => e.name !== 'observation_time');
+    expect(events).toEqual([
+      { name: 'eligible', payload: '{}' },
+      { name: 'fit', payload: JSON.stringify({ primaryAxis: axis }) },
+    ]);
+  });
+
+  it('an exclusion records excluded with its reason and no eligible or fit event', async () => {
+    const leadId = seedLead();
+    await post(observationsPath(leadId), REP_A, formFor({ E1: 'yes' }));
+    const events = metricEvents(leadId).filter((e) => e.name !== 'observation_time');
+    expect(events).toEqual([{ name: 'excluded', payload: '{"reason":"solicitation_refused"}' }]);
+  });
+
+  it('a not-fit diagnosis records not_fit with its reason', async () => {
+    const leadId = seedLead();
+    await post(observationsPath(leadId), REP_A, formFor({ D3: 'yes', D4: '2026-12-08' }));
+    const events = metricEvents(leadId).filter((e) => e.name !== 'observation_time');
+    expect(events).toEqual([
+      { name: 'eligible', payload: '{}' },
+      { name: 'not_fit', payload: '{"reason":"minor_issue"}' },
+    ]);
+  });
+
+  it('a held lead (unconfirmed item) records no judgement event', async () => {
+    const leadId = seedLead();
+    await post(observationsPath(leadId), REP_A, formFor({ E2: 'unconfirmed' }));
+    const events = metricEvents(leadId).filter((e) => e.name !== 'observation_time');
+    expect(events).toEqual([]);
   });
 });
 
