@@ -47,7 +47,7 @@ app.use(
 app.use('*', async (c, next) => {
   const appEnv = resolveAppEnv(c.env.APP_ENV);
   c.set('appEnv', appEnv);
-  c.set('user', resolveCurrentUser(appEnv));
+  c.set('user', resolveCurrentUser(appEnv, c.env.DEV_AUTH_AS));
   await next();
 });
 

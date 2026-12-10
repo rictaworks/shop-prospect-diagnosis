@@ -273,6 +273,29 @@ describe('development bypass and production', () => {
     expect(html).toContain('/auth/google');
   });
 
+  it('ignores DEV_AUTH_AS in production: still redirected to login, no development identity shown', async () => {
+    for (const value of ['rep', 'owner', 'invalid']) {
+      const res = await getPage(app(), testEnv(db, { APP_ENV: 'production', DEV_AUTH_AS: value }), '/workspaces');
+      expect(res.status).toBe(303);
+      expect(res.headers.get('location')).toBe('/login');
+    }
+    const html = await (await getPage(app(), testEnv(db, { APP_ENV: 'production', DEV_AUTH_AS: 'rep' }), '/login')).text();
+    expect(html).not.toContain('DEV_AUTH_AS');
+    expect(html).not.toContain('Development rep');
+    expect(html).not.toContain('development-rep');
+  });
+
+  it('authenticates as the development rep when DEV_AUTH_AS=rep and shows the rep name', async () => {
+    const res = await getPage(app(), testEnv(db, { APP_ENV: 'development', DEV_AUTH_AS: 'rep' }), '/workspaces');
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('Development rep');
+  });
+
+  it('fails explicitly (500) on an unknown DEV_AUTH_AS in development', async () => {
+    const res = await getPage(app(), testEnv(db, { APP_ENV: 'development', DEV_AUTH_AS: 'root' }), '/workspaces');
+    expect(res.status).toBe(500);
+  });
+
   it('fails explicitly when APP_ENV is unknown', async () => {
     const res = await getPage(app(), testEnv(db, { APP_ENV: 'staging' }), '/workspaces');
     expect(res.status).toBe(500);
