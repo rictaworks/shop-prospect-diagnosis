@@ -37,6 +37,8 @@ a { color: inherit; }
 .nav-link[aria-current="page"] { background: var(--navy-2); color: #fff; box-shadow: inset 3px 0 0 var(--accent); }
 .nav-link i { width: 18px; text-align: center; }
 .sidebar-footer { margin-top: auto; padding: 16px 8px 0; border-top: 1px solid var(--navy-line); font-size: 13px; color: var(--nav-text); }
+.signout-form { margin: 8px 0 0; }
+.signout-button { width: 100%; border: 0; background: transparent; font: inherit; font-size: 14px; cursor: pointer; }
 .content { flex: 999 1 480px; padding: 32px; min-width: 0; }
 h1 { margin: 0 0 16px; font-family: Barlow, sans-serif; font-weight: 800; font-size: 32px; line-height: 1.2; }
 .underline { width: 50px; height: 3px; background: var(--accent); margin-bottom: 24px; }
@@ -104,7 +106,17 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
               {t(item.labelKey)}
             </a>
           ))}
-          <div class="sidebar-footer">{user?.isDevelopment === true ? t('user.development') : null}</div>
+          <div class="sidebar-footer">
+            {user?.isDevelopment === true ? <div>{t('user.development')}</div> : null}
+            {user !== null ? (
+              <form method="post" action="/logout" class="signout-form">
+                <button type="submit" class={['nav-link', 'signout-button'].join(' ')}>
+                  <i class={['fa-solid', 'fa-right-from-bracket'].join(' ')} aria-hidden="true"></i>
+                  {t('nav.signOut')}
+                </button>
+              </form>
+            ) : null}
+          </div>
         </nav>
         <main class="content">{children}</main>
       </div>

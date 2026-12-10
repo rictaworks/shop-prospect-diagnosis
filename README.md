@@ -6,11 +6,21 @@ Status: under development. Nothing is deployed yet; the sections below list only
 
 ## Auto login (development)
 
-Not implemented yet.
+With `APP_ENV=development` (set in `.dev.vars` for `wrangler dev`) every request is treated as signed in as a fixed development user ("Development user"), so no Google account is needed and `/login` redirects to `/workspaces`. Production (`APP_ENV=production`) has no such shortcut: only a valid signed session cookie from Google sign-in authenticates a visitor.
 
 ## Pages
 
-Not implemented yet.
+| Page | URL | Notes |
+|---|---|---|
+| Sign in | `/login` | Google sign-in button |
+| Google sign-in start | `/auth/google` | Redirects to Google (authorization code flow with PKCE) |
+| Google sign-in callback | `/auth/google/callback` | Creates the session |
+| Sign out | `POST /logout` | Button in the sidebar of every signed-in page |
+| Workspaces | `/workspaces` | List and create workspaces |
+| Workspace | `/workspaces/:id` | Workspace home |
+| Members | `/workspaces/:id/members` | Owner: create invitation links, remove Reps |
+| Invitation | `/invite/:token` | Accept an invitation (sign-in required, Turnstile) |
+| Stop contact | `/opt-out?token=...` | Public (no sign-in): a shop owner stops contact with one button (Turnstile); `POST /opt-out` records it |
 
 ## API
 
