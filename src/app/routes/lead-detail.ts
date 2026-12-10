@@ -114,7 +114,8 @@ export async function resolveAccess(
   const lead = await new D1LeadRepository(db).getLead(workspaceId, leadId);
   if (lead === null) return null;
   if (membership.role === 'Rep' && lead.repId !== userSub) return null;
-  const store = await new D1StoreRepository(db).getStore(lead.storeUrl);
+  // The store details are this workspace's own (issue #53), never another workspace's entry for the same URL.
+  const store = await new D1StoreRepository(db).getStore(workspaceId, lead.storeUrl);
   if (store === null) return null;
   return { role: membership.role, workspace: { id: workspace.id, name: workspace.name }, lead, store };
 }
@@ -237,9 +238,37 @@ function draftNoticeOf(raw: string | undefined): DraftNotice | null {
   return DRAFT_NOTICES.find((notice) => notice === raw) ?? null;
 }
 
+type JudgementEvent = Extract<MetricEvent, { name: 'excluded' | 'eligible' | 'fit' | 'not_fit' }>;
+
+/** The newest stored event of a lead among the given names, or null. Payload is the stored JSON text. */
+async function latestJudgement(
+  db: D1Like,
+  leadId: string,
+  names: readonly string[],
+): Promise<{ name: string; payload: string } | null> {
+  const marks = names.map(() => '?').join(', ');
+  return db
+    .prepare(
+      `SELECT name, payload FROM metric_events WHERE lead_id = ? AND name IN (${marks})
+       ORDER BY occurred_at DESC, rowid DESC LIMIT 1`,
+    )
+    .bind(leadId, ...names)
+    .first<{ name: string; payload: string }>();
+}
+
+function sameJudgement(stored: { name: string; payload: string } | null, event: JudgementEvent): boolean {
+  if (stored === null || stored.name !== event.name) return false;
+  const a = JSON.parse(stored.payload) as Record<string, unknown>;
+  const b = event.payload as Record<string, unknown>;
+  const keys = Object.keys(b);
+  return Object.keys(a).length === keys.length && keys.every((key) => a[key] === b[key]);
+}
+
 /**
  * 11.6: one measurement event per judgement that an observation save makes. An exclusion and a not-fit diagnosis
- * carry their reason; a fit diagnosis carries its primary axis. Held and HQ-routed results record nothing here.
+ * carry their reason (a minor-issue one also its primary axis); a fit diagnosis carries its primary axis. Held and
+ * HQ-routed results record nothing here. A judgement is recorded only when it differs from the newest one stored
+ * for that lead, so saving the same observations again does not count twice in the funnel or the weekly report.
  */
 async function recordJudgements(
   db: D1Like,
@@ -248,20 +277,26 @@ async function recordJudgements(
   evaluation: LeadEvaluation,
   now: string,
 ): Promise<void> {
-  const record = (event: MetricEvent) =>
-    recordMetricEvent(db, { id: crypto.randomUUID(), workspaceId, leadId, event, occurredAt: now });
+  const record = async (event: JudgementEvent, group: readonly string[]) => {
+    if (sameJudgement(await latestJudgement(db, leadId, group), event)) return;
+    await recordMetricEvent(db, { id: crypto.randomUUID(), workspaceId, leadId, event, occurredAt: now });
+  };
   const { eligibility, diagnosis } = evaluation;
+  const eligibilityGroup = ['excluded', 'eligible'];
+  const fitGroup = ['fit', 'not_fit'];
   if (eligibility.status === 'excluded') {
-    await record({ name: 'excluded', payload: { reason: eligibility.reason } });
+    await record({ name: 'excluded', payload: { reason: eligibility.reason } }, eligibilityGroup);
   } else if (eligibility.status === 'eligible') {
-    await record({ name: 'eligible', payload: {} });
+    await record({ name: 'eligible', payload: {} }, eligibilityGroup);
   }
   if (diagnosis?.status !== 'valid') return;
   const { fit } = diagnosis.diagnosis;
   if (fit.status === 'fit') {
-    await record({ name: 'fit', payload: { primaryAxis: fit.primaryAxis } });
+    await record({ name: 'fit', payload: { primaryAxis: fit.primaryAxis } }, fitGroup);
+  } else if (fit.reason === 'minor_issue') {
+    await record({ name: 'not_fit', payload: { reason: fit.reason, primaryAxis: fit.primaryAxis } }, fitGroup);
   } else {
-    await record({ name: 'not_fit', payload: { reason: fit.reason } });
+    await record({ name: 'not_fit', payload: { reason: fit.reason } }, fitGroup);
   }
 }
 

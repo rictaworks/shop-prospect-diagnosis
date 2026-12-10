@@ -126,6 +126,7 @@ interface SeedOptions {
   tradeName?: string;
   lockUntil?: string | null;
   industry?: string;
+  municipality?: string;
 }
 
 /** Seeds one store and one lead. Returns the lead id. */
@@ -133,9 +134,10 @@ function seedLead(options: SeedOptions = {}): string {
   counter += 1;
   const id = `lead-${counter}`;
   const storeUrl = options.storeUrl ?? STORE;
+  db.prepare('INSERT OR IGNORE INTO stores (normalized_url) VALUES (?)').run(storeUrl);
   db.prepare(
-    'INSERT OR IGNORE INTO stores (normalized_url, trade_name, industry, municipality) VALUES (?, ?, ?, ?)',
-  ).run(storeUrl, options.tradeName ?? 'Aoba Hair', options.industry ?? 'hair_salon', 'Setagaya');
+    'INSERT OR IGNORE INTO workspace_store_profiles (workspace_id, store_url, trade_name, industry, municipality) VALUES (?, ?, ?, ?, ?)',
+  ).run(options.workspaceId ?? W1, storeUrl, options.tradeName ?? 'Aoba Hair', options.industry ?? 'hair_salon', options.municipality ?? 'Setagaya');
   db.prepare(
     `INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, lock_until, dormant_count, optout_token_hash)
      VALUES (?, ?, ?, ?, ?, ?, 0, ?)`,
@@ -241,6 +243,21 @@ describe('lead detail: roles and workspace isolation (requirements 2, 11.5)', ()
     const res = await get(detailPath(leadId, W1), OWNER);
     expect(res.status).toBe(404);
     expect(await res.text()).not.toContain('Elsewhere Salon');
+  });
+
+  it('shows the workspace own trade name, industry and municipality, not another workspace entry for the same URL (issue 53)', async () => {
+    // The other workspace is seeded first, so a lookup that ignores the workspace would find its row first.
+    seedLead({ workspaceId: W2, repSub: OUTSIDER, tradeName: 'Other Team Diner', industry: 'restaurant', municipality: 'Otherville' });
+    const ownId = seedLead({ tradeName: 'Own Team Salon', industry: 'hair_salon', municipality: 'Ownton' });
+    const res = await get(detailPath(ownId), REP_A);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('Own Team Salon');
+    expect(html).toContain(en['leads.industry.hair_salon']);
+    expect(html).toContain('Ownton');
+    expect(html).not.toContain('Other Team Diner');
+    expect(html).not.toContain(en['leads.industry.restaurant']);
+    expect(html).not.toContain('Otherville');
   });
 
   it('a Rep cannot open another rep lead (404)', async () => {
@@ -505,11 +522,40 @@ describe('observation save: judgement measurement events (requirements 11.6)', (
   it('a not-fit diagnosis records not_fit with its reason', async () => {
     const leadId = seedLead();
     await post(observationsPath(leadId), REP_A, formFor({ D3: 'yes', D4: '2026-12-08' }));
+    const { primary_axis: axis } = db.prepare('SELECT primary_axis FROM diagnoses WHERE lead_id = ?').get(leadId) as {
+      primary_axis: string;
+    };
     const events = metricEvents(leadId).filter((e) => e.name !== 'observation_time');
     expect(events).toEqual([
       { name: 'eligible', payload: '{}' },
-      { name: 'not_fit', payload: '{"reason":"minor_issue"}' },
+      { name: 'not_fit', payload: JSON.stringify({ reason: 'minor_issue', primaryAxis: axis }) },
     ]);
+  });
+
+  it('saving the same observations twice records each judgement once', async () => {
+    const leadId = seedLead();
+    await post(observationsPath(leadId), REP_A, formFor());
+    await post(observationsPath(leadId), REP_A, formFor());
+    const events = metricEvents(leadId).filter((e) => e.name !== 'observation_time');
+    expect(events.map((e) => e.name)).toEqual(['eligible', 'fit']);
+  });
+
+  it('re-saving an exclusion with the same reason records it once', async () => {
+    const leadId = seedLead();
+    await post(observationsPath(leadId), REP_A, formFor({ E1: 'yes' }));
+    await post(observationsPath(leadId), REP_A, formFor({ E1: 'yes' }));
+    const events = metricEvents(leadId).filter((e) => e.name !== 'observation_time');
+    expect(events).toEqual([{ name: 'excluded', payload: '{"reason":"solicitation_refused"}' }]);
+  });
+
+  it('a changed result records a new event', async () => {
+    const leadId = seedLead();
+    await post(observationsPath(leadId), REP_A, formFor());
+    await post(observationsPath(leadId), REP_A, formFor({ D3: 'yes', D4: '2026-12-08' }));
+    const names = metricEvents(leadId)
+      .filter((e) => e.name !== 'observation_time')
+      .map((e) => e.name);
+    expect(names).toEqual(['eligible', 'fit', 'not_fit']);
   });
 
   it('a held lead (unconfirmed item) records no judgement event', async () => {

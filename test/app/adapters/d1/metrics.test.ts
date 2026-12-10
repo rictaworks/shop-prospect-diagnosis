@@ -8,7 +8,7 @@ import { D1LeadRepository, D1StoreRepository } from '../../../../src/app/adapter
 import { D1WorkspaceRepository } from '../../../../src/app/adapters/d1/workspaces';
 
 // Requirements 11.6 (measurement axes), 11.4 (no personal data in payloads).
-const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0007_weekly_retroactive.sql']
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0007_weekly_retroactive.sql', '0010_workspace_store_profiles.sql']
   .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
   .join('\n');
 
@@ -54,7 +54,7 @@ beforeEach(async () => {
   const workspaces = new D1WorkspaceRepository(handle);
   await workspaces.upsertUser({ sub: 'sub-rep', displayName: 'Rep' });
   await workspaces.createWorkspace({ id: 'ws-1', name: 'One', createdAt: JST });
-  await new D1StoreRepository(handle).upsertStore({
+  await new D1StoreRepository(handle).upsertStore('ws-1', {
     normalizedUrl: 'https://shop.example.jp/',
     tradeName: 'Salon Example',
     industry: 'hair_salon',
@@ -169,6 +169,8 @@ describe('recordMetricEvent', () => {
       { name: 'observation_time', payload: { seconds: -1 } },
       { name: 'reply_reviewed', payload: { humanConfirmed: 'yes' } },
       { name: 'unknown_event', payload: {} },
+      { name: 'not_fit', payload: { reason: 'minor_issue' } },
+      { name: 'not_fit', payload: { reason: 'minor_issue', primaryAxis: 'nowhere' } },
     ];
     for (const event of bad) {
       await expect(
@@ -182,6 +184,27 @@ describe('recordMetricEvent', () => {
       ).rejects.toThrow(TypeError);
     }
     expect(storedRows()).toEqual([]);
+  });
+
+  it('stores the primary axis of a minor-issue not-fit and none for no_candidate', async () => {
+    await recordMetricEvent(handle, {
+      id: 'me-1',
+      workspaceId: 'ws-1',
+      leadId: 'lead-1',
+      event: { name: 'not_fit', payload: { reason: 'minor_issue', primaryAxis: 'return' } },
+      occurredAt: JST,
+    });
+    await recordMetricEvent(handle, {
+      id: 'me-2',
+      workspaceId: 'ws-1',
+      leadId: 'lead-1',
+      event: { name: 'not_fit', payload: { reason: 'no_candidate' } },
+      occurredAt: JST,
+    });
+    expect(storedRows().map((r) => r.payload)).toEqual([
+      '{"reason":"minor_issue","primaryAxis":"return"}',
+      '{"reason":"no_candidate"}',
+    ]);
   });
 
   it('rejects an occurredAt that is not a JST instant', async () => {

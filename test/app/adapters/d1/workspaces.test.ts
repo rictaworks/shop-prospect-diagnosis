@@ -6,7 +6,7 @@ import type { D1Like, D1Statement } from '../../../../src/app/adapters/d1/databa
 import { D1WorkspaceRepository } from '../../../../src/app/adapters/d1/workspaces';
 
 // Requirements 2 (roles, workspace isolation), 11.4 (personal data), 12 (ER).
-const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0007_weekly_retroactive.sql']
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0007_weekly_retroactive.sql', '0010_workspace_store_profiles.sql']
   .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
   .join('\n');
 

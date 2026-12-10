@@ -1,4 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
+import rawRules from '../../config/rules.json';
+import { loadRules } from '../../src/core/config';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   createGoogleKeys,
@@ -15,6 +17,8 @@ import {
 
 // Requirements 2 (Owner edits, Rep sees nothing of workspace settings), 4.5 (service definition change
 // recalculates fit and voids unsent drafts), 11.3 (BYOK keys stay in the browser), 11.5 (Settings screen).
+
+const RULES = loadRules(rawRules);
 
 let keys: Awaited<ReturnType<typeof createGoogleKeys>>;
 let db: DatabaseSync;
@@ -230,7 +234,10 @@ describe('service definition (Owner)', () => {
 describe('service definition change recalculates fit (4.5)', () => {
   // Seeds one lead with observations, a valid diagnosis (fit under discovery), one unsent and one sent draft.
   function seedLead(ws: string): void {
-    db.prepare("INSERT INTO stores (normalized_url, trade_name, industry, municipality) VALUES ('https://shop.example.jp/', 'Test Salon', 'hair_salon', 'Test City')").run();
+    db.prepare("INSERT INTO stores (normalized_url) VALUES ('https://shop.example.jp/')").run();
+    db.prepare(
+      "INSERT INTO workspace_store_profiles (workspace_id, store_url, trade_name, industry, municipality) VALUES (?, 'https://shop.example.jp/', 'Test Salon', 'hair_salon', 'Test City')",
+    ).run(ws);
     db.prepare("INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash) VALUES ('lead-1', ?, 'https://shop.example.jp/', 'rep-1', 'Ready', 'hash-1')").run(ws);
     const observe = db.prepare('INSERT INTO observations (id, lead_id, item_id, value, evidence_url, observed_on) VALUES (?, ?, ?, ?, ?, ?)');
     observe.run('o-1', 'lead-1', 'D1', '"no"', 'https://shop.example.jp/', '2026-12-01');
@@ -266,6 +273,54 @@ describe('service definition change recalculates fit (4.5)', () => {
       { id: 'draft-sent', status: 'active' },
       { id: 'draft-unsent', status: 'voided' },
     ]);
+  });
+
+  it('re-diagnoses with the workspace own industry, not the industry another workspace holds for the same URL (issue 53)', async () => {
+    const { owner, ws } = await setupTeam();
+    const url = 'https://shared.example.jp/';
+    const seedFor = (workspaceId: string, leadId: string, industry: string): void => {
+      db.prepare('INSERT OR IGNORE INTO stores (normalized_url) VALUES (?)').run(url);
+      db.prepare(
+        "INSERT INTO workspace_store_profiles (workspace_id, store_url, trade_name, industry, municipality) VALUES (?, ?, 'Shared Shop', ?, 'Test City')",
+      ).run(workspaceId, url, industry);
+      db.prepare("INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash) VALUES (?, ?, ?, 'rep-1', 'Ready', ?)").run(
+        leadId,
+        workspaceId,
+        url,
+        `hash-${leadId}`,
+      );
+      db.prepare('INSERT INTO observations (id, lead_id, item_id, value, evidence_url, observed_on) VALUES (?, ?, ?, ?, ?, ?)').run(
+        `obs-${leadId}`,
+        leadId,
+        'A1',
+        '"no"',
+        url,
+        '2026-12-01',
+      );
+      db.prepare(
+        "INSERT INTO diagnoses (id, lead_id, axis_severities, primary_axis, fit, valid_until, created_at) VALUES (?, ?, ?, 'action', 'fit', '2026-12-31', '2026-12-09T09:00:00+09:00')",
+      ).run(`d-${leadId}`, leadId, JSON.stringify({ industry, diagnosedOn: '2026-12-09', axes: {} }));
+    };
+    // The other workspace is seeded first, so a lookup that ignores the workspace would find its row first.
+    db.prepare("INSERT INTO workspaces (id, name, created_at) VALUES ('ws-other', 'Other Team', '2026-12-01T09:00:00+09:00')").run();
+    seedFor('ws-other', 'lead-other', 'restaurant');
+    seedFor(ws, 'lead-own', 'hair_salon');
+
+    const res = await postForm(app(), env, `${settingsPath(ws)}/service`, { enabled_action: 'on', priority_action: '1' }, { cookie: owner });
+    expect(res.status).toBe(303);
+
+    const latest = (leadId: string) => {
+      const row = db
+        .prepare('SELECT axis_severities FROM diagnoses WHERE lead_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1')
+        .get(leadId) as { axis_severities: string };
+      return JSON.parse(row.axis_severities) as { industry: string; axes: { action: { severity: string } } };
+    };
+    const own = latest('lead-own');
+    expect(own.industry).toBe('hair_salon');
+    expect(own.axes.action.severity).toBe(RULES.severity.action.bookingMissingSeverity.hair_salon);
+    // The other workspace is not recalculated and keeps its own industry.
+    expect(db.prepare("SELECT COUNT(*) AS n FROM diagnoses WHERE lead_id = 'lead-other'").get()).toEqual({ n: 1 });
+    expect(latest('lead-other').industry).toBe('restaurant');
   });
 
   it('voids unsent drafts before recalculating, so a failure in the recalculation leaves no stale active draft', async () => {

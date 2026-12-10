@@ -16,6 +16,8 @@ const MIGRATION = [
   '0007_weekly_retroactive.sql',
   '0008_reply_manual_classification.sql',
   '0009_draft_ai_body.sql',
+
+  '0010_workspace_store_profiles.sql',
 ]
   .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
   .join('\n');
@@ -32,7 +34,7 @@ function at(iso: string): void {
 }
 
 async function addLead(id: string, rep = 'rep-1', url = `https://${id}.example.jp/`, workspace = 'ws-1') {
-  await new D1StoreRepository(d1Over(db)).upsertStore({
+  await new D1StoreRepository(d1Over(db)).upsertStore(workspace, {
     normalizedUrl: url,
     tradeName: id,
     industry: 'hair_salon',
@@ -297,6 +299,19 @@ describe('D1WeeklyAggregateSource', () => {
     expect(aggregates.excludedByReason.duplicate).toBe(1);
     expect(aggregates.notFitByReason.no_candidate).toBe(1);
     expect(aggregates.stopRequests).toBe(1);
+  });
+
+  it('counts a minor-issue not-fit event that carries its axis and rejects one without an axis', async () => {
+    await addLead('l1');
+    db.prepare(
+      "INSERT INTO metric_events (id, lead_id, name, payload, occurred_at) VALUES ('e3', 'l1', 'not_fit', '{\"reason\":\"minor_issue\",\"primaryAxis\":\"return\"}', '2026-12-08T09:00:00+09:00')",
+    ).run();
+    const { aggregates } = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(aggregates.notFitByReason.minor_issue).toBe(1);
+    db.prepare(
+      "INSERT INTO metric_events (id, lead_id, name, payload, occurred_at) VALUES ('e4', 'l1', 'not_fit', '{\"reason\":\"minor_issue\"}', '2026-12-08T10:00:00+09:00')",
+    ).run();
+    await expect(source.aggregate('ws-1', 'rep-1', WEEK)).rejects.toThrow('metric_event:invalid_axis');
   });
 
   it('counts the primary axis of the latest diagnosis per lead', async () => {

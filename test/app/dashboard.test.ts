@@ -99,9 +99,10 @@ interface SeedLead {
 function seedLead(seed: SeedLead): string {
   counter += 1;
   const id = `lead-${counter}`;
+  db.prepare('INSERT OR IGNORE INTO stores (normalized_url) VALUES (?)').run(seed.storeUrl);
   db.prepare(
-    'INSERT OR IGNORE INTO stores (normalized_url, trade_name, industry, municipality) VALUES (?, ?, ?, ?)',
-  ).run(seed.storeUrl, seed.tradeName ?? 'Store', 'restaurant', seed.municipality ?? 'Setagaya');
+    'INSERT OR IGNORE INTO workspace_store_profiles (workspace_id, store_url, trade_name, industry, municipality) VALUES (?, ?, ?, ?, ?)',
+  ).run(seed.workspaceId ?? W1, seed.storeUrl, seed.tradeName ?? 'Store', 'restaurant', seed.municipality ?? 'Setagaya');
   db.prepare(
     `INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, lock_until, next_due_on, dormant_count, optout_token_hash)
      VALUES (?, ?, ?, ?, ?, NULL, ?, 0, ?)`,

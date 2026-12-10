@@ -16,6 +16,8 @@ erDiagram
     workspaces ||--o{ opt_outs : keeps
     workspaces ||--o{ weekly_reports : produces
     stores ||--o{ leads : targeted_by
+    workspaces ||--o{ workspace_store_profiles : describes
+    stores ||--o{ workspace_store_profiles : described_in
     stores ||--o{ opt_outs : listed_in
     users ||--o{ leads : assigned
     users ||--o{ weekly_reports : writes
@@ -66,6 +68,13 @@ erDiagram
     }
     stores {
         text normalized_url PK
+        text trade_name
+        text industry
+        text municipality
+    }
+    workspace_store_profiles {
+        text workspace_id PK, FK
+        text store_url PK, FK
         text trade_name
         text industry
         text municipality
