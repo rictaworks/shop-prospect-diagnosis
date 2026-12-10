@@ -61,6 +61,13 @@ const classifyPath = (leadId: string): string => `${detailPath(leadId)}/reply/cl
 const resolvePath = (leadId: string): string => `${detailPath(leadId)}/reply/resolve`;
 const stopPath = (leadId: string): string => `${detailPath(leadId)}/stop`;
 
+/** Contact history kinds of one lead, reply entries only (the seeded first message is not a reply). */
+function replyEvents(leadId: string): string[] {
+  return rowsOf(fx, 'contact_events')
+    .filter((r) => r.lead_id === leadId && String(r.kind).startsWith('reply'))
+    .map((r) => String(r.kind));
+}
+
 async function classify(
   leadId: string,
   sub: string,
@@ -76,10 +83,16 @@ describe('classification: the reply text is used for the Jev call only (requirem
   it('sends the text and the header key to Jev, and stores nothing but the classification fields', async () => {
     const leadId = fx.seedLead({ state: 'Contacted' });
     const { classifier, calls } = classifierReturning(() => jevAnswer('question', 0.82, 0.04));
-    const res = await postJsonAs(fx, classifyPath(leadId), REP_A, { replyText: SECRET_REPLY }, {
-      classifier,
-      key: 'jev-key-123',
-    });
+    const res = await postJsonAs(
+      fx,
+      classifyPath(leadId),
+      REP_A,
+      { replyText: SECRET_REPLY },
+      {
+        classifier,
+        key: 'jev-key-123',
+      },
+    );
     expect(res.status).toBe(200);
     const sent = calls[0] as { init: { body: string; headers: Record<string, string> } };
     expect(sent.init.body).toContain('ZZ-REPLY-MARKER-zz');
@@ -121,7 +134,13 @@ describe('classification: the reply text is used for the Jev call only (requirem
     const unused: ReplyClassifier = { classify: () => Promise.reject(new Error('must not be called')) };
     const empty = await postJsonAs(fx, classifyPath(leadId), REP_A, { replyText: '   ' }, { classifier: unused });
     expect(empty.status).toBe(400);
-    const tooLong = await postJsonAs(fx, classifyPath(leadId), REP_A, { replyText: 'a'.repeat(20000) }, { classifier: unused });
+    const tooLong = await postJsonAs(
+      fx,
+      classifyPath(leadId),
+      REP_A,
+      { replyText: 'a'.repeat(20000) },
+      { classifier: unused },
+    );
     expect(tooLong.status).toBe(400);
     expect((await tooLong.json()) as { status: string }).toMatchObject({ status: 'too_long' });
     expect(leadRow(fx, leadId).state).toBe('Contacted');
@@ -134,7 +153,7 @@ describe('branch table (requirements 7)', () => {
     const res = await classify(leadId, REP_A, () => jevAnswer('interested', 0.95, 0.3));
     expect(await res.json()).toMatchObject({ status: 'ok', action: 'halt_followups_confirm_stop' });
     expect(leadRow(fx, leadId)).toEqual({ state: 'Replied', next_due_on: null });
-    expect(rowsOf(fx, 'contact_events').map((r) => r.kind)).toEqual(['reply_recorded']);
+    expect(replyEvents(leadId)).toEqual(['reply_recorded']);
     expect(rowsOf(fx, 'opt_outs')).toHaveLength(0);
   });
 
@@ -181,7 +200,7 @@ describe('branch table (requirements 7)', () => {
     const res = await classify(leadId, REP_A, () => jevAnswer('auto_reply', 0.9, 0.0));
     expect(await res.json()).toMatchObject({ action: 'keep_followups' });
     expect(leadRow(fx, leadId)).toEqual({ state: 'Contacted', next_due_on: '2026-12-14' });
-    expect(rowsOf(fx, 'contact_events')).toHaveLength(0);
+    expect(replyEvents(leadId)).toHaveLength(0);
     expect(rowsOf(fx, 'reply_classifications')).toHaveLength(1);
   });
 });
@@ -191,7 +210,13 @@ describe('Jev errors stop on screen, with no other classifier (requirements 7, 1
     const leadId = fx.seedLead();
     const fetchSpy = vi.fn();
     const classifier = new JevReplyClassifier({ fetch: fetchSpy as unknown as typeof fetch, timeoutMs: 1000 });
-    const res = await postJsonAs(fx, classifyPath(leadId), REP_A, { replyText: SECRET_REPLY }, { classifier, key: null });
+    const res = await postJsonAs(
+      fx,
+      classifyPath(leadId),
+      REP_A,
+      { replyText: SECRET_REPLY },
+      { classifier, key: null },
+    );
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ status: 'error', reason: 'key_missing' });
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -253,7 +278,9 @@ describe('human choice: never defaulted (requirements 7)', () => {
     const res = await postFormAs(fx, resolvePath(leadId), REP_A, { choice: 'stop' });
     expect(res.status).toBe(303);
     expect(leadRow(fx, leadId)).toEqual({ state: 'Stopped', next_due_on: null });
-    expect(rowsOf(fx, 'opt_outs')).toMatchObject([{ workspace_id: W1, store_url: 'aoba-hair.example', source: 'reply' }]);
+    expect(rowsOf(fx, 'opt_outs')).toMatchObject([
+      { workspace_id: W1, store_url: 'aoba-hair.example', source: 'reply' },
+    ]);
     expect(rowsOf(fx, 'reply_classifications')).toMatchObject([{ human_confirmed: 1 }]);
   });
 
@@ -291,7 +318,7 @@ describe('human choice: never defaulted (requirements 7)', () => {
     const res = await postFormAs(fx, resolvePath(leadId), REP_A, { choice: 'question' });
     expect(res.status).toBe(303);
     expect(leadRow(fx, leadId)).toEqual({ state: 'Engaged', next_due_on: null });
-    expect(rowsOf(fx, 'contact_events').map((r) => r.kind)).toEqual(['reply_recorded']);
+    expect(replyEvents(leadId)).toEqual(['reply_recorded']);
     // A manual classification is recorded, so reply counts do not lose it.
     expect(rowsOf(fx, 'reply_classifications')).toMatchObject([
       {
@@ -361,7 +388,9 @@ describe('stop contact (requirements 6.3)', () => {
 
   it('refuses a cross-site POST', async () => {
     const leadId = fx.seedLead({ state: 'Engaged' });
-    expect((await postFormAs(fx, stopPath(leadId), REP_A, { confirm: 'yes' }, 'https://evil.example')).status).toBe(403);
+    expect((await postFormAs(fx, stopPath(leadId), REP_A, { confirm: 'yes' }, 'https://evil.example')).status).toBe(
+      403,
+    );
     expect(leadRow(fx, leadId).state).toBe('Engaged');
   });
 });

@@ -301,6 +301,19 @@ describe('D1WeeklyAggregateSource', () => {
     expect(aggregates.stopRequests).toBe(1);
   });
 
+  it('counts a minor-issue not-fit event that carries its axis and rejects one without an axis', async () => {
+    await addLead('l1');
+    db.prepare(
+      "INSERT INTO metric_events (id, lead_id, name, payload, occurred_at) VALUES ('e3', 'l1', 'not_fit', '{\"reason\":\"minor_issue\",\"primaryAxis\":\"return\"}', '2026-12-08T09:00:00+09:00')",
+    ).run();
+    const { aggregates } = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(aggregates.notFitByReason.minor_issue).toBe(1);
+    db.prepare(
+      "INSERT INTO metric_events (id, lead_id, name, payload, occurred_at) VALUES ('e4', 'l1', 'not_fit', '{\"reason\":\"minor_issue\"}', '2026-12-08T10:00:00+09:00')",
+    ).run();
+    await expect(source.aggregate('ws-1', 'rep-1', WEEK)).rejects.toThrow('metric_event:invalid_axis');
+  });
+
   it('counts the primary axis of the latest diagnosis per lead', async () => {
     await addLead('l1');
     db.prepare(
