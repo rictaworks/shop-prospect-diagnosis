@@ -6,7 +6,9 @@ import type { D1Like, D1Statement } from '../../../../src/app/adapters/d1/databa
 import { D1WorkspaceRepository } from '../../../../src/app/adapters/d1/workspaces';
 
 // Requirements 2 (roles, workspace isolation), 11.4 (personal data), 12 (ER).
-const MIGRATION = readFileSync(resolve(__dirname, '../../../../migrations/0001_init.sql'), 'utf8');
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql']
+  .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
+  .join('\n');
 
 // In-memory SQLite with the migration applied, exposed through the D1 statement shape.
 function d1Over(db: DatabaseSync): D1Like {

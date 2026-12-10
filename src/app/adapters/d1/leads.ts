@@ -145,7 +145,7 @@ interface MeetingRow {
   scheduled_on: string | null;
   outcome: 'won' | 'lost' | 'continued' | null;
   lost_reason: string | null;
-  next_due_on: string | null;
+  next_on: string | null;
 }
 interface WeeklyRow {
   id: string;
@@ -537,8 +537,8 @@ export class D1LeadRepository {
   }
 
   /**
-   * Records the outcome. For 'continued', the next date is written to leads.next_due_on, the
-   * only date column the schema has for the lead's next step.
+   * Records the outcome. For 'continued', the next date is stored on the meeting (meetings.next_on)
+   * and also written to leads.next_due_on, the lead's current next step.
    */
   async setMeetingOutcome(workspaceId: string, meetingId: string, outcome: MeetingOutcome): Promise<void> {
     const owner = await this.db
@@ -550,16 +550,17 @@ export class D1LeadRepository {
       .first<{ lead_id: string }>();
     if (owner === null) throw new NotInWorkspaceError('meeting', meetingId);
     const lostReason = outcome.result === 'lost' ? lostReasonToDb(outcome.reason) : null;
+    const nextOn = outcome.result === 'continued' ? assertCalendarDate(outcome.nextOn, 'nextOn') : null;
     const statements: D1Statement[] = [
       this.db
-        .prepare('UPDATE meetings SET outcome = ?, lost_reason = ? WHERE id = ?')
-        .bind(outcome.result, lostReason, meetingId),
+        .prepare('UPDATE meetings SET outcome = ?, lost_reason = ?, next_on = ? WHERE id = ?')
+        .bind(outcome.result, lostReason, nextOn, meetingId),
     ];
-    if (outcome.result === 'continued') {
+    if (nextOn !== null) {
       statements.push(
         this.db
           .prepare('UPDATE leads SET next_due_on = ? WHERE id = ? AND workspace_id = ?')
-          .bind(assertCalendarDate(outcome.nextOn, 'nextOn'), owner.lead_id, workspaceId),
+          .bind(nextOn, owner.lead_id, workspaceId),
       );
     }
     await this.db.batch(statements);
@@ -568,7 +569,7 @@ export class D1LeadRepository {
   async listMeetings(workspaceId: string, leadId: string): Promise<MeetingRecord[]> {
     const { results } = await this.db
       .prepare(
-        `SELECT m.id, m.scheduled_on, m.outcome, m.lost_reason, l.next_due_on
+        `SELECT m.id, m.scheduled_on, m.outcome, m.lost_reason, m.next_on
          FROM meetings m JOIN leads l ON l.id = m.lead_id
          WHERE m.lead_id = ? AND l.workspace_id = ? ORDER BY m.id`,
       )
@@ -666,6 +667,6 @@ function toMeetingOutcome(row: MeetingRow): MeetingOutcome | null {
   if (row.outcome === null) return null;
   if (row.outcome === 'won') return { result: 'won' };
   if (row.outcome === 'lost') return { result: 'lost', reason: lostReasonFromDb(row.lost_reason ?? '') };
-  if (row.next_due_on === null) throw new TypeError(`continued_meeting_without_next_date:${row.id}`);
-  return { result: 'continued', nextOn: row.next_due_on };
+  if (row.next_on === null) throw new TypeError(`continued_meeting_without_next_date:${row.id}`);
+  return { result: 'continued', nextOn: row.next_on };
 }

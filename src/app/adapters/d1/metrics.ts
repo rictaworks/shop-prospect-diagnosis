@@ -16,7 +16,7 @@ import {
   type OptOutSource,
   type ValidationRule,
 } from '../../../core/types';
-import { type D1Like, assertJstInstant, toJson } from './database';
+import { type D1Like, NotInWorkspaceError, assertJstInstant, toJson } from './database';
 
 export const METRIC_EVENT_NAMES = [
   'registered',
@@ -127,12 +127,24 @@ function payloadOf(event: MetricEvent): Record<string, unknown> {
 /** Records one measurement event for a lead. Throws on an invalid event or a D1 failure. */
 export async function recordMetricEvent(
   db: D1Like,
-  input: { readonly id: string; readonly leadId: string; readonly event: MetricEvent; readonly occurredAt: Instant },
+  input: {
+    readonly id: string;
+    readonly workspaceId: string;
+    readonly leadId: string;
+    readonly event: MetricEvent;
+    readonly occurredAt: Instant;
+  },
 ): Promise<void> {
   const name = oneOf(input.event?.name, METRIC_EVENT_NAMES, 'name');
   const payload = toJson(payloadOf(input.event));
+  const occurredAt = assertJstInstant(input.occurredAt, 'occurredAt');
+  const owned = await db
+    .prepare('SELECT id FROM leads WHERE id = ? AND workspace_id = ?')
+    .bind(input.leadId, input.workspaceId)
+    .first<{ id: string }>();
+  if (owned === null) throw new NotInWorkspaceError('lead', input.leadId);
   await db
     .prepare('INSERT INTO metric_events (id, lead_id, name, payload, occurred_at) VALUES (?, ?, ?, ?, ?)')
-    .bind(input.id, input.leadId, name, payload, assertJstInstant(input.occurredAt, 'occurredAt'))
+    .bind(input.id, input.leadId, name, payload, occurredAt)
     .run();
 }

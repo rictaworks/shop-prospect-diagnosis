@@ -2,13 +2,15 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { D1Like, D1Statement } from '../../../../src/app/adapters/d1/database';
+import { NotInWorkspaceError, type D1Like, type D1Statement } from '../../../../src/app/adapters/d1/database';
 import { METRIC_EVENT_NAMES, recordMetricEvent, type MetricEvent } from '../../../../src/app/adapters/d1/metrics';
 import { D1LeadRepository, D1StoreRepository } from '../../../../src/app/adapters/d1/leads';
 import { D1WorkspaceRepository } from '../../../../src/app/adapters/d1/workspaces';
 
 // Requirements 11.6 (measurement axes), 11.4 (no personal data in payloads).
-const MIGRATION = readFileSync(resolve(__dirname, '../../../../migrations/0001_init.sql'), 'utf8');
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql']
+  .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
+  .join('\n');
 
 function d1Over(db: DatabaseSync): D1Like {
   return {
@@ -126,7 +128,7 @@ describe('recordMetricEvent', () => {
 
   it('stores each event with its lead, name, JST time and a JSON payload', async () => {
     for (const [index, event] of SAMPLES.entries()) {
-      await recordMetricEvent(handle, { id: `me-${index}`, leadId: 'lead-1', event, occurredAt: JST });
+      await recordMetricEvent(handle, { id: `me-${index}`, workspaceId: 'ws-1', leadId: 'lead-1', event, occurredAt: JST });
     }
     const rows = storedRows();
     expect(rows).toHaveLength(SAMPLES.length);
@@ -142,7 +144,7 @@ describe('recordMetricEvent', () => {
       name: 'sent',
       payload: { channel: 'email', primaryAxis: 'discovery', email: 'owner@example.jp', replyBody: 'Hi' },
     } as unknown as MetricEvent;
-    await recordMetricEvent(handle, { id: 'me-x', leadId: 'lead-1', event: smuggled, occurredAt: JST });
+    await recordMetricEvent(handle, { id: 'me-x', workspaceId: 'ws-1', leadId: 'lead-1', event: smuggled, occurredAt: JST });
     const payload = storedRows()[0]?.payload ?? '';
     expect(JSON.parse(payload)).toEqual({ channel: 'email', primaryAxis: 'discovery' });
     expect(payload).not.toMatch(/example\.jp|Hi/);
@@ -158,7 +160,7 @@ describe('recordMetricEvent', () => {
     ];
     for (const event of bad) {
       await expect(
-        recordMetricEvent(handle, { id: 'me-bad', leadId: 'lead-1', event: event as MetricEvent, occurredAt: JST }),
+        recordMetricEvent(handle, { id: 'me-bad', workspaceId: 'ws-1', leadId: 'lead-1', event: event as MetricEvent, occurredAt: JST }),
       ).rejects.toThrow(TypeError);
     }
     expect(storedRows()).toEqual([]);
@@ -168,11 +170,26 @@ describe('recordMetricEvent', () => {
     await expect(
       recordMetricEvent(handle, {
         id: 'me-utc',
+        workspaceId: 'ws-1',
         leadId: 'lead-1',
         event: { name: 'registered', payload: {} },
         occurredAt: '2026-12-10T00:00:00Z',
       }),
     ).rejects.toThrow(TypeError);
+  });
+
+  it('refuses to record an event for a lead of another workspace', async () => {
+    await new D1WorkspaceRepository(handle).createWorkspace({ id: 'ws-2', name: 'Two', createdAt: JST });
+    await expect(
+      recordMetricEvent(handle, {
+        id: 'me-cross',
+        workspaceId: 'ws-2',
+        leadId: 'lead-1',
+        event: { name: 'registered', payload: {} },
+        occurredAt: JST,
+      }),
+    ).rejects.toThrow(NotInWorkspaceError);
+    expect(storedRows()).toEqual([]);
   });
 
   it('propagates D1 failures without swallowing them', async () => {
@@ -187,6 +204,7 @@ describe('recordMetricEvent', () => {
     await expect(
       recordMetricEvent(failing, {
         id: 'me-fail',
+        workspaceId: 'ws-1',
         leadId: 'lead-1',
         event: { name: 'registered', payload: {} },
         occurredAt: JST,

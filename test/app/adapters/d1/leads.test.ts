@@ -9,7 +9,9 @@ import type { Diagnosis, ObservationSet } from '../../../../src/core/types';
 
 // Requirements 4 (observations, diagnosis), 5 (drafts), 6 (states), 7 (reply), 8 (meeting),
 // 10 (stop ledger), 9 (weekly report), 11.4 (no reply body, no personal data), 2 (isolation).
-const MIGRATION = readFileSync(resolve(__dirname, '../../../../migrations/0001_init.sql'), 'utf8');
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql']
+  .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
+  .join('\n');
 
 function d1Over(db: DatabaseSync): D1Like {
   return {
@@ -352,6 +354,27 @@ describe('meetings', () => {
     expect(await leads.listMeetings('ws-1', 'lead-1')).toEqual([
       { id: 'mt-1', scheduledOn: '2026-12-15', outcome: { result: 'lost', reason: 'doubt_about_effect' } },
     ]);
+  });
+
+  it('keeps a separate next date for each continued meeting', async () => {
+    await leads.createMeeting('ws-1', 'lead-1', { id: 'mt-1', scheduledOn: '2026-12-15' });
+    await leads.createMeeting('ws-1', 'lead-1', { id: 'mt-2', scheduledOn: '2026-12-22' });
+    await leads.setMeetingOutcome('ws-1', 'mt-1', { result: 'continued', nextOn: '2026-12-22' });
+    await leads.setMeetingOutcome('ws-1', 'mt-2', { result: 'continued', nextOn: '2027-01-12' });
+    expect(await leads.listMeetings('ws-1', 'lead-1')).toEqual([
+      { id: 'mt-1', scheduledOn: '2026-12-15', outcome: { result: 'continued', nextOn: '2026-12-22' } },
+      { id: 'mt-2', scheduledOn: '2026-12-22', outcome: { result: 'continued', nextOn: '2027-01-12' } },
+    ]);
+  });
+
+  it('still lists a continued meeting after the lead next_due_on is cleared', async () => {
+    await leads.createMeeting('ws-1', 'lead-1', { id: 'mt-1', scheduledOn: '2026-12-15' });
+    await leads.setMeetingOutcome('ws-1', 'mt-1', { result: 'continued', nextOn: '2026-12-22' });
+    db.prepare("UPDATE leads SET next_due_on = NULL WHERE id = 'lead-1'").run();
+    expect((await leads.listMeetings('ws-1', 'lead-1'))[0]?.outcome).toEqual({
+      result: 'continued',
+      nextOn: '2026-12-22',
+    });
   });
 
   it('refuses to change a meeting of another workspace', async () => {

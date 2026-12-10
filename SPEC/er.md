@@ -1,6 +1,6 @@
 # ER diagram (implemented schema)
 
-Reverse-engineered from `migrations/0001_init.sql` (D1 / SQLite). The design is in [requirements.md](../requirements.md) section 12.
+Reverse-engineered from `migrations/0001_init.sql` and `migrations/0002_meeting_next_on.sql` (D1 / SQLite). The design is in [requirements.md](../requirements.md) section 12.
 
 - Timestamps are ISO 8601 text in JST; dates are `YYYY-MM-DD`.
 - No email, phone, reply body or free-text column exists (requirements 11.4). Reply text is classified and discarded.
@@ -125,6 +125,7 @@ erDiagram
         text scheduled_on
         text outcome "NULL, won, lost, continued"
         text lost_reason "NULL or one of the six reasons"
+        text next_on "NULL or YYYY-MM-DD, set when outcome is continued"
     }
     opt_outs {
         text workspace_id PK, FK

@@ -6,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // Requirements 12 (ER), 6.1 (lead states), 11.4 (personal data).
 // The D1 migration is plain SQLite SQL, so it is applied to an in-memory SQLite DB here.
 const ROOT = resolve(__dirname, '../..');
-const MIGRATION = readFileSync(resolve(ROOT, 'migrations/0001_init.sql'), 'utf8');
+// Migrations are applied in order, as D1 does.
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql']
+  .map((name) => readFileSync(resolve(ROOT, 'migrations', name), 'utf8'))
+  .join('\n');
 
 const TABLES = [
   'users',
@@ -186,7 +189,7 @@ describe('migrations/0001_init.sql: tables and columns (ER 12)', () => {
       ]),
     );
     expect(columnsOf('meetings')).toEqual(
-      expect.arrayContaining(['id', 'lead_id', 'scheduled_on', 'outcome', 'lost_reason']),
+      expect.arrayContaining(['id', 'lead_id', 'scheduled_on', 'outcome', 'lost_reason', 'next_on']),
     );
     expect(columnsOf('opt_outs')).toEqual(
       expect.arrayContaining(['workspace_id', 'store_url', 'source', 'created_at']),
@@ -272,6 +275,15 @@ describe('migrations/0001_init.sql: enumerations as CHECK constraints', () => {
     db.prepare(meeting).run('mt1', 'lead1', '2026-12-15', 'lost', 'budget');
     expectRejected(meeting, ['mt2', 'lead1', '2026-12-15', 'maybe', null]);
     expectRejected(meeting, ['mt3', 'lead1', '2026-12-15', 'lost', 'because']);
+  });
+
+  it('keeps meetings.next_on nullable and restricted to YYYY-MM-DD (migration 0002)', () => {
+    seedLead();
+    const insert = 'INSERT INTO meetings (id, lead_id, outcome, next_on) VALUES (?, ?, ?, ?)';
+    db.prepare(insert).run('mn1', 'lead1', 'continued', '2027-01-15');
+    db.prepare(insert).run('mn2', 'lead1', null, null);
+    expectRejected(insert, ['mn3', 'lead1', 'continued', '2027/01/15']);
+    expectRejected(insert, ['mn4', 'lead1', 'continued', 'next week']);
   });
 
   it('restricts diagnosis fit and primary axis to their allowed values', () => {
