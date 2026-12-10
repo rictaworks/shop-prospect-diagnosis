@@ -472,6 +472,9 @@ describe('AI provider data-use pages (11.3)', () => {
     expect(html).toContain('Gemini');
     expect(html).toContain(`href="${SETTINGS_CONFIG.byok.providers.gemini.termsUrl}"`);
     expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).toMatch(/<a href="https:\/\/aistudio\.google\.com\/docs\/terms"[^>]*target="_blank"/);
+    expect(html).toContain('weekly summary prompt');
+    expect(html).toContain('unpaid services');
   });
 
   it('shows the Jev data-use page with the Jev terms link', async () => {
@@ -482,6 +485,9 @@ describe('AI provider data-use pages (11.3)', () => {
     expect(html).toContain('Jev');
     expect(html).toContain(`href="${SETTINGS_CONFIG.byok.providers.jev.termsUrl}"`);
     expect(html).toContain('jev-1.13.0');
+    expect(html).toMatch(/<a href="https:\/\/typesafe\.ai\/legal\/privacy-policy"[^>]*target="_blank"/);
+    expect(html).toContain('does not store the reply body');
+    expect(html).toContain('does not train or fine-tune');
   });
 
   it('serves the data-use page to a signed-in user who is not a workspace member', async () => {
