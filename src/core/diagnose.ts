@@ -85,7 +85,10 @@ function formatValue(value: unknown): string {
   return Array.isArray(value) ? value.join(', ') : String(value);
 }
 
-function refOf<K extends ObservationItemId>(id: K, observation: ConfirmedObservation<ObservationValueMap[K]>): EvidenceRef {
+function refOf<K extends ObservationItemId>(
+  id: K,
+  observation: ConfirmedObservation<ObservationValueMap[K]>,
+): EvidenceRef {
   return {
     itemId: id,
     value: formatValue(observation.value),
@@ -224,8 +227,14 @@ function decideFit(axes: { readonly [A in Axis]: AxisAssessmentDetail }, catalog
   if (top === undefined) return { status: 'not_fit', reason: 'no_candidate' };
 
   const topSeverity = axes[top.axis].severity as Severity;
-  if (SEVERITY_RANK[topSeverity] >= SEVERITY_RANK.medium) return { status: 'fit', primaryAxis: top.axis };
-  return { status: 'not_fit', reason: 'minor_issue', primaryAxis: top.axis };
+  // Another candidate with the same severity means the service priority decided the main issue (4.4 step 3).
+  const second = ranked[1];
+  const decidedByPriority =
+    second !== undefined && axes[second.axis].severity === topSeverity ? { decidedByPriority: true as const } : {};
+  if (SEVERITY_RANK[topSeverity] >= SEVERITY_RANK.medium) {
+    return { status: 'fit', primaryAxis: top.axis, ...decidedByPriority };
+  }
+  return { status: 'not_fit', reason: 'minor_issue', primaryAxis: top.axis, ...decidedByPriority };
 }
 
 /** 4.5: the oldest confirmed observation date across all items. Undefined when nothing is confirmed. */

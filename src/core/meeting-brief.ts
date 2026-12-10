@@ -68,6 +68,20 @@ function evidenceRefsOf(
   });
 }
 
+/** The other medium-or-higher axes, grouped as the brief shows them (8): those the service covers, and those it does not. */
+export interface SplitSecondaryAxes {
+  readonly serviceable: MeetingBrief['secondaryAxes'];
+  readonly notServiceable: MeetingBrief['secondaryAxes'];
+}
+
+/** Splits the other axes by serviceability. Each axis lands in exactly one group, in its original order. */
+export function splitSecondaryAxes(axes: MeetingBrief['secondaryAxes']): SplitSecondaryAxes {
+  return {
+    serviceable: axes.filter((axis) => axis.serviceable),
+    notServiceable: axes.filter((axis) => !axis.serviceable),
+  };
+}
+
 /** Builds the first-meeting brief: primary axis, its evidence, check items and other medium-or-higher axes. */
 export function buildMeetingBrief(input: MeetingBriefInput): MeetingBrief {
   const { diagnosis, services, observations, municipality } = input;

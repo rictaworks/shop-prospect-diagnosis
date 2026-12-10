@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildMeetingBrief, MeetingBriefError } from '../../src/core/meeting-brief';
+import { buildMeetingBrief, MeetingBriefError, splitSecondaryAxes } from '../../src/core/meeting-brief';
 import type { AxisAssessment, Diagnosis, ObservationSet, ServiceCatalog } from '../../src/core/types';
 
 const unconfirmed = { status: 'unconfirmed' } as const;
@@ -128,6 +128,35 @@ describe('buildMeetingBrief (F8)', () => {
       { axis: 'selection', severity: 'medium', serviceable: true },
       { axis: 'action', severity: 'high', serviceable: false },
     ]);
+  });
+
+  it('splits the other medium-or-higher axes into serviceable and not serviceable groups (8)', () => {
+    const brief = buildMeetingBrief({
+      diagnosis: diagnosis(),
+      services,
+      observations: observations(),
+      municipality: 'Shibuya',
+    });
+    const groups = splitSecondaryAxes(brief.secondaryAxes);
+    expect(groups.serviceable).toEqual([{ axis: 'selection', severity: 'medium', serviceable: true }]);
+    expect(groups.notServiceable).toEqual([{ axis: 'action', severity: 'high', serviceable: false }]);
+  });
+
+  it('keeps every axis in exactly one group and the order inside each group', () => {
+    const axes = [
+      { axis: 'action' as const, severity: 'high' as const, serviceable: false },
+      { axis: 'selection' as const, severity: 'medium' as const, serviceable: true },
+      { axis: 'return' as const, severity: 'high' as const, serviceable: false },
+      { axis: 'discovery' as const, severity: 'high' as const, serviceable: true },
+    ];
+    const groups = splitSecondaryAxes(axes);
+    expect(groups.serviceable.map((a) => a.axis)).toEqual(['selection', 'discovery']);
+    expect(groups.notServiceable.map((a) => a.axis)).toEqual(['action', 'return']);
+    expect(groups.serviceable.length + groups.notServiceable.length).toBe(axes.length);
+  });
+
+  it('gives two empty groups when there are no other axes', () => {
+    expect(splitSecondaryAxes([])).toEqual({ serviceable: [], notServiceable: [] });
   });
 
   it('omits low, none and cannot_assess axes from secondary axes', () => {

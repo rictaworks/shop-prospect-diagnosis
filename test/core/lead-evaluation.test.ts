@@ -169,6 +169,7 @@ describe('evaluateLead: F2 diagnosis (requirements 4.3 to 4.5, 6.1)', () => {
       status: 'not_fit',
       reason: 'minor_issue',
       primaryAxis: 'discovery',
+      decidedByPriority: true,
     });
     expect(result.lead.state).toBe('NotFit');
   });
