@@ -85,6 +85,10 @@ describe('loadRules with the shipped config/rules.json', () => {
     expect(rules.fixedElements.meetingRequest).toEqual({ minMinutes: 15, maxMinutes: 30 });
     expect(rules.optOut.tokenMinBytes).toBe(16);
   });
+
+  it('loads the weekly report sentence limits of 9', () => {
+    expect(loadRules(rawRules).weeklyReport).toEqual({ summaryMinSentences: 3, summaryMaxSentences: 5 });
+  });
 });
 
 describe('loadRules rejects invalid or missing configuration', () => {
@@ -102,6 +106,20 @@ describe('loadRules rejects invalid or missing configuration', () => {
       () => loadRules(withoutPath(rawRules, ['followUp', 'secondMinDays'])),
       'missing',
       'followUp.secondMinDays',
+    );
+  });
+
+  it('requires the weekly report limits without a default and keeps min within max', () => {
+    expectConfigError(() => loadRules(withoutPath(rawRules, ['weeklyReport'])), 'missing', 'weeklyReport');
+    expectConfigError(
+      () => loadRules(withoutPath(rawRules, ['weeklyReport', 'summaryMaxSentences'])),
+      'missing',
+      'weeklyReport.summaryMaxSentences',
+    );
+    expectConfigError(
+      () => loadRules(withPath(rawRules, ['weeklyReport', 'summaryMinSentences'], 6)),
+      'range',
+      'weeklyReport.summaryMaxSentences',
     );
   });
 

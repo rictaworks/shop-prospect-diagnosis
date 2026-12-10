@@ -56,6 +56,7 @@ export interface Rules {
     readonly meetingRequest: { readonly minMinutes: number; readonly maxMinutes: number };
   };
   readonly optOut: { readonly tokenMinBytes: number };
+  readonly weeklyReport: { readonly summaryMinSentences: number; readonly summaryMaxSentences: number };
 }
 
 export type BannedPhraseConfig = Readonly<Record<BannedPhraseCategory, readonly string[]>>;
@@ -163,6 +164,7 @@ export function loadRules(raw: unknown): Rules {
     'messageLimits',
     'fixedElements',
     'optOut',
+    'weeklyReport',
   ]);
 
   const timezone = root.oneOf('timezone', ['Asia/Tokyo'] as const);
@@ -213,6 +215,12 @@ export function loadRules(raw: unknown): Rules {
   const fixed = root.section('fixedElements', ['addresseeFormat', 'meetingRequest']);
   const meeting = fixed.section('meetingRequest', ['minMinutes', 'maxMinutes']);
   const optOut = root.section('optOut', ['tokenMinBytes']);
+  const weekly = root.section('weeklyReport', ['summaryMinSentences', 'summaryMaxSentences']);
+  const summaryMinSentences = weekly.integer('summaryMinSentences', 1, 100);
+  const summaryMaxSentences = weekly.integer('summaryMaxSentences', 1, 100);
+  if (summaryMinSentences > summaryMaxSentences) {
+    throw new ConfigError('range', weekly.pathOf('summaryMaxSentences'));
+  }
 
   const addresseeFormat = fixed.text('addresseeFormat');
   if (addresseeFormat.split(ADDRESSEE_PLACEHOLDER).length !== 2) {
@@ -255,6 +263,7 @@ export function loadRules(raw: unknown): Rules {
       meetingRequest: { minMinutes, maxMinutes },
     },
     optOut: { tokenMinBytes: optOut.integer('tokenMinBytes', 16, 1024) },
+    weeklyReport: { summaryMinSentences, summaryMaxSentences },
   };
 }
 
