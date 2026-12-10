@@ -179,9 +179,13 @@ export interface AxisAssessment {
   readonly evidence: readonly ObservationItemId[];
 }
 
+/**
+ * decidedByPriority is set (true) only when the primary axis shares its severity with another candidate axis, so
+ * the service priority order chose it (4.4 step 3). It is absent otherwise.
+ */
 export type Fit =
-  | { readonly status: 'fit'; readonly primaryAxis: Axis }
-  | { readonly status: 'not_fit'; readonly reason: 'minor_issue'; readonly primaryAxis: Axis }
+  | { readonly status: 'fit'; readonly primaryAxis: Axis; readonly decidedByPriority?: true }
+  | { readonly status: 'not_fit'; readonly reason: 'minor_issue'; readonly primaryAxis: Axis; readonly decidedByPriority?: true }
   | { readonly status: 'not_fit'; readonly reason: 'no_candidate' };
 
 export interface Diagnosis {

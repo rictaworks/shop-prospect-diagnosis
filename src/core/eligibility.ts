@@ -28,6 +28,19 @@ export interface EligibilityInput {
 }
 
 const ELIGIBILITY_ITEMS: readonly EligibilityItemId[] = ['E1', 'E2', 'E3'];
+
+/** The F1 rules in the order checkEligibility applies them (requirements 4.2, rules 1 to 5). */
+export const ELIGIBILITY_RULES = ['stopLedger', 'refused', 'closedOrSolicitation', 'duplicateLock', 'chain'] as const;
+export type EligibilityRule = (typeof ELIGIBILITY_RULES)[number];
+
+/**
+ * One F1 rule for display. `hit` means the rule excludes or routes the store, `pass` means it does not, and
+ * `unconfirmed` means it cannot be judged yet (an unconfirmed item is never read as pass).
+ */
+export interface RuleCheck {
+  readonly rule: EligibilityRule;
+  readonly outcome: 'pass' | 'hit' | 'unconfirmed';
+}
 const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MS_PER_DAY = 86_400_000;
 
@@ -73,10 +86,7 @@ export function checkEligibility(input: EligibilityInput): EligibilityResult {
   if (e1 === 'yes') {
     return { status: 'excluded', reason: 'solicitation_refused' };
   }
-  if (
-    input.otherRepLock !== null &&
-    isLockActive(toUtcDay(input.otherRepLock.lockedOn), todayDay, input.lockDays)
-  ) {
+  if (input.otherRepLock !== null && isLockActive(toUtcDay(input.otherRepLock.lockedOn), todayDay, input.lockDays)) {
     return { status: 'excluded', reason: 'duplicate' };
   }
   if (e3 === 'yes') {
@@ -90,4 +100,29 @@ export function checkEligibility(input: EligibilityInput): EligibilityResult {
     return { status: 'on_hold', unconfirmedItems: [first, ...rest] };
   }
   return { status: 'eligible' };
+}
+
+/**
+ * Judges every F1 rule on its own, for the rule checklist (4.2). Unlike checkEligibility it does not stop at the
+ * first match, so a store excluded by one rule still shows the result of the others.
+ */
+export function eligibilityChecks(input: EligibilityInput): readonly RuleCheck[] {
+  const { observations } = input;
+  const todayDay = toUtcDay(input.today);
+  const e1 = triStateOf(observations.E1);
+  const e2 = triStateOf(observations.E2);
+  const e3 = triStateOf(observations.E3);
+  const lockActive =
+    input.otherRepLock !== null && isLockActive(toUtcDay(input.otherRepLock.lockedOn), todayDay, input.lockDays);
+
+  const closedOrSolicitation: RuleCheck['outcome'] =
+    e2 === 'yes' || e1 === 'yes' ? 'hit' : e1 === 'unconfirmed' || e2 === 'unconfirmed' ? 'unconfirmed' : 'pass';
+
+  return [
+    { rule: 'stopLedger', outcome: input.stopLedgerUrls.includes(input.storeUrl) ? 'hit' : 'pass' },
+    { rule: 'refused', outcome: input.refusedUrls.includes(input.storeUrl) ? 'hit' : 'pass' },
+    { rule: 'closedOrSolicitation', outcome: closedOrSolicitation },
+    { rule: 'duplicateLock', outcome: lockActive ? 'hit' : 'pass' },
+    { rule: 'chain', outcome: e3 === 'yes' ? 'hit' : e3 === 'unconfirmed' ? 'unconfirmed' : 'pass' },
+  ];
 }

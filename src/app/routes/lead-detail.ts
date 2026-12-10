@@ -57,6 +57,8 @@ export interface LeadContext {
   readonly contactedBefore: boolean;
   /** Day of the newest first message (the current contact round), or null before the first contact. */
   readonly initialSentOn: string | null;
+  /** Registration instant (UTC ISO 8601, recorded_at). Shown on the header as a JST date. */
+  readonly registeredAt: string;
 }
 
 /** Evidence policy of one store. A store whose identity is a map URL has no own site to match. */
@@ -80,6 +82,12 @@ export async function loadContext(db: D1Like, workspaceId: string, lead: Lead): 
   if (observations === null) throw new Error('LEAD_NOT_IN_WORKSPACE');
   const workspaces = new D1WorkspaceRepository(db);
   const events = await repo.listContactEvents(workspaceId, lead.id);
+  // The registration instant (UTC, recorded_at) is read here: the Lead model does not carry it.
+  const registration = await db
+    .prepare('SELECT recorded_at FROM leads WHERE id = ? AND workspace_id = ?')
+    .bind(lead.id, workspaceId)
+    .first<{ recorded_at: string }>();
+  if (registration === null) throw new Error('LEAD_NOT_IN_WORKSPACE');
   return {
     observations,
     storeLeads: await new D1LeadRegistry(db).leadsForStore(workspaceId, lead.storeUrl),
@@ -88,6 +96,7 @@ export async function loadContext(db: D1Like, workspaceId: string, lead: Lead): 
     sender: await workspaces.getSenderProfile(workspaceId),
     contactedBefore: events.length > 0,
     initialSentOn: events.filter((event) => event.kind === 'sent_initial').at(-1)?.occurredOn ?? null,
+    registeredAt: registration.recorded_at,
   };
 }
 
@@ -247,11 +256,14 @@ export async function renderPage(c: Context<AuthEnvironment>, shell: ReturnType<
         industry: store.industry,
         municipality: store.municipality,
         storeUrl: store.normalizedUrl,
+        registeredOn: toJstCalendarDate(context.registeredAt),
+        lockUntil: lead.lockUntil,
       },
       saved,
       readOnly,
       observations: { values, errors, openedAt },
       eligibility: evaluation.eligibility,
+      eligibilityChecks: evaluation.checks,
       diagnosis: evaluation.diagnosis,
       channels,
       draft,

@@ -1,11 +1,21 @@
 // F3 usable contact channels (requirements.md 4.6). Pure: no Workers, D1, Hono or network code.
 import { triStateOf } from './eligibility';
-import type {
-  ChannelAvailability,
-  EligibilityResult,
-  ObservationSet,
-  SenderProfile,
-} from './types';
+import type { Channel, ChannelAvailability, EligibilityResult, ObservationSet, SenderProfile } from './types';
+
+/** Why an available channel is usable, or the constraint it carries (4.6). */
+export type AvailableNote = 'own_site_listed' | 'own_site_form' | 'first_message_only' | 'brief_not_message';
+
+const AVAILABLE_NOTES: Readonly<Record<Channel, AvailableNote>> = {
+  email: 'own_site_listed',
+  contact_form: 'own_site_form',
+  instagram_dm: 'first_message_only',
+  phone_visit: 'brief_not_message',
+};
+
+/** The reason or constraint shown next to an available channel (4.6). */
+export function availableNoteOf(channel: Channel): AvailableNote {
+  return AVAILABLE_NOTES[channel];
+}
 
 export interface ChannelInput {
   /** Result of checkEligibility. Channels are evaluated only for a target store. */

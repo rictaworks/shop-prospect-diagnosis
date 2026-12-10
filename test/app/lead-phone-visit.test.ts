@@ -144,7 +144,7 @@ describe('phone or visit contact screens (4.6, 8)', () => {
     expect(html).toContain('Hair salon');
     expect(html).toContain(en['meeting.talk.heading']);
     expect(html).toContain(en['meeting.talk.opening']);
-    expect(html).toContain(en['leads.detail.channel.phoneHint']);
+    expect(html).toContain(en['leads.detail.channel.note.brief_not_message']);
     expect(html).toContain(`action="${path(leadId)}"`);
     const section = html.slice(html.indexOf('id="meeting-heading"'));
     expect(section).not.toMatch(/<textarea/);
