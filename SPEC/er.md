@@ -1,6 +1,6 @@
 # ER diagram (implemented schema)
 
-Reverse-engineered from `migrations/0001_init.sql`, `migrations/0002_meeting_next_on.sql`, `migrations/0003_notifications.sql`, `migrations/0004_invitations.sql` and `migrations/0005_notifications_recipient_unique.sql` (D1 / SQLite). The design is in [requirements.md](../requirements.md) section 12.
+Reverse-engineered from `migrations/0001_init.sql`, `migrations/0002_meeting_next_on.sql`, `migrations/0003_notifications.sql`, `migrations/0004_invitations.sql`, `migrations/0005_notifications_recipient_unique.sql` and `migrations/0006_banned_phrases.sql` (D1 / SQLite). The design is in [requirements.md](../requirements.md) section 12.
 
 - Timestamps are ISO 8601 text in JST; dates are `YYYY-MM-DD`.
 - No email, phone, reply body or free-text column exists (requirements 11.4). Reply text is classified and discarded.
@@ -31,6 +31,8 @@ erDiagram
     users ||--o{ notifications : receives
     workspaces ||--o{ invitations : invites
     users ||--o{ invitations : creates
+    workspaces ||--o{ workspace_banned_phrases : bans
+    users ||--o{ workspace_banned_phrases : adds
 
     users {
         text sub PK
@@ -106,6 +108,7 @@ erDiagram
         text validation
         real edit_ratio "0 to 1"
         text sent_at
+        text status "active, voided (set when the service definition changes before sending)"
     }
     contact_events {
         text id PK
@@ -174,5 +177,11 @@ erDiagram
         text expires_at
         text used_at "NULL until accepted; set together with used_by"
         text used_by FK
+    }
+    workspace_banned_phrases {
+        text workspace_id PK, FK
+        text phrase PK "1 to 200 characters; default phrases stay in config/banned-phrases.json"
+        text created_by FK
+        text created_at
     }
 ```

@@ -12,6 +12,12 @@ describe('views use i18n keys only', () => {
     expect(scan(ROOT, ['src/app/views'], ['.tsx'], findHardcodedStrings)).toEqual([]);
   });
 
+  it('src/app/views has no style attributes (CSP forbids them; use classes in a nonce style block)', () => {
+    const files = listFiles(resolve(ROOT, 'src/app/views'), ['.tsx']);
+    const offenders = files.filter((file) => /\sstyle=\{?["']/.test(readFileSync(file, 'utf8')));
+    expect(offenders).toEqual([]);
+  });
+
   it('every key passed to t() in src/app exists in the app en.json', () => {
     const used = collectKeys('src/app');
     expect(used.length).toBeGreaterThan(0);

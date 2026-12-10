@@ -1,0 +1,23 @@
+{
+  "servicePriority": {
+    "min": 1,
+    "max": 4
+  },
+  "serviceDescriptionMaxLength": 300,
+  "senderFieldMaxLength": 200,
+  "bannedPhrase": {
+    "maxLength": 40,
+    "maxCustomCount": 100
+  },
+  "byok": {
+    "modelNameMaxLength": 60,
+    "providers": {
+      "gemini": {
+        "pricingUrl": "https://ai.google.dev/pricing"
+      },
+      "jev": {
+        "pricingUrl": "https://docs.typesafe.ai/models"
+      }
+    }
+  }
+}

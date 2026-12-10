@@ -23,10 +23,10 @@ import {
 import type { Shell } from '../views/render';
 import type { Context } from 'hono';
 
-type ErrorKind = 'notFound' | 'forbidden' | 'conflict' | 'badRequest';
+export type ErrorKind = 'notFound' | 'forbidden' | 'conflict' | 'badRequest';
 
 // Fixed copy for refused requests (no error text or stack is shown).
-function errorResponse(c: Context<AuthEnvironment>, shell: Shell, kind: ErrorKind) {
+export function errorResponse(c: Context<AuthEnvironment>, shell: Shell, kind: ErrorKind) {
   const messages: Record<ErrorKind, { status: 400 | 403 | 404 | 409; title: string; body: string }> = {
     notFound: { status: 404, title: t('error.notFound.title'), body: t('error.notFound.body') },
     forbidden: { status: 403, title: t('status.forbidden.title'), body: t('status.forbidden.body') },

@@ -7,13 +7,21 @@ import type { AppEnvironment } from '../../../src/app/env';
 import { requestLogger } from '../../../src/app/logger';
 import { type AuthDeps, createAuthRoutes } from '../../../src/app/routes/auth';
 import { createInviteRoutes } from '../../../src/app/routes/invite';
+import { createSettingsRoutes } from '../../../src/app/routes/settings';
 import { createWorkspaceRoutes } from '../../../src/app/routes/workspace';
 
 // Shared test harness for the auth tests. Nothing here calls Google or Cloudflare:
 // every outbound request goes through the fetch mock, which throws on unknown URLs.
 
 const ROOT = resolve(__dirname, '../../..');
-export const MIGRATION_FILES = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0004_invitations.sql'];
+export const MIGRATION_FILES = [
+  '0001_init.sql',
+  '0002_meeting_next_on.sql',
+  '0003_notifications.sql',
+  '0004_invitations.sql',
+  '0005_notifications_recipient_unique.sql',
+  '0006_banned_phrases.sql',
+];
 
 export const SESSION_COOKIE = '__Host-sp_session';
 export const SESSION_SECRET = 'test-session-secret-0123456789abcdef0123456789';
@@ -83,6 +91,7 @@ export function createTestApp(deps: AuthDeps): Hono<AppEnvironment> {
   app.route('/', createAuthRoutes(deps));
   app.route('/', createWorkspaceRoutes(deps));
   app.route('/', createInviteRoutes(deps));
+  app.route('/', createSettingsRoutes(deps));
   return app;
 }
 
