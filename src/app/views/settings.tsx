@@ -5,7 +5,7 @@ import { BYOK_STORAGE_KEYS } from '../byok/keys';
 import { GEMINI_MODEL_PATTERN, SETTINGS_CONFIG } from '../settings/config';
 import { SERVICE_AXES } from '../settings/validate';
 import type { Shell } from './render';
-import { AppPage, classes, roleLabel } from './render';
+import { AppPage, classes, EXTERNAL_LINK_REL, roleLabel } from './render';
 
 // Settings screen (requirements 2, 11.3, 11.5, app-ui/Settings.dc.html). Workspace sections render for Owners only.
 // Personal AI keys render for everyone; their inputs carry no name attribute, so they cannot be posted.
@@ -332,6 +332,10 @@ const PersonalAiKeysSection: FC<{ shell: Shell }> = ({ shell }) => {
         <a href={byok.providers.gemini.pricingUrl}>{t('settings.byok.geminiPricing')}</a>
         <a href={byok.providers.jev.pricingUrl}>{t('settings.byok.jevPricing')}</a>
       </nav>
+      <nav class="link-row" aria-label={t('settings.byok.dataUse')}>
+        <a href="/settings/ai-terms/gemini">{t('settings.byok.geminiDataUse')}</a>
+        <a href="/settings/ai-terms/jev">{t('settings.byok.jevDataUse')}</a>
+      </nav>
       <p class="settings-help">{t('settings.byok.terms')}</p>
       <p class="settings-help">{t('settings.byok.limitNote')}</p>
       <div class="action-row">
@@ -356,6 +360,59 @@ const PersonalAiKeysSection: FC<{ shell: Shell }> = ({ shell }) => {
       <p id="byok-status" class="byok-status" role="status"></p>
       <script defer src="/assets/byok-client.js"></script>
     </section>
+  );
+};
+
+// Provider data-use page (requirements 11.3). Any signed-in user can read it; it has no form and no key.
+export type AiTermsProvider = 'gemini' | 'jev';
+
+export interface AiTermsPageProps {
+  readonly shell: Shell;
+  readonly provider: AiTermsProvider;
+}
+
+const AiTermsSection: FC<{ shell: Shell; heading: string; body: string; termsUrl: string }> = ({
+  shell,
+  heading,
+  body,
+  termsUrl,
+}) => {
+  const t = shell.t;
+  return (
+    <section class={classes('card', 'settings-section')} aria-labelledby="ai-terms-provider-heading">
+      <h2 id="ai-terms-provider-heading" class="section-title">
+        {heading}
+      </h2>
+      <p class="settings-help">{body}</p>
+      <p>
+        <a href={termsUrl} rel={EXTERNAL_LINK_REL}>
+          {t('settings.terms.readTerms')}
+        </a>
+      </p>
+    </section>
+  );
+};
+
+export const AiTermsPage: FC<AiTermsPageProps> = ({ shell, provider }) => {
+  const t = shell.t;
+  const termsUrl = SETTINGS_CONFIG.byok.providers[provider].termsUrl;
+  const heading = provider === 'gemini' ? t('settings.terms.gemini.heading') : t('settings.terms.jev.heading');
+  const body = provider === 'gemini' ? t('settings.terms.gemini.body') : t('settings.terms.jev.body');
+  return (
+    <AppPage title={t('settings.terms.title')} shell={shell} activePath="/settings">
+      <h1>{t('settings.terms.heading')}</h1>
+      <div class="underline"></div>
+      <div class="settings-stack">
+        <section class={classes('card', 'settings-section')}>
+          <p class="settings-help">{t('settings.terms.intro')}</p>
+          <p class="settings-help">{t('settings.terms.notProvided')}</p>
+          <p>
+            <a href="/settings">{t('settings.terms.back')}</a>
+          </p>
+        </section>
+        <AiTermsSection shell={shell} heading={heading} body={body} termsUrl={termsUrl} />
+      </div>
+    </AppPage>
   );
 };
 
