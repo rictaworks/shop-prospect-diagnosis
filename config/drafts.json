@@ -1,6 +1,7 @@
 {
   "bodyInputMaxChars": 3000,
   "bodyRows": 18,
+  "claimsInputMax": 12,
   "optOutPath": "/opt-out",
   "customPhraseCategory": "guarantee"
 }

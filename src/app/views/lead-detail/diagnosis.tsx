@@ -1,5 +1,6 @@
 import type { FC } from 'hono/jsx';
 import type { DiagnoseOutcome } from '../../../core/diagnose';
+import type { RuleCheck } from '../../../core/eligibility';
 import type { EligibilityResult, EvidenceRef, Fit } from '../../../core/types';
 import { AXES, type Axis } from '../../../core/types';
 import { classes, EXTERNAL_LINK_REL, type Shell } from '../render';
@@ -34,7 +35,11 @@ const EvidenceLink: FC<{ shell: Shell; reference: EvidenceRef }> = ({ shell, ref
   );
 };
 
-export const EligibilityPanel: FC<{ shell: Shell; eligibility: EligibilityResult }> = ({ shell, eligibility }) => {
+export const EligibilityPanel: FC<{
+  shell: Shell;
+  eligibility: EligibilityResult;
+  checks: readonly RuleCheck[];
+}> = ({ shell, eligibility, checks }) => {
   const t = shell.t;
   return (
     <section class={classes('card', 'panel')} aria-labelledby="eligibility-heading">
@@ -47,6 +52,25 @@ export const EligibilityPanel: FC<{ shell: Shell; eligibility: EligibilityResult
       {eligibility.status === 'excluded' ? (
         <p class="muted">{t(`leads.detail.exclusion.${eligibility.reason}`)}</p>
       ) : null}
+      <p class="muted">{t('leads.detail.checks.heading')}</p>
+      <ul class="plain-list">
+        {checks.map((check) => (
+          <li class={`check-${check.outcome}`}>
+            <i
+              class={
+                check.outcome === 'pass'
+                  ? classes('fa-solid', 'fa-circle-check')
+                  : check.outcome === 'hit'
+                    ? classes('fa-solid', 'fa-circle-xmark')
+                    : classes('fa-solid', 'fa-circle-question')
+              }
+              aria-hidden="true"
+            ></i>{' '}
+            {t(`leads.detail.check.${check.rule}`)}{' '}
+            <span class="muted">{t(`leads.detail.checkResult.${check.outcome}`)}</span>
+          </li>
+        ))}
+      </ul>
       {eligibility.status === 'on_hold' ? (
         <>
           <p class="muted">{t('leads.detail.onHold.heading')}</p>
@@ -121,6 +145,9 @@ export const DiagnosisPanel: FC<{ shell: Shell; outcome: DiagnoseOutcome | null 
               <b>{primaryAxisText(t, outcome.diagnosis.fit)}</b>{' '}
               <span class="muted">{fitText(t, outcome.diagnosis.fit)}</span>
             </div>
+            {'decidedByPriority' in outcome.diagnosis.fit ? (
+              <div class="muted">{t('leads.detail.fit.decidedByPriority')}</div>
+            ) : null}
           </div>
         </>
       ) : null}

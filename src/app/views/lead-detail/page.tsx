@@ -2,6 +2,7 @@ import type { Child, FC } from 'hono/jsx';
 import type { ChannelEvaluation } from '../../../core/channels';
 import type { DiagnoseOutcome } from '../../../core/diagnose';
 import type { ObservationInputError, RawObservationInput } from '../../../core/observation-input';
+import type { RuleCheck } from '../../../core/eligibility';
 import type { EligibilityResult, Industry, LeadState } from '../../../core/types';
 import { AppPage, EXTERNAL_LINK_REL, type Shell } from '../render';
 import { ChannelsPanel } from './channels';
@@ -82,6 +83,10 @@ export interface LeadDetailPageProps {
     readonly industry: Industry;
     readonly municipality: string;
     readonly storeUrl: string;
+    /** Registration date (JST, YYYY-MM-DD). */
+    readonly registeredOn: string;
+    /** Duplicate lock expiry (YYYY-MM-DD), or null when no lock is set. */
+    readonly lockUntil: string | null;
   };
   readonly saved: boolean;
   readonly readOnly: boolean;
@@ -91,6 +96,8 @@ export interface LeadDetailPageProps {
     readonly openedAt: number;
   };
   readonly eligibility: EligibilityResult;
+  /** Each F1 rule judged on its own (4.2). */
+  readonly eligibilityChecks: readonly RuleCheck[];
   readonly diagnosis: DiagnoseOutcome | null;
   readonly channels: ChannelEvaluation | null;
   /** Lower half: reply, meeting brief and meeting record (issue 18). */
@@ -106,6 +113,7 @@ export const LeadDetailPage: FC<LeadDetailPageProps> = ({
   readOnly,
   observations,
   eligibility,
+  eligibilityChecks,
   diagnosis,
   channels,
   lower,
@@ -127,6 +135,16 @@ export const LeadDetailPage: FC<LeadDetailPageProps> = ({
               <a href={`https://${lead.storeUrl}`} rel={EXTERNAL_LINK_REL} target="_blank">
                 {lead.storeUrl}
               </a>
+            </p>
+            <p class="detail-meta">
+              {t('leads.detail.header.registered')} <span class="mono">{lead.registeredOn}</span> ·{' '}
+              {lead.lockUntil === null ? (
+                t('leads.detail.header.noLock')
+              ) : (
+                <>
+                  {t('leads.detail.header.lockUntil')} <span class="mono">{lead.lockUntil}</span>
+                </>
+              )}
             </p>
           </div>
           <div class="detail-actions">
@@ -151,7 +169,7 @@ export const LeadDetailPage: FC<LeadDetailPageProps> = ({
             openedAt={observations.openedAt}
           />
           <div class="detail-row">
-            <EligibilityPanel shell={shell} eligibility={eligibility} />
+            <EligibilityPanel shell={shell} eligibility={eligibility} checks={eligibilityChecks} />
             <DiagnosisPanel shell={shell} outcome={diagnosis} />
             <ChannelsPanel shell={shell} evaluation={channels} />
           </div>

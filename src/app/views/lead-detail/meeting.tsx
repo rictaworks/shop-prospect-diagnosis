@@ -6,6 +6,7 @@ import {
   type MeetingBrief,
 } from '../../../core/types';
 import type { MeetingRecord } from '../../adapters/d1/leads';
+import { splitSecondaryAxes, type SplitSecondaryAxes } from '../../../core/meeting-brief';
 import { classes, EXTERNAL_LINK_REL, type Shell } from '../render';
 import { isHttpUrl } from './diagnosis';
 
@@ -55,6 +56,11 @@ export interface MeetingPanelProps {
   readonly paths: { readonly schedule: string; readonly held: string; readonly outcome: string; readonly contact: string };
 }
 
+/** The no-progress route sits beside the schedule route (meeting/no-progress). Derived here so the panel props stay as they are. */
+function noProgressPath(schedulePath: string): string {
+  return schedulePath.replace(/\/meeting\/schedule$/, '/meeting/no-progress');
+}
+
 /** States in which a phone or visit contact can be recorded (4.6). Other states never show the contact form. */
 const PHONE_VISIT_STATES: readonly LeadState[] = ['Candidate', 'Ready'];
 
@@ -67,6 +73,36 @@ function valueLabel(t: Shell['t'], value: string): string {
   if (MAIL_SOURCE_VALUES.includes(value)) return t(`leads.detail.mailSource.${value}`);
   return value;
 }
+
+/** The other medium-or-higher axes in two groups: the ones the service covers, and the ones it does not (8). */
+const OtherAxes: FC<{ shell: Shell; groups: SplitSecondaryAxes }> = ({ shell, groups }) => {
+  const t = shell.t;
+  const group = (
+    heading: string,
+    axes: SplitSecondaryAxes['serviceable'],
+  ) => (
+    <>
+      <p class="hint">{t(heading)}</p>
+      {axes.length === 0 ? (
+        <p class="muted">{t('meeting.brief.noOthers')}</p>
+      ) : (
+        <ul>
+          {axes.map((axis) => (
+            <li>
+              {t(`leads.detail.axis.${axis.axis}`)} · {t(`leads.detail.severity.${axis.severity}`)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+  return (
+    <>
+      {group('meeting.brief.othersServiceable', groups.serviceable)}
+      {group('meeting.brief.othersNotServiceable', groups.notServiceable)}
+    </>
+  );
+};
 
 const Brief: FC<{ shell: Shell; brief: MeetingBrief }> = ({ shell, brief }) => {
   const t = shell.t;
@@ -108,18 +144,7 @@ const Brief: FC<{ shell: Shell; brief: MeetingBrief }> = ({ shell, brief }) => {
       </div>
       <div>
         <h3>{t('meeting.brief.others')}</h3>
-        {brief.secondaryAxes.length === 0 ? (
-          t('meeting.brief.noOthers')
-        ) : (
-          <ul>
-            {brief.secondaryAxes.map((axis) => (
-              <li>
-                {t(`leads.detail.axis.${axis.axis}`)} · {t(`leads.detail.severity.${axis.severity}`)} (
-                {axis.serviceable ? t('meeting.brief.serviceable') : t('meeting.brief.notServiceable')})
-              </li>
-            ))}
-          </ul>
-        )}
+        <OtherAxes shell={shell} groups={splitSecondaryAxes(brief.secondaryAxes)} />
       </div>
       <div>
         <h3>{t('meeting.talk.heading')}</h3>
@@ -166,6 +191,31 @@ const ScheduleForm: FC<{ shell: Shell; action: string; today: string }> = ({ she
       <div>
         <button type="submit" class="button-primary">
           {t('meeting.schedule.submit')}
+        </button>
+      </div>
+    </form>
+  );
+};
+
+/** Engaged -> Lost without a meeting. The reason is picked from the closed list; there is no free text (8). */
+const NoProgressForm: FC<{ shell: Shell; action: string }> = ({ shell, action }) => {
+  const t = shell.t;
+  return (
+    <form class="meeting-form" method="post" action={action}>
+      <h3 class="reply-subtitle">{t('meeting.noProgress.heading')}</h3>
+      <p class="hint">{t('meeting.noProgress.hint')}</p>
+      <label class="reply-label" for="no-progress-reason">
+        {t('meeting.noProgress.reason')}
+      </label>
+      <select id="no-progress-reason" class="field-input" name="reason" required>
+        <option value="">{t('meeting.noProgress.reasonChoose')}</option>
+        {LOST_REASONS.map((reason) => (
+          <option value={reason}>{t(`meeting.lostReason.${reason}`)}</option>
+        ))}
+      </select>
+      <div>
+        <button type="submit" class="button-primary">
+          {t('meeting.noProgress.submit')}
         </button>
       </div>
     </form>
@@ -286,6 +336,7 @@ export const MeetingPanel: FC<MeetingPanelProps> = ({ shell, canAct, state, toda
         <div class="meeting-forms">
           {phoneVisitUsable && PHONE_VISIT_STATES.includes(state) ? <ContactForm shell={shell} action={paths.contact} today={today} /> : null}
           {state === 'Engaged' ? <ScheduleForm shell={shell} action={paths.schedule} today={today} /> : null}
+          {state === 'Engaged' ? <NoProgressForm shell={shell} action={noProgressPath(paths.schedule)} /> : null}
           {state === 'MeetingSet' ? <HeldForm shell={shell} action={paths.held} /> : null}
           {state === 'MeetingDone' ? <OutcomeForm shell={shell} action={paths.outcome} today={today} /> : null}
         </div>

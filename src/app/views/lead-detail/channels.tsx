@@ -1,5 +1,5 @@
 import type { FC } from 'hono/jsx';
-import type { ChannelEvaluation } from '../../../core/channels';
+import { availableNoteOf, type ChannelEvaluation } from '../../../core/channels';
 import { classes, type Shell } from '../render';
 
 // Usable contact channels (F3, requirements 4.6). Each channel shows whether it can be used and, when it
@@ -30,8 +30,8 @@ export const ChannelsPanel: FC<{ shell: Shell; evaluation: ChannelEvaluation | n
                     ? t('leads.detail.channel.available')
                     : t(`leads.detail.channel.reason.${channel.reason}`)}
                 </div>
-                {channel.available && channel.channel === 'phone_visit' ? (
-                  <div class="muted">{t('leads.detail.channel.phoneHint')}</div>
+                {channel.available ? (
+                  <div class="muted">{t(`leads.detail.channel.note.${availableNoteOf(channel.channel)}`)}</div>
                 ) : null}
               </div>
             </li>

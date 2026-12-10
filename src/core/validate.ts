@@ -84,7 +84,9 @@ function normalizeForChecks(text: string): string {
 }
 
 function hasOtherSeparatorPhone(text: string): boolean {
-  return [...text.matchAll(PHONE_OTHER_SEPARATORS)].some((match) => match[0].replace(/\D/g, '').length >= PHONE_MIN_DIGITS);
+  return [...text.matchAll(PHONE_OTHER_SEPARATORS)].some(
+    (match) => match[0].replace(/\D/g, '').length >= PHONE_MIN_DIGITS,
+  );
 }
 
 function kanjiDigitValue(char: string): number | null {
@@ -194,6 +196,20 @@ function checkFigures(claims: readonly Claim[], body: string, context: Validatio
   return violations;
 }
 
+/**
+ * Each claim's sentence must appear in the text (after the same normalization as the other checks). The claims of an
+ * edited or hand-written text are re-entered by the Rep, so a sentence that was deleted or changed counts as unsupported.
+ */
+function checkClaimSentences(claims: readonly Claim[], body: string): Violation[] {
+  const text = normalizeForChecks(body);
+  const violations: Violation[] = [];
+  claims.forEach((claim, claimIndex) => {
+    const sentence = normalizeForChecks(claim.sentence).trim();
+    if (sentence === '' || !text.includes(sentence)) violations.push({ rule: 'evidence', claimIndex });
+  });
+  return violations;
+}
+
 function checkMainAxis(claims: readonly Claim[], context: ValidationContext): Violation[] {
   const violations: Violation[] = [];
   claims.forEach((claim, claimIndex) => {
@@ -218,7 +234,9 @@ function checkBannedPhrases(body: string, bannedPhrases: BannedPhraseConfig): Vi
 
 function checkPersonalInfo(body: string, context: ValidationContext, rules: Rules): Violation[] {
   const text = bodyWithoutFixedElements(normalizeForChecks(body), fixedElementTexts(context, rules));
-  return PHONE_NUMBER.test(text) || hasOtherSeparatorPhone(text) || EMAIL_ADDRESS.test(text) ? [{ rule: 'personal_info' }] : [];
+  return PHONE_NUMBER.test(text) || hasOtherSeparatorPhone(text) || EMAIL_ADDRESS.test(text)
+    ? [{ rule: 'personal_info' }]
+    : [];
 }
 
 function checkAddressee(body: string, context: ValidationContext, rules: Rules): Violation[] {
@@ -255,6 +273,7 @@ export function validateMessage(
   if (overLength !== undefined) return { sendable: false, violations: [overLength] };
   const violations: Violation[] = [
     ...checkEvidence(claims, context),
+    ...checkClaimSentences(claims, body),
     ...checkFigures(claims, body, context, rules),
     ...checkMainAxis(claims, context),
     ...checkBannedPhrases(body, bannedPhrases),

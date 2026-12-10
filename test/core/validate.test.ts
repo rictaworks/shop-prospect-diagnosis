@@ -331,22 +331,44 @@ describe('validateMessage: personal information (5.3 個人情報)', () => {
     expect(violationsOf(result)).toContainEqual({ rule: 'personal_info' });
   });
 
-  it.each(['03.1234.5678', '03/1234/5678', '090.1234.5678', '03 / 1234 / 5678'])('flags the phone format with other separators %s', (phone) => {
-    expect(violationsOf(run(draft(`${VALID_BODY}\n電話は${phone}です。`)))).toContainEqual({ rule: 'personal_info' });
-  });
+  it.each(['03.1234.5678', '03/1234/5678', '090.1234.5678', '03 / 1234 / 5678'])(
+    'flags the phone format with other separators %s',
+    (phone) => {
+      expect(violationsOf(run(draft(`${VALID_BODY}\n電話は${phone}です。`)))).toContainEqual({ rule: 'personal_info' });
+    },
+  );
 
   it('does not read a slash-separated date as a phone number', () => {
     expect(rulesOf(run(draft(`${VALID_BODY}\n05/12/2025`)))).not.toContain('personal_info');
   });
 
-  it.each(['staff(at)example.jp', 'staff[at]example.jp', 'staff (at) example.jp', 'staff[AT]example[dot]jp', 'staff{at}example.co.jp'])(
-    'flags the obfuscated email %s',
-    (mail) => {
-      expect(violationsOf(run(draft(`${VALID_BODY}\n連絡先は ${mail} です。`)))).toContainEqual({ rule: 'personal_info' });
-    },
-  );
+  it.each([
+    'staff(at)example.jp',
+    'staff[at]example.jp',
+    'staff (at) example.jp',
+    'staff[AT]example[dot]jp',
+    'staff{at}example.co.jp',
+  ])('flags the obfuscated email %s', (mail) => {
+    expect(violationsOf(run(draft(`${VALID_BODY}\n連絡先は ${mail} です。`)))).toContainEqual({
+      rule: 'personal_info',
+    });
+  });
 
-  it.each(['\u200B', '\u200C', '\u200D', '\u2060', '\uFEFF', '\u00AD', '\u2061', '\u2062', '\u2063', '\u2064', '\u180E', '\u200E', '\u202E'])('sees through the invisible character %j in a phone, an email and a banned phrase', (_unused) => {
+  it.each([
+    '\u200B',
+    '\u200C',
+    '\u200D',
+    '\u2060',
+    '\uFEFF',
+    '\u00AD',
+    '\u2061',
+    '\u2062',
+    '\u2063',
+    '\u2064',
+    '\u180E',
+    '\u200E',
+    '\u202E',
+  ])('sees through the invisible character %j in a phone, an email and a banned phrase', (_unused) => {
     const zw = _unused;
     const phone = run(draft(`${VALID_BODY}\n電話は03-12${zw}34-5678です。`));
     expect(violationsOf(phone)).toContainEqual({ rule: 'personal_info' });
@@ -465,5 +487,50 @@ describe('validateMessage: multiple violations', () => {
     const result = run(draft(''));
     expect(result.sendable).toBe(false);
     expect(violationsOf(result).length).toBeGreaterThan(0);
+  });
+});
+
+describe('validateMessage: claims bound to the text (5.3 根拠の対応・数値の一致・主課題の一致)', () => {
+  it('flags a claim whose sentence was deleted from the text', () => {
+    const body = VALID_BODY.replace('貴店の口コミは35件です。', '');
+    const result = run(draft(body));
+    expect(violationsOf(result)).toContainEqual({ rule: 'evidence', claimIndex: 0 });
+  });
+
+  it('flags a claim whose sentence was edited in the text', () => {
+    const body = VALID_BODY.replace('貴店の口コミは35件です。', '貴店の口コミは36件です。');
+    const result = run(draft(body));
+    expect(violationsOf(result)).toContainEqual({ rule: 'evidence', claimIndex: 0 });
+  });
+
+  it('flags a claim with an empty sentence', () => {
+    const result = run(draft(VALID_BODY, [{ sentence: '', itemId: 'C1', figure: 35 }, VALID_CLAIMS[1] as Claim]));
+    expect(violationsOf(result)).toContainEqual({ rule: 'evidence', claimIndex: 0 });
+  });
+
+  it('accepts a claim sentence that matches the text after full-width normalization', () => {
+    const body = VALID_BODY.replace('貴店の口コミは35件です。', '貴店の口コミは３５件です。');
+    const claims = [
+      { sentence: '貴店の口コミは35件です。', itemId: 'C1', figure: 35 },
+      VALID_CLAIMS[1] as Claim,
+    ] as const;
+    expect(run(draft(body, claims))).toEqual({ sendable: true });
+  });
+
+  it('accepts a hand-written figure once a claim re-enters it with its observed item', () => {
+    const body = VALID_BODY.replace('貴店の口コミは35件です。', '貴店の口コミは35件です。掲載は12件です。');
+    const claims: Claim[] = [...VALID_CLAIMS, { sentence: '掲載は12件です。', itemId: 'D2', figure: 12 }];
+    expect(rulesOf(run(draft(body, claims)))).not.toContain('figures');
+  });
+
+  it('flags a hand-written figure that no claim states', () => {
+    const body = VALID_BODY.replace('貴店の口コミは35件です。', '貴店の口コミは35件です。写真は6枚です。');
+    expect(rulesOf(run(draft(body)))).toContain('figures');
+  });
+
+  it('flags a re-entered claim that references an off-axis item', () => {
+    const body = VALID_BODY.replace('貴店の口コミは35件です。', '貴店の口コミは35件です。写真は6枚です。');
+    const claims: Claim[] = [...VALID_CLAIMS, { sentence: '写真は6枚です。', itemId: 'E1', figure: null }];
+    expect(rulesOf(run(draft(body, claims)))).toContain('main_axis');
   });
 });
