@@ -427,6 +427,127 @@ describe('dashboard: rendering rules', () => {
   });
 });
 
+function seedContact(leadId: string, kind: 'sent_initial' | 'sent_follow_up' | 'reply_recorded', channel: string, occurredOn: string): void {
+  counter += 1;
+  db.prepare('INSERT INTO contact_events (id, lead_id, kind, channel, occurred_on) VALUES (?, ?, ?, ?, ?)').run(
+    `ce-${counter}`,
+    leadId,
+    kind,
+    channel,
+    occurredOn,
+  );
+}
+
+function seedClassification(
+  leadId: string,
+  row: { intent: string; confidence: number; stopProbability: number; classifiedAt?: string },
+): void {
+  counter += 1;
+  db.prepare(
+    `INSERT INTO reply_classifications (id, lead_id, intent, confidence, stop_probability, model, human_confirmed, classified_at)
+     VALUES (?, ?, ?, ?, ?, 'jev-1.13.0', 0, ?)`,
+  ).run(`rc-${counter}`, leadId, row.intent, row.confidence, row.stopProbability, row.classifiedAt ?? NOW_JST);
+}
+
+/** The table row of a due-today lead, found by its store name. */
+function dueRowOf(html: string, storeName: string): string {
+  const rows = html.split('<tr').filter((row) => row.includes(storeName));
+  if (rows.length !== 1) throw new Error(`expected one due row for ${storeName}, found ${rows.length}`);
+  return rows[0] ?? '';
+}
+
+/** The list item of a reply waiting for confirmation, found by its store name. */
+function replyItemOf(html: string, storeName: string): string {
+  const items = html.split('<li ').filter((item) => item.includes(storeName));
+  if (items.length !== 1) throw new Error(`expected one reply item for ${storeName}, found ${items.length}`);
+  return items[0] ?? '';
+}
+
+describe('dashboard: next action and channel of follow-ups due today (requirements 6.2, 11.5)', () => {
+  it('shows Follow-up 1 for a Contacted lead and Follow-up 2 for a FollowedUp1 lead', async () => {
+    seedLead({ storeUrl: 'first.jp', state: 'Contacted', nextDueOn: '2026-12-10', tradeName: 'First Step Store' });
+    seedLead({ storeUrl: 'second.jp', state: 'FollowedUp1', nextDueOn: '2026-12-10', tradeName: 'Second Step Store' });
+    const html = await (await get(DASHBOARD_PATH, OWNER)).text();
+    expect(html).toContain(en['dashboard.due.nextAction']);
+    expect(dueRowOf(html, 'First Step Store')).toContain('data-next-action="follow_up_1"');
+    expect(dueRowOf(html, 'First Step Store')).toContain(en['dashboard.due.nextAction.follow_up_1']);
+    expect(dueRowOf(html, 'Second Step Store')).toContain('data-next-action="follow_up_2"');
+    expect(dueRowOf(html, 'Second Step Store')).toContain(en['dashboard.due.nextAction.follow_up_2']);
+  });
+
+  it('shows the channel of the latest send, ignoring replies, and a dash when no send is recorded', async () => {
+    const sent = seedLead({ storeUrl: 'sent.jp', state: 'Contacted', nextDueOn: '2026-12-10', tradeName: 'Sent Channel Store' });
+    seedContact(sent, 'sent_initial', 'email', '2026-12-03');
+    seedContact(sent, 'sent_follow_up', 'instagram_dm', '2026-12-05');
+    seedContact(sent, 'reply_recorded', 'phone_visit', '2026-12-09');
+    seedLead({ storeUrl: 'nosend.jp', state: 'Contacted', nextDueOn: '2026-12-10', tradeName: 'No Send Store' });
+    const html = await (await get(DASHBOARD_PATH, OWNER)).text();
+    expect(dueRowOf(html, 'Sent Channel Store')).toContain('data-channel="instagram_dm"');
+    expect(dueRowOf(html, 'Sent Channel Store')).toContain(en['leads.detail.channel.instagram_dm']);
+    expect(dueRowOf(html, 'No Send Store')).toContain('data-channel=""');
+  });
+
+  it('shows the industry and municipality under the store name', async () => {
+    seedLead({ storeUrl: 'meta.jp', state: 'Contacted', nextDueOn: '2026-12-10', tradeName: 'Meta Store', municipality: 'Setagaya' });
+    const html = await (await get(DASHBOARD_PATH, OWNER)).text();
+    expect(html).toContain(`${en['leads.industry.restaurant']} · Setagaya`);
+  });
+});
+
+describe('dashboard: reason for a reply waiting for confirmation (requirements 7, 11.5)', () => {
+  it('a stop probability of 0.3 or more is a possible stop request, with the next step', async () => {
+    const id = seedLead({ storeUrl: 'stopprob.jp', state: 'Replied', tradeName: 'Stop Probability Cafe' });
+    seedClassification(id, { intent: 'considering', confidence: 0.9, stopProbability: 0.3 });
+    const html = await (await get(DASHBOARD_PATH, OWNER)).text();
+    const item = replyItemOf(html, 'Stop Probability Cafe');
+    expect(item).toContain('data-reply-reason="possible_stop_request"');
+    expect(item).toContain(en['dashboard.replies.reason.possible_stop_request']);
+    expect(item).toContain(en['dashboard.replies.next.possible_stop_request']);
+  });
+
+  it('the stop intent is a possible stop request even with a low stop probability', async () => {
+    const id = seedLead({ storeUrl: 'stopintent.jp', state: 'Replied', tradeName: 'Stop Intent Cafe' });
+    seedClassification(id, { intent: 'stop', confidence: 0.95, stopProbability: 0.1 });
+    const html = await (await get(DASHBOARD_PATH, OWNER)).text();
+    expect(replyItemOf(html, 'Stop Intent Cafe')).toContain('data-reply-reason="possible_stop_request"');
+  });
+
+  it('a confidence below 0.7 is low confidence', async () => {
+    const id = seedLead({ storeUrl: 'lowconf.jp', state: 'Replied', tradeName: 'Low Confidence Cafe' });
+    seedClassification(id, { intent: 'interested', confidence: 0.6, stopProbability: 0.05 });
+    const html = await (await get(DASHBOARD_PATH, OWNER)).text();
+    const item = replyItemOf(html, 'Low Confidence Cafe');
+    expect(item).toContain('data-reply-reason="low_confidence"');
+    expect(item).toContain(en['dashboard.replies.reason.low_confidence']);
+    expect(item).toContain(en['dashboard.replies.next.low_confidence']);
+  });
+
+  it('a reply with no classification, or an other intent, is unclassified', async () => {
+    seedLead({ storeUrl: 'none.jp', state: 'Replied', tradeName: 'Unclassified Cafe' });
+    const other = seedLead({ storeUrl: 'other.jp', state: 'Replied', tradeName: 'Other Intent Cafe' });
+    seedClassification(other, { intent: 'other', confidence: 0.9, stopProbability: 0.05 });
+    const html = await (await get(DASHBOARD_PATH, OWNER)).text();
+    expect(replyItemOf(html, 'Unclassified Cafe')).toContain('data-reply-reason="unclassified"');
+    expect(replyItemOf(html, 'Other Intent Cafe')).toContain('data-reply-reason="unclassified"');
+    expect(replyItemOf(html, 'Unclassified Cafe')).toContain(en['dashboard.replies.reason.unclassified']);
+  });
+
+  it('a confident decline waiting for confirmation shows the decline reason', async () => {
+    const id = seedLead({ storeUrl: 'decline.jp', state: 'Replied', tradeName: 'Decline Cafe' });
+    seedClassification(id, { intent: 'decline', confidence: 0.9, stopProbability: 0.05 });
+    const html = await (await get(DASHBOARD_PATH, OWNER)).text();
+    expect(replyItemOf(html, 'Decline Cafe')).toContain('data-reply-reason="decline"');
+  });
+
+  it('uses the latest classification of the lead', async () => {
+    const id = seedLead({ storeUrl: 'latest.jp', state: 'Replied', tradeName: 'Latest Classification Cafe' });
+    seedClassification(id, { intent: 'interested', confidence: 0.6, stopProbability: 0.05, classifiedAt: '2026-12-09T10:00:00+09:00' });
+    seedClassification(id, { intent: 'stop', confidence: 0.9, stopProbability: 0.8, classifiedAt: '2026-12-10T08:00:00+09:00' });
+    const html = await (await get(DASHBOARD_PATH, OWNER)).text();
+    expect(replyItemOf(html, 'Latest Classification Cafe')).toContain('data-reply-reason="possible_stop_request"');
+  });
+});
+
 describe('dashboard config (requirements 11.5, thresholds in config/)', () => {
   it('reads positive integer list limits and rejects anything else', () => {
     const valid = loadDashboardConfig({ list: { maxRows: 50 }, notifications: { maxRows: 20 } });

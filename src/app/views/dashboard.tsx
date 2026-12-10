@@ -1,8 +1,29 @@
 import type { FC } from 'hono/jsx';
+import rawRules from '../../../config/rules.json';
+import { loadRules, type Rules } from '../../core/config';
 import type { LeadState } from '../../core/types';
-import type { Counted, DashboardLeadRow, DashboardNotificationRow } from '../adapters/d1/dashboard';
+import type { Counted, DashboardLeadRow, DashboardNotificationRow, DashboardReplyClassification } from '../adapters/d1/dashboard';
 import { AppPage, classes } from './render';
 import type { Shell } from './render';
+
+const RULES: Rules = loadRules(rawRules);
+
+export type ReplyReason = 'possible_stop_request' | 'low_confidence' | 'unclassified' | 'decline';
+
+/**
+ * Why a reply waits for a person (requirements 7). The stop check comes first, as in decideReplyAction, so a
+ * possible stop request is never shown as merely low confidence. A reply with no usable classification is unclassified.
+ */
+export function replyReasonOf(reply: DashboardReplyClassification | null, thresholds: Rules['reply'] = RULES.reply): ReplyReason {
+  if (reply === null) return 'unclassified';
+  if ((reply.stopProbability !== null && reply.stopProbability >= thresholds.stopProbabilityThreshold) || reply.intent === 'stop') {
+    return 'possible_stop_request';
+  }
+  if (reply.confidence === null) return 'unclassified';
+  if (reply.confidence < thresholds.confidenceThreshold) return 'low_confidence';
+  if (reply.intent === 'decline') return 'decline';
+  return 'unclassified';
+}
 
 // Dashboard (requirements 11.5, app-ui/Main.dc.html). Styles are a nonce'd block, never inline style
 // attributes (the Content-Security-Policy blocks them). Values follow the app-ui/README.md tokens.
@@ -148,20 +169,26 @@ export const DashboardPage: FC<DashboardViewModel> = (model) => {
                     <tr>
                       <th scope="col">{t('leads.table.store')}</th>
                       <th scope="col">{t('leads.table.state')}</th>
+                      <th scope="col">{t('dashboard.due.nextAction')}</th>
+                      <th scope="col">{t('dashboard.due.channel')}</th>
                       <th scope="col">{t('leads.table.nextDue')}</th>
                       <th scope="col">{t('leads.table.rep')}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {dueToday.rows.map((lead) => (
-                      <tr>
+                      <tr data-next-action={lead.nextAction ?? ''} data-channel={lead.lastChannel ?? ''}>
                         <th scope="row" class="store-cell">
                           <a href={leadHref(lead.id)}>{lead.storeName}</a>
-                          <div class="store-meta">{lead.municipality}</div>
+                          <div class="store-meta">
+                            {t(`leads.industry.${lead.industry}`)} · {lead.municipality}
+                          </div>
                         </th>
                         <td>
                           <span class="state-pill">{t(`leads.state.${lead.state}`)}</span>
                         </td>
+                        <td>{lead.nextAction === null ? '-' : t(`dashboard.due.nextAction.${lead.nextAction}`)}</td>
+                        <td>{lead.lastChannel === null ? '-' : t(`leads.detail.channel.${lead.lastChannel}`)}</td>
                         <td>{lead.nextDueOn ?? '-'}</td>
                         <td>{lead.repName}</td>
                       </tr>
@@ -179,17 +206,22 @@ export const DashboardPage: FC<DashboardViewModel> = (model) => {
               <EmptyState icon="fa-circle-check" title={t('dashboard.replies.empty')} />
             ) : (
               <ul class="reply-list">
-                {replies.rows.map((lead) => (
-                  <li>
-                    <a href={leadHref(lead.id)}>
-                      <div class="reply-title">{lead.storeName}</div>
-                      <div class="reply-meta">
-                        {t(`leads.state.${lead.state}`)} · {lead.municipality}
-                      </div>
-                      <div class="reply-meta">{t('dashboard.openLead')}</div>
-                    </a>
-                  </li>
-                ))}
+                {replies.rows.map((lead) => {
+                  const reason = replyReasonOf(lead.reply);
+                  return (
+                    <li data-reply-reason={reason}>
+                      <a href={leadHref(lead.id)}>
+                        <div class="reply-title">{lead.storeName}</div>
+                        <div class="reply-meta">
+                          {t(`leads.state.${lead.state}`)} · {lead.municipality}
+                        </div>
+                        <div class="reply-meta">{t(`dashboard.replies.reason.${reason}`)}</div>
+                        <div class="reply-meta">{t(`dashboard.replies.next.${reason}`)}</div>
+                        <div class="reply-meta">{t('dashboard.openLead')}</div>
+                      </a>
+                    </li>
+                  );
+                })}
               </ul>
             )}
             {replies.total > replies.rows.length ? <p class="dash-note">{t('dashboard.more')}</p> : null}
