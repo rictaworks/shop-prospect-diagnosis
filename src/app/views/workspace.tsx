@@ -50,7 +50,7 @@ export const WorkspacePage: FC<{
 }> = ({ shell, workspace, role }) => {
   const t = shell.t;
   return (
-    <AppPage title={workspace.name} shell={shell} activePath="/workspaces">
+    <AppPage title={workspace.name} shell={shell} activePath="/workspaces" workspaceId={workspace.id}>
       <h1>{workspace.name}</h1>
       <div class="underline"></div>
       <section class={classes('card', 'stack')}>
@@ -80,7 +80,7 @@ export const MembersPage: FC<{
   const t = shell.t;
   const isOwner = viewerRole === 'Owner';
   return (
-    <AppPage title={t('members.title')} shell={shell} activePath="/workspaces">
+    <AppPage title={t('members.title')} shell={shell} activePath="/workspaces" workspaceId={workspace.id}>
       <h1>{t('members.heading')}</h1>
       <div class="underline"></div>
       <div class="stack">

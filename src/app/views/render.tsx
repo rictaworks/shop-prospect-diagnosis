@@ -39,10 +39,11 @@ export const PageStyles: FC<{ nonce?: string | undefined }> = ({ nonce }) => (
   <style nonce={nonce} dangerouslySetInnerHTML={{ __html: PAGE_STYLES }} />
 );
 
-export const AppPage: FC<PropsWithChildren<{ title: string; shell: Shell; activePath?: string | undefined }>> = ({
+export const AppPage: FC<PropsWithChildren<{ title: string; shell: Shell; activePath?: string | undefined; workspaceId?: string | undefined }>> = ({
   title,
   shell,
   activePath,
+  workspaceId,
   children,
 }) => (
   <Layout
@@ -50,6 +51,7 @@ export const AppPage: FC<PropsWithChildren<{ title: string; shell: Shell; active
     t={shell.t}
     user={shell.user}
     activePath={activePath}
+    workspaceId={workspaceId}
     analyticsToken={shell.analyticsToken}
     nonce={shell.nonce}
   >
