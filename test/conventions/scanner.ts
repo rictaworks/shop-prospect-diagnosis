@@ -30,9 +30,7 @@ export function listFiles(root: string, extensions: readonly string[]): string[]
 }
 
 export function stripComments(source: string): string {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
-    .replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+  return source.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 }
 
 const STRING_LITERAL = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g;
@@ -42,6 +40,8 @@ const MODULE_SPECIFIER_LINE = /^\s*(import|export)\b.*\bfrom\s+['"]|^\s*import\s
 // two words separated by a space. Identifiers, keys, paths and codes pass.
 export function isHumanText(literal: string): boolean {
   const body = literal.slice(1, -1).replace(/\$\{[^}]*\}/g, '');
+  // Only the doctype declaration is exempt; other markup (e.g. comments) is still text.
+  if (/^<!doctype html>$/i.test(body)) return false;
   // eslint-disable-next-line no-control-regex
   if (/[^\x00-\x7F]/.test(body)) return true;
   return /[A-Za-z]{2,}\s+[A-Za-z]{2,}/.test(body);

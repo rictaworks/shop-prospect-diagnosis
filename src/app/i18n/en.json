@@ -1,0 +1,15 @@
+{
+  "app.name": "Prospect Diagnosis",
+  "nav.label": "Main",
+  "nav.dashboard": "Dashboard",
+  "nav.leads": "Leads",
+  "nav.weeklyReport": "Weekly report",
+  "nav.settings": "Settings",
+  "user.development": "Development user",
+  "error.notFound.title": "Page not found",
+  "error.notFound.body": "The page you requested does not exist or has moved.",
+  "error.internal.title": "Something went wrong",
+  "error.internal.body": "An unexpected error occurred. Please try again later.",
+  "error.requestId": "Request ID",
+  "error.backHome": "Go to dashboard"
+}
