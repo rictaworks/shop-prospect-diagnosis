@@ -25,7 +25,7 @@ export const MIGRATION_FILES = [
   '0008_reply_manual_classification.sql',
   '0009_draft_ai_body.sql',
 
-  '0010_workspace_store_profiles.sql',
+  '0010_workspace_store_profiles.sql', '0011_lead_state_history.sql',
 ];
 
 export const SESSION_COOKIE = '__Host-sp_session';

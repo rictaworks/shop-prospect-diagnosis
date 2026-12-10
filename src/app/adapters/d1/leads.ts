@@ -250,6 +250,19 @@ export class D1StoreRepository {
 const GATE_ON_PREVIOUS_WRITE = `
   AND changes() = 1`;
 
+/**
+ * The state history row of a lead change (requirements 9). It must follow the lead UPDATE directly in the same batch:
+ * it is written only when that UPDATE changed a row, so a refused or stale write leaves no history behind.
+ */
+function stateHistoryStatement(db: D1Like, leadId: string, state: string, at: string): D1Statement {
+  return db
+    .prepare(
+      `INSERT INTO lead_state_history (id, lead_id, state, changed_at)
+       SELECT ?, ?, ?, ? WHERE changes() > 0`,
+    )
+    .bind(crypto.randomUUID(), leadId, state, at);
+}
+
 export class D1LeadRepository {
   /** `now` is the clock for recorded_at stamps (UTC); tests pass a fixed one. */
   constructor(
@@ -275,13 +288,18 @@ export class D1LeadRepository {
   }
 
   async createLead(lead: NewLead): Promise<void> {
-    await this.db
-      .prepare(
-        `INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash, recorded_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .bind(lead.id, lead.workspaceId, lead.storeUrl, lead.repId, lead.state, lead.optOutTokenHash, this.stamp())
-      .run();
+    const at = this.stamp();
+    await this.db.batch([
+      this.db
+        .prepare(
+          `INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash, recorded_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(lead.id, lead.workspaceId, lead.storeUrl, lead.repId, lead.state, lead.optOutTokenHash, at),
+      this.db
+        .prepare('INSERT INTO lead_state_history (id, lead_id, state, changed_at) VALUES (?, ?, ?, ?)')
+        .bind(crypto.randomUUID(), lead.id, lead.state, at),
+    ]);
   }
 
   async getLead(workspaceId: string, leadId: string): Promise<Lead | null> {
@@ -308,7 +326,7 @@ export class D1LeadRepository {
   /** Writes the lead status, then marks the follow-up notices the change has cancelled as read (6.2). */
   async updateLeadStatus(workspaceId: string, leadId: string, patch: LeadStatusPatch): Promise<void> {
     await this.requireLead(workspaceId, leadId);
-    await this.statusStatement(workspaceId, leadId, patch, '').run();
+    await this.db.batch(this.statusStatements(workspaceId, leadId, patch, ''));
     await sweepCancelledFollowUpNotices(this.db, workspaceId, leadId, formatJst(this.now())).run();
   }
 
@@ -323,22 +341,24 @@ export class D1LeadRepository {
     patch: LeadStatusPatch,
   ): Promise<boolean> {
     await this.requireLead(workspaceId, leadId);
-    const result = await this.db
-      .prepare(
-        `UPDATE leads SET state = ?, lock_until = ?, next_due_on = ?, dormant_count = ?
-         WHERE id = ? AND workspace_id = ? AND state = ?`,
-      )
-      .bind(
-        patch.state,
-        assertOptionalCalendarDate(patch.lockUntil, 'lockUntil'),
-        assertOptionalCalendarDate(patch.nextDueOn, 'nextDueOn'),
-        patch.dormantCount,
-        leadId,
-        workspaceId,
-        expectedState,
-      )
-      .run();
-    if (changesOf(result) !== 1) return false;
+    const results = await this.db.batch([
+      this.db
+        .prepare(
+          `UPDATE leads SET state = ?, lock_until = ?, next_due_on = ?, dormant_count = ?
+           WHERE id = ? AND workspace_id = ? AND state = ?`,
+        )
+        .bind(
+          patch.state,
+          assertOptionalCalendarDate(patch.lockUntil, 'lockUntil'),
+          assertOptionalCalendarDate(patch.nextDueOn, 'nextDueOn'),
+          patch.dormantCount,
+          leadId,
+          workspaceId,
+          expectedState,
+        ),
+      stateHistoryStatement(this.db, leadId, patch.state, this.stamp()),
+    ]);
+    if (changesOf(results[0]) !== 1) return false;
     await sweepCancelledFollowUpNotices(this.db, workspaceId, leadId, formatJst(this.now())).run();
     return true;
   }
@@ -351,7 +371,7 @@ export class D1LeadRepository {
   async stopLead(workspaceId: string, leadId: string, patch: LeadStatusPatch): Promise<void> {
     await this.requireLead(workspaceId, leadId);
     await this.db.batch([
-      this.statusStatement(workspaceId, leadId, patch, ''),
+      ...this.statusStatements(workspaceId, leadId, patch, ''),
       this.db
         .prepare("UPDATE drafts SET status = 'voided' WHERE lead_id = ? AND sent_at IS NULL AND status = 'active'")
         .bind(leadId),
@@ -359,14 +379,18 @@ export class D1LeadRepository {
     await sweepCancelledFollowUpNotices(this.db, workspaceId, leadId, formatJst(this.now())).run();
   }
 
-  /** The lead status UPDATE as a statement (not run). `extraWhere` is a fixed SQL fragment, never user input. */
-  private statusStatement(
+  /**
+   * The lead status UPDATE and its state history row, as statements (not run). `extraWhere` is a fixed SQL fragment,
+   * never user input. The history row follows the UPDATE directly, so it is written only when the UPDATE changed a row.
+   */
+  private statusStatements(
     workspaceId: string,
     leadId: string,
     patch: LeadStatusPatch,
     extraWhere: string,
-  ): D1Statement {
-    return this.db
+  ): D1Statement[] {
+    const at = this.stamp();
+    const update = this.db
       .prepare(
         `UPDATE leads SET state = ?, eligibility = COALESCE(?, eligibility),
            eligibility_at = CASE WHEN ? IS NULL THEN eligibility_at ELSE ? END, lock_until = ?, next_due_on = ?,
@@ -376,13 +400,14 @@ export class D1LeadRepository {
         patch.state,
         patch.eligibility ?? null,
         patch.eligibility ?? null,
-        this.stamp(),
+        at,
         assertOptionalCalendarDate(patch.lockUntil, 'lockUntil'),
         assertOptionalCalendarDate(patch.nextDueOn, 'nextDueOn'),
         patch.dormantCount,
         leadId,
         workspaceId,
       );
+    return [update, stateHistoryStatement(this.db, leadId, patch.state, at)];
   }
 
   // -- Observations (4.1). An unconfirmed item is a row with value 'null' and no evidence. ----
@@ -718,7 +743,7 @@ export class D1LeadRepository {
           assertCalendarDate(input.event.occurredOn, 'occurredOn'),
           this.stamp(),
         ),
-      this.statusStatement(workspaceId, leadId, input.status, GATE_ON_PREVIOUS_WRITE),
+      ...this.statusStatements(workspaceId, leadId, input.status, GATE_ON_PREVIOUS_WRITE),
       // Other unsent drafts of this contact round must not be sent afterwards (as a stray duplicate or follow-up).
       this.db
         .prepare(
@@ -751,6 +776,7 @@ export class D1LeadRepository {
       readonly status: LeadStatusPatch;
     },
   ): Promise<boolean> {
+    const at = this.stamp();
     const results = await this.db.batch([
       this.db
         .prepare(
@@ -762,7 +788,7 @@ export class D1LeadRepository {
           input.status.state,
           input.status.eligibility ?? null,
           input.status.eligibility ?? null,
-          this.stamp(),
+          at,
           assertOptionalCalendarDate(input.status.lockUntil, 'lockUntil'),
           assertOptionalCalendarDate(input.status.nextDueOn, 'nextDueOn'),
           input.status.dormantCount,
@@ -770,15 +796,16 @@ export class D1LeadRepository {
           workspaceId,
           input.expectedState,
         ),
+      stateHistoryStatement(this.db, leadId, input.status.state, at),
       this.db
         .prepare(
           `INSERT INTO contact_events (id, lead_id, kind, channel, occurred_on, recorded_at)
            SELECT ?, ?, 'sent_initial', 'phone_visit', ?, ? WHERE changes() = 1`,
         )
-        .bind(input.eventId, leadId, assertCalendarDate(input.occurredOn, 'occurredOn'), this.stamp()),
+        .bind(input.eventId, leadId, assertCalendarDate(input.occurredOn, 'occurredOn'), at),
     ]);
     const claimed = changesOf(results[0]) === 1;
-    if (claimed && changesOf(results[1]) !== 1) throw new NotInWorkspaceError('lead', leadId);
+    if (claimed && changesOf(results[2]) !== 1) throw new NotInWorkspaceError('lead', leadId);
     return claimed;
   }
 
@@ -986,7 +1013,7 @@ export class D1LeadRepository {
           workspaceId,
           input.expectedState,
         ),
-      this.statusStatement(workspaceId, leadId, input.status, GATE_ON_PREVIOUS_WRITE),
+      ...this.statusStatements(workspaceId, leadId, input.status, GATE_ON_PREVIOUS_WRITE),
     ];
     if (nextOn !== null && input.nextMeetingId !== null) {
       statements.push(

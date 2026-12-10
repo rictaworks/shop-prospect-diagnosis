@@ -477,6 +477,10 @@ export interface MeetingBrief {
 
 export interface WeeklyAggregates {
   readonly newLeads: number;
+  /** Leads judged eligible in the week (Pipeline: Eligible). */
+  readonly eligible: number;
+  /** Leads judged fit in the week (Pipeline: Fit). */
+  readonly fit: number;
   readonly excludedByReason: Readonly<Record<ExclusionReason, number>>;
   readonly hqRoute: number;
   readonly notFitByReason: Readonly<Record<'minor_issue' | 'no_candidate', number>>;

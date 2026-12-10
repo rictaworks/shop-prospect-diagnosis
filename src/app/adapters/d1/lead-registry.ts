@@ -276,7 +276,14 @@ export class D1LeadRegistry {
         input.recordedAt,
         ...guardValues,
       );
-    await this.db.batch([storeStatement, profileStatement, leadStatement]);
+    // The state history row (requirements 9) follows the lead INSERT directly, so it exists only if that INSERT ran.
+    const historyStatement = this.db
+      .prepare(
+        `INSERT INTO lead_state_history (id, lead_id, state, changed_at)
+         SELECT ?, ?, 'Candidate', ? WHERE changes() > 0`,
+      )
+      .bind(crypto.randomUUID(), input.leadId, input.recordedAt);
+    await this.db.batch([storeStatement, profileStatement, leadStatement, historyStatement]);
     const created = await this.db
       .prepare('SELECT id FROM leads WHERE id = ? AND workspace_id = ?')
       .bind(input.leadId, input.workspaceId)

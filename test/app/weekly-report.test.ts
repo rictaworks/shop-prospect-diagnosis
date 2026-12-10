@@ -204,6 +204,13 @@ describe('GET /workspaces/:id/weekly-report (Rep, own draft)', () => {
     expect(html).toContain('2026-12-13');
     expect(countOf(html, en['weekly.row.newLeads'])).toBe('5');
     expect(countOf(html, en['weekly.row.sent'])).toBe('3');
+    // Issue #71: the Pipeline lists Eligible and Fit between New leads and Sent.
+    expect(countOf(html, en['weekly.row.eligible'])).not.toBeNull();
+    expect(countOf(html, en['weekly.row.fit'])).not.toBeNull();
+    const at = (label: string) => html.indexOf(`>${label}<`);
+    expect(at(en['weekly.row.newLeads'])).toBeLessThan(at(en['weekly.row.eligible']));
+    expect(at(en['weekly.row.eligible'])).toBeLessThan(at(en['weekly.row.fit']));
+    expect(at(en['weekly.row.fit'])).toBeLessThan(at(en['weekly.row.sent']));
     expect(html).toContain(en['weekly.confirm']);
     expect(html).toContain(en['weekly.statusDraft']);
     expect(html).not.toMatch(/\sstyle=/);
@@ -536,6 +543,26 @@ describe('stored confirmed report', () => {
     const stored = await new D1LeadRepository(d1Over(db)).getWeeklyReport(workspaceId, 'rep-sub', WEEK);
     expect(stored?.status).toBe('confirmed');
     expect(stored?.aggregates.newLeads).toBe(5);
+  });
+});
+
+describe('confirmed report stored before Eligible and Fit were counted', () => {
+  beforeEach(() => {
+    clock.now = new Date(WEEK_ENDED_AT);
+  });
+
+  it('shows a not-recorded display for those rows, never undefined, and keeps the other counts', async () => {
+    const { owner, rep, workspaceId } = await setUp();
+    await postForm(app(), env, `/workspaces/${workspaceId}/weekly-report/confirm`, { week: WEEK }, { cookie: rep });
+    db.prepare("UPDATE weekly_reports SET aggregates = json_remove(aggregates, '$.eligible', '$.fit')").run();
+    const res = await getPage(app(), env, reportPath(workspaceId, `?week=${WEEK}&rep=rep-sub`), owner);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).not.toContain('undefined');
+    expect(html).not.toContain('NaN');
+    expect(countOf(html, en['weekly.row.eligible'])).toBe(en['weekly.notRecorded']);
+    expect(countOf(html, en['weekly.row.fit'])).toBe(en['weekly.notRecorded']);
+    expect(countOf(html, en['weekly.row.newLeads'])).toBe('5');
   });
 });
 

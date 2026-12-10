@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { D1LeadRepository, D1StoreRepository } from '../../../../src/app/adapters/d1/leads';
+import { D1LeadRepository, D1StoreRepository, type LeadStatusPatch } from '../../../../src/app/adapters/d1/leads';
 import { D1WeeklyAggregateSource } from '../../../../src/app/adapters/d1/weekly-source';
 import { D1WorkspaceRepository } from '../../../../src/app/adapters/d1/workspaces';
 import { d1Over } from '../../auth/harness';
@@ -17,7 +17,7 @@ const MIGRATION = [
   '0008_reply_manual_classification.sql',
   '0009_draft_ai_body.sql',
 
-  '0010_workspace_store_profiles.sql',
+  '0010_workspace_store_profiles.sql', '0011_lead_state_history.sql',
 ]
   .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
   .join('\n');
@@ -407,5 +407,81 @@ describe('D1WeeklyAggregateSource', () => {
     const { aggregates } = await source.aggregate('ws-1', 'rep-1', WEEK);
     expect(aggregates.primaryAxisCounts.discovery).toBe(1);
     expect(aggregates.primaryAxisCounts.return).toBe(0);
+  });
+});
+
+// Issue #71: states are counted as they were at Sunday 24:00 JST (requirements 9), and Eligible/Fit come from the
+// judgement events of the week.
+describe('D1WeeklyAggregateSource: state at the end of the week and Eligible / Fit (issue #71)', () => {
+  const patch = (state: LeadStatusPatch['state']): LeadStatusPatch => ({
+    state,
+    lockUntil: null,
+    nextDueOn: null,
+    dormantCount: 0,
+  });
+
+  it('counts the state a lead had at Sunday 24:00 JST, not the state it has now', async () => {
+    await addLead('l1');
+    at('2026-12-09T10:00:00+09:00');
+    await leads.updateLeadStatus('ws-1', 'l1', patch('Replied'));
+    at('2026-12-14T09:00:00+09:00');
+    await leads.updateLeadStatus('ws-1', 'l1', patch('Won'));
+    const reported = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(reported.aggregates.leadsByState.Replied).toBe(1);
+    expect(reported.aggregates.leadsByState.Won).toBe(0);
+    const next = await source.aggregate('ws-1', 'rep-1', NEXT);
+    expect(next.aggregates.leadsByState.Won).toBe(1);
+    expect(next.aggregates.leadsByState.Replied).toBe(0);
+  });
+
+  it('counts a change made at exactly Monday 00:00 JST in the following week', async () => {
+    await addLead('l1');
+    at('2026-12-14T00:00:00+09:00');
+    await leads.updateLeadStatus('ws-1', 'l1', patch('Replied'));
+    const reported = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(reported.aggregates.leadsByState.Contacted).toBe(1);
+    expect(reported.aggregates.leadsByState.Replied).toBe(0);
+  });
+
+  it('writes one history row per change, and none for a stale write that changed nothing', async () => {
+    await addLead('l1');
+    at('2026-12-09T10:00:00+09:00');
+    const changed = await leads.updateLeadStatusIfState('ws-1', 'l1', 'Contacted', patch('Replied'));
+    const stale = await leads.updateLeadStatusIfState('ws-1', 'l1', 'Contacted', patch('Won'));
+    expect(changed).toBe(true);
+    expect(stale).toBe(false);
+    const rows = db
+      .prepare('SELECT state, changed_at FROM lead_state_history WHERE lead_id = ? ORDER BY changed_at, rowid')
+      .all('l1');
+    expect(rows).toEqual([
+      { state: 'Contacted', changed_at: '2026-12-08T01:00:00.000Z' },
+      { state: 'Replied', changed_at: '2026-12-09T01:00:00.000Z' },
+    ]);
+  });
+
+  it('refuses a lead without any history row instead of counting a guessed state', async () => {
+    await addLead('l1');
+    db.exec('DELETE FROM lead_state_history');
+    await expect(source.aggregate('ws-1', 'rep-1', WEEK)).rejects.toThrow('lead_state_history_missing:l1');
+  });
+
+  it('counts eligible and fit judgements of the week, and not those of other weeks', async () => {
+    await addLead('l1');
+    db.prepare(
+      "INSERT INTO metric_events (id, lead_id, name, payload, occurred_at) VALUES ('e1', 'l1', 'eligible', '{}', '2026-12-08T09:00:00+09:00')",
+    ).run();
+    db.prepare(
+      "INSERT INTO metric_events (id, lead_id, name, payload, occurred_at) VALUES ('e2', 'l1', 'fit', '{\"primaryAxis\":\"discovery\"}', '2026-12-08T09:00:00+09:00')",
+    ).run();
+    db.prepare(
+      "INSERT INTO metric_events (id, lead_id, name, payload, occurred_at) VALUES ('e3', 'l1', 'fit', '{\"primaryAxis\":\"action\"}', '2026-12-15T09:00:00+09:00')",
+    ).run();
+    const reported = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(reported.aggregates.eligible).toBe(1);
+    expect(reported.aggregates.fit).toBe(1);
+    expect(reported.aggregates.notFitByReason).toEqual({ minor_issue: 0, no_candidate: 0 });
+    const next = await source.aggregate('ws-1', 'rep-1', NEXT);
+    expect(next.aggregates.fit).toBe(1);
+    expect(next.aggregates.eligible).toBe(0);
   });
 });

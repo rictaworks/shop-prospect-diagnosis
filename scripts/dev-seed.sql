@@ -45,6 +45,13 @@ ON CONFLICT (id) DO UPDATE SET state = excluded.state, next_due_on = excluded.ne
 INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, next_due_on, dormant_count, optout_token_hash, recorded_at)
 VALUES ('dev-lead-stop', 'dev-workspace', 'stop-shop.example.jp', 'development-rep', 'MeetingSet', NULL, 0, 'dev-seed-hash-stop', '2026-12-01T00:00:00.000Z')
 ON CONFLICT (id) DO UPDATE SET state = excluded.state, next_due_on = excluded.next_due_on, dormant_count = 0, recorded_at = excluded.recorded_at;
+-- The state history (migration 0011) holds the seeded state as the lead's baseline.
+INSERT INTO lead_state_history (id, lead_id, state, changed_at)
+VALUES ('dev-hist-flow', 'dev-lead-flow', 'Contacted', '2026-12-01T00:00:00.000Z')
+ON CONFLICT (id) DO UPDATE SET state = excluded.state, changed_at = excluded.changed_at;
+INSERT INTO lead_state_history (id, lead_id, state, changed_at)
+VALUES ('dev-hist-stop', 'dev-lead-stop', 'MeetingSet', '2026-12-01T00:00:00.000Z')
+ON CONFLICT (id) DO UPDATE SET state = excluded.state, changed_at = excluded.changed_at;
 
 INSERT OR IGNORE INTO observations (id, lead_id, item_id, value, evidence_url, observed_on)
 VALUES ('dev-lead-flow:D1', 'dev-lead-flow', 'D1', '"no"', 'https://maps.google.com/?cid=1', '2026-12-08');
