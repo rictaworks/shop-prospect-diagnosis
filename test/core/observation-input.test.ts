@@ -119,10 +119,12 @@ describe('parseObservationInput (requirements 4.1)', () => {
     expect(parse(input({ D4: field('', '2026-12-20', 'https://instagram.com/aoba', '2026-12-08') })).ok).toBe(false);
   });
 
-  it('reads comparison counts C3 as at least two whole numbers', () => {
+  it('reads comparison counts C3 as one or more whole numbers (4.3: under 2 stores is judged by C2)', () => {
     const ok = parse(input({ C3: field('', '40, 85, 120', MAPS, '2026-12-08') }));
     expect(ok.ok && ok.set.C3.status === 'confirmed' && ok.set.C3.value).toEqual([40, 85, 120]);
-    expect(parse(input({ C3: field('', '40', MAPS, '2026-12-08') })).ok).toBe(false);
+    const single = parse(input({ C3: field('', '40', MAPS, '2026-12-08') }));
+    expect(single.ok && single.set.C3.status === 'confirmed' && single.set.C3.value).toEqual([40]);
+    expect(parse(input({ C3: field('', '40, ', MAPS, '2026-12-08') })).ok).toBe(false);
     expect(parse(input({ C3: field('', '40, x', MAPS, '2026-12-08') })).ok).toBe(false);
     const tooMany = Array.from({ length: 21 }, () => '1').join(',');
     expect(parse(input({ C3: field('', tooMany, MAPS, '2026-12-08') })).ok).toBe(false);
