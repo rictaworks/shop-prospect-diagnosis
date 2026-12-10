@@ -161,9 +161,10 @@ function readValue(
     if (!isCalendarDate(field.value) || field.value > ctx.today) return { ok: false, code: 'value_invalid' };
     return { ok: true, value: field.value };
   }
-  // C3: comparison review counts, at least two whole numbers.
+  // C3: comparison review counts, one or more whole numbers. Fewer than two stores is allowed: the
+  // selection axis then falls back to C2 (4.3), so the count is not required to reach two here.
   const parts = field.value.split(',').map((part) => part.trim());
-  if (parts.length < 2 || parts.length > ctx.limits.comparisonMaxCount) return { ok: false, code: 'value_invalid' };
+  if (parts.length > ctx.limits.comparisonMaxCount) return { ok: false, code: 'value_invalid' };
   if (!parts.every((part) => WHOLE_NUMBER.test(part))) return { ok: false, code: 'value_invalid' };
   const counts = parts.map(Number);
   if (!counts.every((count) => Number.isSafeInteger(count) && count <= ctx.limits.maxCount)) {
