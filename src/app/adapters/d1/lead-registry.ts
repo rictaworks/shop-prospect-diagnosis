@@ -83,40 +83,67 @@ function severityOf(envelopeText: string | null, primary: Axis | null): string |
   return envelope.axes?.[primary]?.severity ?? null;
 }
 
+// Joins a lead to its workspace store profile and rep. The list and the count share it, so they always agree.
+const LEAD_LIST_FROM_SQL = `
+           FROM leads l
+           JOIN workspace_store_profiles p ON p.workspace_id = l.workspace_id AND p.store_url = l.store_url
+           JOIN users u ON u.sub = l.rep_sub`;
+
+/** WHERE clause and bound values for the lead list filter (the limit is not part of it). */
+function leadFilterSql(workspaceId: string, filter: Omit<LeadListFilter, 'limit'>): { where: string; values: unknown[] } {
+  const clauses = ['l.workspace_id = ?'];
+  const values: unknown[] = [workspaceId];
+  if (filter.repSub !== null) {
+    clauses.push('l.rep_sub = ?');
+    values.push(filter.repSub);
+  }
+  if (filter.state !== null) {
+    clauses.push('l.state = ?');
+    values.push(filter.state);
+  }
+  if (filter.primaryAxis !== null) {
+    clauses.push(`${PRIMARY_AXIS_SQL} = ?`);
+    values.push(axisToDb(filter.primaryAxis));
+  }
+  if (filter.due === 'overdue') {
+    clauses.push('l.next_due_on < ?');
+    values.push(filter.today);
+  } else if (filter.due === 'today') {
+    clauses.push('l.next_due_on = ?');
+    values.push(filter.today);
+  } else if (filter.due === 'next7') {
+    clauses.push('l.next_due_on > ? AND l.next_due_on <= ?');
+    values.push(filter.today, filter.windowEnd);
+  }
+  if (filter.storeNameContains !== null) {
+    // instr() matches the text literally, so % and _ in the search need no escaping.
+    clauses.push('instr(lower(p.trade_name), lower(?)) > 0');
+    values.push(filter.storeNameContains);
+  }
+  return { where: clauses.join(' AND '), values };
+}
+
 export class D1LeadRegistry {
   constructor(private readonly db: D1Like) {}
 
-  /** Leads in one workspace, filtered and ordered by next due date. Owners see all; Reps see their own. */
+  /** Number of leads in one workspace that match the filter, with no row limit applied. */
+  async countLeads(workspaceId: string, filter: Omit<LeadListFilter, 'limit'>): Promise<number> {
+    const { where, values } = leadFilterSql(workspaceId, filter);
+    const row = await this.db
+      .prepare(`SELECT COUNT(*) AS n ${LEAD_LIST_FROM_SQL} WHERE ${where}`)
+      .bind(...values)
+      .first<{ n: number }>();
+    // A COUNT(*) always answers one row; a missing row is a broken answer, never a silent 0.
+    if (row === null) throw new Error('lead_count_missing');
+    return row.n;
+  }
+
+  /**
+   * Leads in one workspace, filtered and ordered by next due date, cut at filter.limit rows.
+   * Owners see all; Reps see their own. Use countLeads for the number of matching leads beyond the cut.
+   */
   async listLeads(workspaceId: string, filter: LeadListFilter): Promise<LeadListRow[]> {
-    const clauses = ['l.workspace_id = ?'];
-    const values: unknown[] = [workspaceId];
-    if (filter.repSub !== null) {
-      clauses.push('l.rep_sub = ?');
-      values.push(filter.repSub);
-    }
-    if (filter.state !== null) {
-      clauses.push('l.state = ?');
-      values.push(filter.state);
-    }
-    if (filter.primaryAxis !== null) {
-      clauses.push(`${PRIMARY_AXIS_SQL} = ?`);
-      values.push(axisToDb(filter.primaryAxis));
-    }
-    if (filter.due === 'overdue') {
-      clauses.push('l.next_due_on < ?');
-      values.push(filter.today);
-    } else if (filter.due === 'today') {
-      clauses.push('l.next_due_on = ?');
-      values.push(filter.today);
-    } else if (filter.due === 'next7') {
-      clauses.push('l.next_due_on > ? AND l.next_due_on <= ?');
-      values.push(filter.today, filter.windowEnd);
-    }
-    if (filter.storeNameContains !== null) {
-      // instr() matches the text literally, so % and _ in the search need no escaping.
-      clauses.push('instr(lower(p.trade_name), lower(?)) > 0');
-      values.push(filter.storeNameContains);
-    }
+    const { where, values } = leadFilterSql(workspaceId, filter);
     values.push(filter.limit);
 
     const { results } = await this.db
@@ -124,10 +151,8 @@ export class D1LeadRegistry {
         `SELECT l.id AS id, l.state AS state, p.trade_name AS trade_name, p.industry AS industry,
                 p.municipality AS municipality, ${PRIMARY_AXIS_SQL} AS primary_axis,
                 ${PRIMARY_SEVERITIES_SQL} AS axis_severities, l.next_due_on AS next_due_on, u.display_name AS rep_name
-           FROM leads l
-           JOIN workspace_store_profiles p ON p.workspace_id = l.workspace_id AND p.store_url = l.store_url
-           JOIN users u ON u.sub = l.rep_sub
-          WHERE ${clauses.join(' AND ')}
+           ${LEAD_LIST_FROM_SQL}
+          WHERE ${where}
           ORDER BY (l.next_due_on IS NULL), l.next_due_on, l.id
           LIMIT ?`,
       )

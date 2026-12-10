@@ -191,7 +191,17 @@ export function createLeadRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
       storeNameContains: q === '' ? null : q,
       limit: LEADS_CONFIG.list.maxRows,
     };
-    const rows = await new D1LeadRegistry(leadsDb(c)).listLeads(workspace.id, filter);
+    const registry = new D1LeadRegistry(leadsDb(c));
+    const rows = await registry.listLeads(workspace.id, filter);
+    const matchingTotal = await registry.countLeads(workspace.id, filter);
+    // The scope is the workspace (Owner) or the Rep's own leads, before any filter is applied.
+    const scopeTotal = await registry.countLeads(workspace.id, {
+      ...filter,
+      state: null,
+      primaryAxis: null,
+      due: null,
+      storeNameContains: null,
+    });
     const filters: LeadFilterValues = {
       state: state ?? 'all',
       axis: axis ?? 'all',
@@ -205,6 +215,8 @@ export function createLeadRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
         shell,
         workspace: { id: workspace.id, name: workspace.name },
         leads: rows,
+        scopeTotal,
+        matchingTotal,
         filters,
         filtered: state !== null || axis !== null || due !== null || q !== '',
         canRegister: membership.role === 'Rep',
