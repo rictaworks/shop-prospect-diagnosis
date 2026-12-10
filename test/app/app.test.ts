@@ -119,6 +119,15 @@ describe('App Worker: Cloudflare Web Analytics', () => {
   });
 });
 
+describe('App Worker: weekly report routes are mounted', () => {
+  it('answers the workspace report path with the sign-in redirect, not 404, and the summary path likewise', async () => {
+    const page = await app.request('/workspaces/w1/weekly-report', {}, PROD_ENV);
+    expect(page.status).not.toBe(404);
+    const summary = await app.request('/workspaces/w1/weekly-report/summary', { method: 'POST' }, PROD_ENV);
+    expect(summary.status).not.toBe(404);
+  });
+});
+
 describe('App Worker: security headers', () => {
   const EXPECTED_HEADERS = {
     'x-content-type-options': 'nosniff',
@@ -146,6 +155,9 @@ describe('App Worker: security headers', () => {
     expect(csp['form-action']).toBe("'self'");
     expect(csp['script-src']).toContain('https://static.cloudflareinsights.com');
     expect(csp['script-src']).toContain('https://challenges.cloudflare.com');
+    // The weekly summary script is inline, allowed by the same per-request nonce as the styles.
+    expect(csp['script-src']).toMatch(/'nonce-[^']+'/);
+    expect(csp['script-src']).not.toContain('unsafe-inline');
     expect(csp['frame-src']).toContain('https://challenges.cloudflare.com');
     expect(csp['connect-src']).toContain('https://cloudflareinsights.com');
     expect(csp['style-src']).toContain('https://cdnjs.cloudflare.com');

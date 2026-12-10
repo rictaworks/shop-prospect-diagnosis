@@ -23,8 +23,9 @@ With `APP_ENV=development` (set in `.dev.vars` for `wrangler dev`) every request
 | Stop contact | `/opt-out?token=...` | Public (no sign-in): a shop owner stops contact with one button (Turnstile); `POST /opt-out` records it |
 | Settings | `/settings` | Opens the first workspace's settings |
 | Workspace settings | `/workspaces/:id/settings` | Owner: service definition (`POST .../settings/service`), sender profile (`POST .../settings/sender`), banned phrases (`POST .../settings/banned-phrases`), member list. Everyone: personal AI keys, stored only in the browser |
-| Personal AI keys script | `/assets/byok-client.js` | Browser script for the AI keys; makes no network call |
+| Personal AI keys script | `/assets/byok-client.js` | Browser script for the AI keys; Settings screen stores keys only in the browser; the weekly report page also sends the Gemini key and model in request headers of one same-origin POST |
 | Leads | `/workspaces/:id/leads` | Lead list with filters (state, primary issue, due date, store name); a Rep sees own leads, an Owner sees all |
+| Weekly report | `/workspaces/:id/weekly-report` | Rep: own report for the current week (`?week=YYYY-MM-DD`), confirm (`POST .../confirm`), summary (`POST .../summary`, key in `X-Gemini-Key` / `X-Gemini-Model` headers). Owner: landing with Reps and their confirmed weeks (week selector), each linking to `?rep=<id>&week=...`; drafts are never shown |
 | New lead | `/workspaces/:id/leads/new` | Rep only: register a store from its own-site or Google Maps URL (`POST` creates a Candidate lead) |
 
 ## API

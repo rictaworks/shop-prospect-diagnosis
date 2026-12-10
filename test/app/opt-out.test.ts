@@ -12,7 +12,7 @@ import en from '../../src/app/i18n/en.json';
 import worker from '../../src/app/index';
 
 // Requirements 10 (F10), 14.3 (sequence), 11.5 (opt-out screen), 11.6 (measurement), 11.4.
-const MIGRATIONS = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql']
+const MIGRATIONS = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0007_weekly_retroactive.sql']
   .map((name) => readFileSync(resolve(__dirname, '../../migrations', name), 'utf8'))
   .join('\n');
 

@@ -87,7 +87,7 @@ describe('loadRules with the shipped config/rules.json', () => {
   });
 
   it('loads the weekly report sentence limits of 9', () => {
-    expect(loadRules(rawRules).weeklyReport).toEqual({ summaryMinSentences: 3, summaryMaxSentences: 5 });
+    expect(loadRules(rawRules).weeklyReport).toEqual({ summaryMinSentences: 3, summaryMaxSentences: 5, narrativeMaxChars: 1000 });
   });
 });
 
@@ -143,6 +143,14 @@ describe('loadRules rejects invalid or missing configuration', () => {
       () => loadRules(withPath(rawRules, ['weeklyReport', 'summaryMinSentences'], 6)),
       'range',
       'weeklyReport.summaryMaxSentences',
+    );
+  });
+
+  it('requires the stored summary length cap without a default', () => {
+    expectConfigError(
+      () => loadRules(withoutPath(rawRules, ['weeklyReport', 'narrativeMaxChars'])),
+      'missing',
+      'weeklyReport.narrativeMaxChars',
     );
   });
 

@@ -57,7 +57,12 @@ export interface Rules {
   };
   readonly optOut: { readonly tokenMinBytes: number };
   readonly ai: { readonly jevTimeoutMs: number };
-  readonly weeklyReport: { readonly summaryMinSentences: number; readonly summaryMaxSentences: number };
+  readonly weeklyReport: {
+    readonly summaryMinSentences: number;
+    readonly summaryMaxSentences: number;
+    /** Longest summary text accepted when a report is confirmed. */
+    readonly narrativeMaxChars: number;
+  };
   /** Daily Cron job paging: leads read per page and pages allowed per job (11.1). */
   readonly cron: { readonly batchSize: number; readonly maxBatchesPerJob: number };
 }
@@ -217,7 +222,7 @@ export function loadRules(raw: unknown): Rules {
   const meeting = fixed.section('meetingRequest', ['minMinutes', 'maxMinutes']);
   const optOut = root.section('optOut', ['tokenMinBytes']);
   const ai = root.section('ai', ['jevTimeoutMs']);
-  const weekly = root.section('weeklyReport', ['summaryMinSentences', 'summaryMaxSentences']);
+  const weekly = root.section('weeklyReport', ['summaryMinSentences', 'summaryMaxSentences', 'narrativeMaxChars']);
   const cron = root.section('cron', ['batchSize', 'maxBatchesPerJob']);
   const summaryMinSentences = weekly.integer('summaryMinSentences', 1, 100);
   const summaryMaxSentences = weekly.integer('summaryMaxSentences', 1, 100);
@@ -267,7 +272,7 @@ export function loadRules(raw: unknown): Rules {
     },
     optOut: { tokenMinBytes: optOut.integer('tokenMinBytes', 16, 1024) },
     ai: { jevTimeoutMs: ai.integer('jevTimeoutMs', 1000, 120000) },
-    weeklyReport: { summaryMinSentences, summaryMaxSentences },
+    weeklyReport: { summaryMinSentences, summaryMaxSentences, narrativeMaxChars: weekly.integer('narrativeMaxChars', 1, 100000) },
     cron: {
       batchSize: cron.integer('batchSize', 1, 1000),
       maxBatchesPerJob: cron.integer('maxBatchesPerJob', 1, 1000),

@@ -1,8 +1,64 @@
-// Browser script for the personal AI keys on the Settings screen (requirements 11.3).
-// Keys live only in window.localStorage. Nothing here sends a key anywhere: no fetch, no beacon, no form post.
+// Browser script for the personal AI keys (requirements 11.3), served same-origin as /assets/byok-client.js.
+// Keys live only in window.localStorage. The Settings part sends nothing. The only request that carries a key is the
+// weekly summary POST below, in request headers.
 // Labels and the storage key come from data attributes rendered by src/app/views/settings.tsx, so this file has no
 // user-facing text. The value of a key never goes into the DOM; the page only shows whether one is saved.
-export const BYOK_CLIENT_SCRIPT = `
+import { BYOK_STORAGE_KEYS } from '../byok/keys';
+
+// Weekly report summary button (requirements 9, 11.3). The Gemini key and model are read from localStorage and
+// sent only in these two headers of one same-origin POST: never in a URL, a body, a cookie or the page.
+export const SUMMARY_KEY_HEADER = 'X-Gemini-Key';
+export const SUMMARY_MODEL_HEADER = 'X-Gemini-Model';
+
+const SUMMARY_SCRIPT = `
+(function () {
+  var button = document.getElementById('summary-generate');
+  if (!button) return;
+  var output = document.getElementById('summary-text');
+  var status = document.getElementById('summary-status');
+  var field = document.getElementById('summary-narrative');
+  var data = button.dataset;
+  function show(message) { status.textContent = message; }
+  function readBrowser(name) {
+    try { return window.localStorage.getItem(name) || ''; } catch (error) { return ''; }
+  }
+  button.addEventListener('click', function () {
+    var headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+    headers[${JSON.stringify(SUMMARY_KEY_HEADER)}] = readBrowser(${JSON.stringify(BYOK_STORAGE_KEYS.geminiKey)});
+    headers[${JSON.stringify(SUMMARY_MODEL_HEADER)}] = readBrowser(${JSON.stringify(BYOK_STORAGE_KEYS.geminiModel)});
+    button.disabled = true;
+    show(data.msgGenerating);
+    fetch(data.url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: headers,
+      body: new URLSearchParams({ week: data.week }).toString()
+    }).then(function (response) {
+      if (!response.ok) throw new Error(String(response.status));
+      return response.json();
+    }).then(function (result) {
+      field.value = '';
+      if (result.status === 'summary') {
+        output.textContent = result.text;
+        field.value = result.text;
+        show(data.msgReady);
+      } else if (result.status === 'no_activity') {
+        show(data.msgNoActivity);
+      } else if (result.reason === 'key_missing' || result.reason === 'unsupported_model') {
+        show(data.msgKeyMissing);
+      } else {
+        show(data.msgTableOnly);
+      }
+    }).catch(function () {
+      show(data.msgError);
+    }).then(function () {
+      button.disabled = false;
+    });
+  });
+})();
+`;
+
+const SETTINGS_SCRIPT = `
 (function () {
   var root = document.getElementById('byok-settings');
   if (root === null) {
@@ -127,3 +183,5 @@ export const BYOK_CLIENT_SCRIPT = `
   refresh();
 })();
 `;
+
+export const BYOK_CLIENT_SCRIPT = `${SETTINGS_SCRIPT}\n${SUMMARY_SCRIPT}`;

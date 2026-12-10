@@ -19,7 +19,7 @@ type NavItem = { href: string; icon: string; labelKey: string; workspaceScoped?:
 const NAV_ITEMS: readonly NavItem[] = [
   { href: '/dashboard', icon: 'fa-table-cells-large', labelKey: 'nav.dashboard' },
   { href: '/leads', icon: 'fa-list-check', labelKey: 'nav.leads', workspaceScoped: true },
-  { href: '/weekly-report', icon: 'fa-chart-column', labelKey: 'nav.weeklyReport' },
+  { href: '/weekly-report', icon: 'fa-chart-column', labelKey: 'nav.weeklyReport', workspaceScoped: true },
   { href: '/settings', icon: 'fa-gear', labelKey: 'nav.settings' },
 ];
 

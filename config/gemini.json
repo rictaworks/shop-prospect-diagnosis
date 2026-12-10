@@ -1,6 +1,8 @@
 {
   "endpointBase": "https://generativelanguage.googleapis.com/v1beta",
   "timeoutMs": 30000,
+  "maxOutputTokens": 2048,
+  "maxResponseBytes": 262144,
   "modelNamePattern": "^gemini-[a-z0-9][a-z0-9.-]{0,59}$",
   "prompts": {
     "draft": "You write one first-contact message from a sales team to a store owner. Write the body in Japanese, in polite business style. Use only the observations, diagnosis and services given in the JSON below. Every sentence that states an observation must be listed in claims with the observation itemId it rests on and the figure stated in that sentence (null when none). Do not state any figure that is not an observed value. Do not use guarantees, review purchases, fear appeals or rating references. The first line must be exactly the addresseeLine given in the JSON. Keep body within charLimit characters. Return JSON only.",

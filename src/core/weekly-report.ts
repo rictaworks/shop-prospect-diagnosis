@@ -115,7 +115,7 @@ export function jstWeekStart(instant: Instant): CalendarDate {
 
 /**
  * The week whose report counts this event. An event recorded after its occurrence week was finalized
- * is a retroactive record and is counted in the following week.
+ * is a retroactive record and is counted in the following week, or in the week it was recorded if later.
  */
 function countedWeekOf(
   record: WeeklyEventRecord,
@@ -124,7 +124,13 @@ function countedWeekOf(
   const home = jstWeekStart(record.occurredAt);
   const finalized = finalizedAt[home];
   if (finalized !== undefined && instantMs(record.recordedAt) > instantMs(finalized)) {
-    return { week: addDays(home, 7), retroactive: true };
+    // Never the confirmed week itself (a Sunday record after confirmation), and the week of recording
+    // when that is later, so a confirmed later week is not rewritten either.
+    const recordedWeek = jstWeekStart(record.recordedAt);
+    const next = addDays(home, 7);
+    // ISO dates compare correctly as text.
+    if (recordedWeek > next) return { week: recordedWeek, retroactive: true };
+    return { week: next, retroactive: true };
   }
   return { week: home, retroactive: false };
 }
@@ -245,8 +251,9 @@ export function verifyWeeklySummary(
   limits: SummaryLimits,
 ): boolean {
   const text = summary.normalize('NFKC');
+  // A '.' with a digit on both sides (e.g. "3.5") is part of a number, not a sentence end.
   const sentences = text
-    .split(/[。.!?\n]+/)
+    .split(/[。!?\n]+|(?<!\d)\.|\.(?!\d)/)
     .map((sentence) => sentence.trim())
     .filter((sentence) => sentence.length > 0);
   if (sentences.length < limits.summaryMinSentences || sentences.length > limits.summaryMaxSentences) return false;

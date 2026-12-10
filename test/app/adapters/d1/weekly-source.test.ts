@@ -1,0 +1,297 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { D1LeadRepository, D1StoreRepository } from '../../../../src/app/adapters/d1/leads';
+import { D1WeeklyAggregateSource } from '../../../../src/app/adapters/d1/weekly-source';
+import { D1WorkspaceRepository } from '../../../../src/app/adapters/d1/workspaces';
+import { d1Over } from '../../auth/harness';
+
+// Requirements 9: the production weekly aggregate source over D1, and the writers that stamp recorded_at.
+const MIGRATION = [
+  '0001_init.sql',
+  '0002_meeting_next_on.sql',
+  '0003_notifications.sql',
+  '0005_notifications_recipient_unique.sql',
+  '0007_weekly_retroactive.sql',
+]
+  .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
+  .join('\n');
+
+const WEEK = '2026-12-07';
+const NEXT = '2026-12-14';
+let db: DatabaseSync;
+let clock: { now: Date };
+let leads: D1LeadRepository;
+let source: D1WeeklyAggregateSource;
+
+function at(iso: string): void {
+  clock.now = new Date(iso);
+}
+
+async function addLead(id: string, rep = 'rep-1', url = `https://${id}.example.jp/`, workspace = 'ws-1') {
+  await new D1StoreRepository(d1Over(db)).upsertStore({
+    normalizedUrl: url,
+    tradeName: id,
+    industry: 'hair_salon',
+    municipality: 'City',
+  });
+  await leads.createLead({
+    id,
+    workspaceId: workspace,
+    storeUrl: url,
+    repId: rep,
+    state: 'Contacted',
+    optOutTokenHash: `hash-${id}`,
+  });
+}
+
+beforeEach(async () => {
+  db = new DatabaseSync(':memory:');
+  db.exec(MIGRATION);
+  clock = { now: new Date('2026-12-08T10:00:00+09:00') };
+  const handle = d1Over(db);
+  leads = new D1LeadRepository(handle, () => clock.now);
+  source = new D1WeeklyAggregateSource(handle);
+  const workspaces = new D1WorkspaceRepository(handle);
+  await workspaces.upsertUser({ sub: 'rep-1', displayName: 'R1' });
+  await workspaces.upsertUser({ sub: 'rep-2', displayName: 'R2' });
+  await workspaces.createWorkspace({ id: 'ws-1', name: 'One', createdAt: '2026-12-01T09:00:00+09:00' });
+  await workspaces.createWorkspace({ id: 'ws-2', name: 'Two', createdAt: '2026-12-01T09:00:00+09:00' });
+});
+
+afterEach(() => {
+  db.close();
+});
+
+describe('writers stamp recorded_at with the injected clock (UTC)', () => {
+  it('stamps leads, contact events and meetings', async () => {
+    await addLead('l1');
+    await leads.appendContactEvent('ws-1', 'l1', {
+      id: 'c1',
+      kind: 'sent_initial',
+      channel: 'email',
+      occurredOn: '2026-12-01',
+    });
+    await leads.createMeeting('ws-1', 'l1', { id: 'm1', scheduledOn: '2026-12-20' });
+    await leads.setMeetingOutcome('ws-1', 'm1', { result: 'won' });
+    const stamp = '2026-12-08T01:00:00.000Z';
+    expect(db.prepare('SELECT recorded_at FROM leads').get()).toEqual({ recorded_at: stamp });
+    expect(db.prepare('SELECT recorded_at FROM contact_events').get()).toEqual({ recorded_at: stamp });
+    expect(db.prepare('SELECT recorded_at, outcome_recorded_at FROM meetings').get()).toEqual({
+      recorded_at: stamp,
+      outcome_recorded_at: stamp,
+    });
+  });
+
+  it('stamps eligibility_at only when a status patch carries an eligibility result', async () => {
+    await addLead('l1');
+    await leads.updateLeadStatus('ws-1', 'l1', {
+      state: 'HQRoute',
+      eligibility: 'hq_route',
+      lockUntil: null,
+      nextDueOn: null,
+      dormantCount: 0,
+    });
+    expect(db.prepare('SELECT eligibility_at FROM leads').get()).toEqual({
+      eligibility_at: '2026-12-08T01:00:00.000Z',
+    });
+  });
+});
+
+describe('confirmWeeklyReport (atomic)', () => {
+  const record = (id: string, narrative: string | null) => ({
+    id,
+    repSub: 'rep-1',
+    weekStart: WEEK,
+    aggregates: { marker: id } as never,
+    narrative,
+    status: 'confirmed' as const,
+    retroactiveRecorded: 2,
+  });
+
+  it('writes once and refuses the second confirmation, keeping the first values', async () => {
+    expect(await leads.confirmWeeklyReport('ws-1', record('r1', 'first'))).toBe(true);
+    expect(await leads.confirmWeeklyReport('ws-1', record('r2', 'second'))).toBe(false);
+    const stored = await leads.getWeeklyReport('ws-1', 'rep-1', WEEK);
+    expect(stored?.id).toBe('r1');
+    expect(stored?.narrative).toBe('first');
+    expect(stored?.retroactiveRecorded).toBe(2);
+    expect(stored?.confirmedAt).toBe('2026-12-08T01:00:00.000Z');
+  });
+});
+
+describe('D1WeeklyAggregateSource', () => {
+  it('returns all zeros for a week with no activity', async () => {
+    const result = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(result.retroactiveRecorded).toBe(0);
+    expect(result.aggregates.newLeads).toBe(0);
+    expect(result.aggregates.sentByChannel).toEqual({ email: 0, contact_form: 0, instagram_dm: 0 });
+  });
+
+  it('counts registrations, sends, follow-ups and states of this rep and workspace only', async () => {
+    await addLead('l1');
+    await addLead('l2', 'rep-2');
+    await addLead('l3', 'rep-1', 'https://l3.example.jp/', 'ws-2');
+    await leads.appendContactEvent('ws-1', 'l1', {
+      id: 'c1',
+      kind: 'sent_initial',
+      channel: 'email',
+      occurredOn: '2026-12-08',
+    });
+    await leads.appendContactEvent('ws-1', 'l1', {
+      id: 'c2',
+      kind: 'sent_follow_up',
+      channel: 'email',
+      occurredOn: '2026-12-09',
+    });
+    await leads.appendContactEvent('ws-1', 'l2', {
+      id: 'c3',
+      kind: 'sent_initial',
+      channel: 'email',
+      occurredOn: '2026-12-08',
+    });
+    const { aggregates } = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(aggregates.newLeads).toBe(1);
+    expect(aggregates.sentByChannel.email).toBe(1);
+    expect(aggregates.followUps).toBe(1);
+    expect(aggregates.leadsByState.Contacted).toBe(1);
+  });
+
+  it('ignores phone visits in the by-channel count and rejects a send without a channel', async () => {
+    await addLead('l1');
+    await leads.appendContactEvent('ws-1', 'l1', {
+      id: 'c1',
+      kind: 'sent_initial',
+      channel: 'phone_visit',
+      occurredOn: '2026-12-08',
+    });
+    expect((await source.aggregate('ws-1', 'rep-1', WEEK)).aggregates.sentByChannel.email).toBe(0);
+    await leads.appendContactEvent('ws-1', 'l1', {
+      id: 'c2',
+      kind: 'sent_initial',
+      channel: null,
+      occurredOn: '2026-12-08',
+    });
+    await expect(source.aggregate('ws-1', 'rep-1', WEEK)).rejects.toThrow('contact_event_without_channel');
+  });
+
+  it('counts a past-dated send recorded after the week was confirmed as a retroactive record in the recording week', async () => {
+    await addLead('l1');
+    // Week 2026-12-07 confirmed on Sunday 12-13.
+    at('2026-12-13T18:00:00+09:00');
+    await leads.confirmWeeklyReport('ws-1', {
+      id: 'r1',
+      repSub: 'rep-1',
+      weekStart: WEEK,
+      aggregates: {} as never,
+      narrative: null,
+      status: 'confirmed',
+      retroactiveRecorded: 0,
+    });
+    // On Tuesday 12-15 the rep enters a send that happened on 12-10.
+    at('2026-12-15T10:00:00+09:00');
+    await leads.appendContactEvent('ws-1', 'l1', {
+      id: 'c1',
+      kind: 'sent_initial',
+      channel: 'email',
+      occurredOn: '2026-12-10',
+    });
+    const confirmedWeek = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(confirmedWeek.aggregates.sentByChannel.email).toBe(0);
+    const nextWeek = await source.aggregate('ws-1', 'rep-1', NEXT);
+    expect(nextWeek.aggregates.sentByChannel.email).toBe(1);
+    expect(nextWeek.retroactiveRecorded).toBe(1);
+  });
+
+  it('counts a past-dated send recorded before the confirmation in its own week', async () => {
+    await addLead('l1');
+    at('2026-12-12T10:00:00+09:00');
+    await leads.appendContactEvent('ws-1', 'l1', {
+      id: 'c1',
+      kind: 'sent_initial',
+      channel: 'email',
+      occurredOn: '2026-12-08',
+    });
+    at('2026-12-13T18:00:00+09:00');
+    await leads.confirmWeeklyReport('ws-1', {
+      id: 'r1',
+      repSub: 'rep-1',
+      weekStart: WEEK,
+      aggregates: {} as never,
+      narrative: null,
+      status: 'confirmed',
+      retroactiveRecorded: 0,
+    });
+    const week = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(week.aggregates.sentByChannel.email).toBe(1);
+    expect(week.retroactiveRecorded).toBe(0);
+  });
+
+  it('counts confirmed reply intents, declines, meetings and lost reasons', async () => {
+    await addLead('l1');
+    await leads.saveReplyClassification('ws-1', 'l1', 'rc1', {
+      intent: 'decline',
+      confidence: 0.9,
+      stopProbability: 0.1,
+      model: 'jev',
+      humanConfirmed: true,
+      classifiedAt: '2026-12-09T10:00:00+09:00',
+    } as never);
+    await leads.saveReplyClassification('ws-1', 'l1', 'rc2', {
+      intent: 'interested',
+      confidence: 0.9,
+      stopProbability: 0.1,
+      model: 'jev',
+      humanConfirmed: false,
+      classifiedAt: '2026-12-09T10:00:00+09:00',
+    } as never);
+    await leads.createMeeting('ws-1', 'l1', { id: 'm1', scheduledOn: '2026-12-20' });
+    await leads.setMeetingOutcome('ws-1', 'm1', { result: 'lost', reason: 'budget' });
+    const { aggregates } = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(aggregates.repliesByIntent.decline).toBe(1);
+    expect(aggregates.repliesByIntent.interested).toBe(0);
+    expect(aggregates.declines).toBe(1);
+    expect(aggregates.meetingsSet).toBe(1);
+    expect(aggregates.meetingsHeld).toBe(1);
+    expect(aggregates.outcomes.lost).toBe(1);
+    expect(aggregates.lostByReason.budget).toBe(1);
+  });
+
+  it('counts exclusions by reason, not-fit by reason, head office routes and stop requests', async () => {
+    await addLead('l1');
+    await leads.updateLeadStatus('ws-1', 'l1', {
+      state: 'HQRoute',
+      eligibility: 'hq_route',
+      lockUntil: null,
+      nextDueOn: null,
+      dormantCount: 0,
+    });
+    db.prepare(
+      "INSERT INTO metric_events (id, lead_id, name, payload, occurred_at) VALUES ('e1', 'l1', 'excluded', '{\"reason\":\"duplicate\"}', '2026-12-08T09:00:00+09:00')",
+    ).run();
+    db.prepare(
+      "INSERT INTO metric_events (id, lead_id, name, payload, occurred_at) VALUES ('e2', 'l1', 'not_fit', '{\"reason\":\"no_candidate\"}', '2026-12-08T09:00:00+09:00')",
+    ).run();
+    await leads.recordOptOut({
+      workspaceId: 'ws-1',
+      storeUrl: 'https://l1.example.jp/',
+      source: 'opt_out_page',
+      createdAt: '2026-12-09T09:00:00+09:00',
+    });
+    const { aggregates } = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(aggregates.hqRoute).toBe(1);
+    expect(aggregates.excludedByReason.duplicate).toBe(1);
+    expect(aggregates.notFitByReason.no_candidate).toBe(1);
+    expect(aggregates.stopRequests).toBe(1);
+  });
+
+  it('counts the primary axis of the latest diagnosis per lead', async () => {
+    await addLead('l1');
+    db.prepare(
+      "INSERT INTO diagnoses (id, lead_id, axis_severities, primary_axis, fit, valid_until, created_at) VALUES ('d9', 'l1', '{}', 'repeat', 'fit', '2026-12-31', '2026-12-09T09:00:00+09:00')",
+    ).run();
+    const { aggregates } = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(aggregates.primaryAxisCounts.return).toBe(1);
+  });
+});

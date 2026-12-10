@@ -14,6 +14,7 @@ const MIGRATION = [
   '0004_invitations.sql',
   '0005_notifications_recipient_unique.sql',
   '0006_banned_phrases.sql',
+  '0007_weekly_retroactive.sql',
 ]
   .map((name) => readFileSync(resolve(ROOT, 'migrations', name), 'utf8'))
   .join('\n');
@@ -265,6 +266,29 @@ describe('migrations/0005_notifications_recipient_unique.sql', () => {
     ]);
     const index = old.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'notifications_unread'").all();
     expect(index).toHaveLength(1);
+    old.close();
+  });
+});
+
+describe('migrations/0007_weekly_retroactive.sql (requirements 9)', () => {
+  it('keeps existing rows and gives them the epoch recorded_at, with no confirmation time', () => {
+    const old = new DatabaseSync(':memory:');
+    const read = (name: string) => readFileSync(resolve(__dirname, '../../migrations', name), 'utf8');
+    old.exec(['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql'].map(read).join('\n'));
+    old.exec(`INSERT INTO users (sub, display_name) VALUES ('u1', 'U');
+      INSERT INTO workspaces (id, name, created_at) VALUES ('w1', 'W', '2026-12-10T09:00:00+09:00');
+      INSERT INTO stores (normalized_url) VALUES ('shop.example.jp');
+      INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash) VALUES ('l1', 'w1', 'shop.example.jp', 'u1', 'Engaged', 'h');
+      INSERT INTO contact_events (id, lead_id, kind, channel, occurred_on) VALUES ('c1', 'l1', 'sent_initial', 'email', '2026-12-08');
+      INSERT INTO weekly_reports (id, workspace_id, rep_sub, week_start, aggregates, status) VALUES ('r1', 'w1', 'u1', '2026-12-07', '{}', 'draft');`);
+    old.exec(read('0007_weekly_retroactive.sql'));
+    expect(old.prepare('SELECT recorded_at FROM contact_events').all()).toEqual([{ recorded_at: '1970-01-01T00:00:00.000Z' }]);
+    expect(old.prepare('SELECT recorded_at, eligibility_at FROM leads').all()).toEqual([
+      { recorded_at: '1970-01-01T00:00:00.000Z', eligibility_at: null },
+    ]);
+    expect(old.prepare('SELECT confirmed_at, retroactive_recorded FROM weekly_reports').all()).toEqual([
+      { confirmed_at: null, retroactive_recorded: 0 },
+    ]);
     old.close();
   });
 });
