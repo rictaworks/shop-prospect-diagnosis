@@ -61,6 +61,8 @@ const MODEL = 'gemini-test-model';
 const GOOD_SUMMARY = 'New leads were 5. Emails sent were 2. Forms sent were 1.';
 
 const WEEK: CalendarDate = '2026-12-07';
+// Sunday 24:00 JST of WEEK has passed: the first instant at which WEEK may be confirmed.
+const WEEK_ENDED_AT = '2026-12-14T09:00:00+09:00';
 
 function zeroAggregates(weekStart: CalendarDate): WeeklyAggregates {
   return buildWeeklyReport({
@@ -193,6 +195,7 @@ function countOf(html: string, label: string): string | null {
 describe('GET /workspaces/:id/weekly-report (Rep, own draft)', () => {
   it('shows the aggregate tables for the week and the confirm action, without inline style attributes', async () => {
     const { rep, workspaceId } = await setUp();
+    clock.now = new Date(WEEK_ENDED_AT);
     const res = await getPage(app(), env, reportPath(workspaceId, `?week=${WEEK}`), rep);
     expect(res.status).toBe(200);
     const html = await res.text();
@@ -285,6 +288,7 @@ describe('membership and roles', () => {
 
   it('lists only confirmed weeks on the Owner landing, each linking to its report, with a week selector', async () => {
     const { owner, rep, workspaceId } = await setUp();
+    clock.now = new Date(WEEK_ENDED_AT);
     const confirmedRes = await postForm(
       app(),
       env,
@@ -313,6 +317,7 @@ describe('membership and roles', () => {
 
   it('filters the Owner landing by week', async () => {
     const { owner, rep, workspaceId } = await setUp();
+    clock.now = new Date(WEEK_ENDED_AT);
     await postForm(app(), env, `/workspaces/${workspaceId}/weekly-report/confirm`, { week: WEEK }, { cookie: rep });
     const same = await (await getPage(app(), env, reportPath(workspaceId, '?week=2026-12-09'), owner)).text();
     expect(same).toContain(`week=${WEEK}`);
@@ -326,15 +331,20 @@ describe('membership and roles', () => {
     expect((await getPage(app(), env, reportPath(workspaceId, '?week=nope'), owner)).status).toBe(400);
   });
 
-  it('lands a Rep on their own current week', async () => {
+  it('lands a Rep on their own current week, which cannot be confirmed until it has ended', async () => {
     const { rep, workspaceId } = await setUp();
     const html = await (await getPage(app(), env, reportPath(workspaceId), rep)).text();
     expect(html).toContain(`${en['weekly.weekOf']} ${WEEK} - 2026-12-13`);
-    expect(html).toContain(en['weekly.confirm']);
+    expect(html).toContain(en['weekly.notEnded']);
+    expect(html).not.toContain(en['weekly.confirm']);
   });
 });
 
 describe('POST /workspaces/:id/weekly-report/confirm', () => {
+  beforeEach(() => {
+    clock.now = new Date(WEEK_ENDED_AT);
+  });
+
   async function confirm(cookie: string, workspaceId: string, origin: string | null = 'http://localhost') {
     return await postForm(
       app(),
@@ -417,6 +427,86 @@ describe('POST /workspaces/:id/weekly-report/confirm', () => {
   });
 });
 
+describe('a week must have ended before it can be confirmed (requirements 9)', () => {
+  async function confirmWeek(cookie: string, workspaceId: string, week: CalendarDate) {
+    return await postForm(app(), env, `/workspaces/${workspaceId}/weekly-report/confirm`, { week }, { cookie });
+  }
+
+  it('refuses to confirm the current week before Sunday 24:00 JST with 409, and writes no row', async () => {
+    const { rep, workspaceId } = await setUp();
+    clock.now = new Date('2026-12-13T23:59:59+09:00');
+    const res = await confirmWeek(rep, workspaceId, WEEK);
+    expect(res.status).toBe(409);
+    const row = db.prepare('SELECT COUNT(*) AS n FROM weekly_reports').get() as { n: number };
+    expect(row.n).toBe(0);
+  });
+
+  it('refuses to confirm a future week, even when it is chosen on the URL', async () => {
+    const { rep, workspaceId } = await setUp();
+    const res = await confirmWeek(rep, workspaceId, '2026-12-14');
+    expect(res.status).toBe(409);
+    const row = db.prepare('SELECT COUNT(*) AS n FROM weekly_reports').get() as { n: number };
+    expect(row.n).toBe(0);
+  });
+
+  it('shows the Rep no confirm action for a week that has not ended', async () => {
+    const { rep, workspaceId } = await setUp();
+    const html = await (await getPage(app(), env, reportPath(workspaceId, `?week=${WEEK}`), rep)).text();
+    expect(html).not.toContain(`/workspaces/${workspaceId}/weekly-report/confirm`);
+  });
+
+  it('confirms the week once Sunday 24:00 JST has passed', async () => {
+    const { rep, workspaceId } = await setUp();
+    clock.now = new Date('2026-12-14T00:00:00+09:00');
+    const res = await confirmWeek(rep, workspaceId, WEEK);
+    expect(res.status).toBe(303);
+  });
+});
+
+describe('a week with no events is a no-activity report, even when leads exist (requirements 9)', () => {
+  // Leads registered earlier are still in the end-of-week snapshot; they are not activity in this week.
+  function withExistingLeads(): WeeklyAggregates {
+    const base = zeroAggregates(WEEK);
+    return {
+      ...base,
+      leadsByState: { ...base.leadsByState, Contacted: 3 },
+      primaryAxisCounts: { ...base.primaryAxisCounts, [AXES[0] as string]: 3 } as WeeklyAggregates['primaryAxisCounts'],
+    };
+  }
+
+  it('shows the no-activity message and no summary when only the lead snapshot is non-zero', async () => {
+    figures.value = withExistingLeads();
+    const { rep, workspaceId } = await setUp();
+    const html = await (await getPage(app(), env, reportPath(workspaceId, `?week=${WEEK}`), rep)).text();
+    expect(html).toContain(en['weekly.noActivity']);
+    expect(html).toContain(en['weekly.summaryNone']);
+  });
+
+  it('does not call the writer and stores no summary when such a week is confirmed', async () => {
+    figures.value = withExistingLeads();
+    clock.now = new Date(WEEK_ENDED_AT);
+    const { rep, workspaceId } = await setUp();
+    const res = await postForm(
+      app(),
+      env,
+      `/workspaces/${workspaceId}/weekly-report/summary`,
+      { week: WEEK },
+      { cookie: rep, origin: 'http://localhost' },
+    );
+    expect(await res.json()).toEqual({ status: 'no_activity' });
+    expect(writer.calls).toHaveLength(0);
+    await postForm(
+      app(),
+      env,
+      `/workspaces/${workspaceId}/weekly-report/confirm`,
+      { week: WEEK, narrative: 'Zero. Zero.' },
+      { cookie: rep },
+    );
+    const stored = await new D1LeadRepository(d1Over(db)).getWeeklyReport(workspaceId, 'rep-sub', WEEK);
+    expect(stored?.narrative).toBeNull();
+  });
+});
+
 describe('labels for every aggregate key exist in en.json', () => {
   it('has a label for every enum value the report shows', () => {
     const labels = en as Record<string, string>;
@@ -436,6 +526,10 @@ describe('labels for every aggregate key exist in en.json', () => {
 
 // Confirmed rows are written through the existing D1 adapter; this checks the stored shape.
 describe('stored confirmed report', () => {
+  beforeEach(() => {
+    clock.now = new Date(WEEK_ENDED_AT);
+  });
+
   it('is written with status confirmed and the aggregates as JSON', async () => {
     const { rep, workspaceId } = await setUp();
     await postForm(app(), env, `/workspaces/${workspaceId}/weekly-report/confirm`, { week: WEEK }, { cookie: rep });
@@ -446,6 +540,10 @@ describe('stored confirmed report', () => {
 });
 
 describe('retroactive records row', () => {
+  beforeEach(() => {
+    clock.now = new Date(WEEK_ENDED_AT);
+  });
+
   it('shows the count as its own row on a draft and keeps it after confirmation', async () => {
     figures.retroactive = 2;
     const { owner, rep, workspaceId } = await setUp();
@@ -461,6 +559,10 @@ describe('retroactive records row', () => {
 });
 
 describe('confirm is atomic', () => {
+  beforeEach(() => {
+    clock.now = new Date(WEEK_ENDED_AT);
+  });
+
   it('returns 409 and keeps the first values when another confirmation lands between the check and the write', async () => {
     const { rep, workspaceId } = await setUp();
     const repo = new D1LeadRepository(d1Over(db));
@@ -494,6 +596,7 @@ describe('confirm is atomic', () => {
 describe('BYOK client script on the report page', () => {
   it('loads the same-origin script for a Rep draft, with no inline script and no key value', async () => {
     const { rep, workspaceId } = await setUp();
+    clock.now = new Date(WEEK_ENDED_AT);
     const res = await getPage(app(), env, reportPath(workspaceId, `?week=${WEEK}`), rep);
     const html = await res.text();
     expect(html).toContain('src="/assets/byok-client.js"');
@@ -636,6 +739,7 @@ describe('POST /workspaces/:id/weekly-report/summary', () => {
     expect((await summarize(rep, workspaceId, undefined, null)).status).toBe(403);
     expect((await summarize(outsider, workspaceId)).status).toBe(404);
     expect((await summarize(owner, workspaceId)).status).toBe(403);
+    clock.now = new Date(WEEK_ENDED_AT);
     await postForm(app(), env, `/workspaces/${workspaceId}/weekly-report/confirm`, { week: WEEK }, { cookie: rep });
     expect((await summarize(rep, workspaceId)).status).toBe(409);
     expect(writer.calls).toHaveLength(0);
@@ -643,6 +747,10 @@ describe('POST /workspaces/:id/weekly-report/summary', () => {
 });
 
 describe('confirm with a summary', () => {
+  beforeEach(() => {
+    clock.now = new Date(WEEK_ENDED_AT);
+  });
+
   async function confirmWith(cookie: string, workspaceId: string, narrative: string) {
     return await postForm(
       app(),

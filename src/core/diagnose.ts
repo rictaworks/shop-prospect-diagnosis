@@ -68,6 +68,11 @@ function dayNumber(date: CalendarDate): number {
   return ms / MS_PER_DAY;
 }
 
+/** Days from one YYYY-MM-DD date to another (to minus from). Rejects malformed and impossible dates. */
+export function daysBetween(from: CalendarDate, to: CalendarDate): number {
+  return dayNumber(to) - dayNumber(from);
+}
+
 function addDays(date: CalendarDate, days: number): CalendarDate {
   return new Date((dayNumber(date) + days) * MS_PER_DAY).toISOString().slice(0, 10);
 }
@@ -112,7 +117,8 @@ function complete(hits: readonly Hit[]): AxisRead {
   return { complete: true, hits };
 }
 
-function median(values: readonly number[]): number {
+/** Median of a non-empty list. Throws for an empty list, since no median exists. */
+export function median(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
   const upper = sorted[middle];
@@ -121,6 +127,14 @@ function median(values: readonly number[]): number {
   const lower = sorted[middle - 1];
   if (lower === undefined) throw new DiagnoseError('no_confirmed_observation');
   return (lower + upper) / 2;
+}
+
+/**
+ * True when the comparison counts (C3) allow a comparison: at least comparisonMinimumCount stores and at least one
+ * count above zero (requirements.md 4.3). Shared by the diagnosis and the message validation.
+ */
+export function isComparable(counts: readonly number[], rules: Rules): boolean {
+  return counts.length >= rules.severity.selection.comparisonMinimumCount && counts.some((count) => count > 0);
 }
 
 function readDiscovery(set: ObservationSet, rules: Rules): AxisRead {
@@ -139,7 +153,7 @@ function readDiscovery(set: ObservationSet, rules: Rules): AxisRead {
   // D4 is judged against the date of its own observation (観察日).
   const d4 = confirmed(set, 'D4');
   if (d4 !== undefined) {
-    const daysBefore = dayNumber(d4.observedOn) - dayNumber(d4.value);
+    const daysBefore = daysBetween(d4.value, d4.observedOn);
     if (daysBefore >= rule.staleInstagramDays) hits.push({ severity: 'medium', refs: [refOf('D4', d4)] });
   }
   return complete(hits);
@@ -149,8 +163,7 @@ function readSelection(set: ObservationSet, rules: Rules): AxisRead {
   const rule = rules.severity.selection;
   // An unconfirmed C3 leaves the comparison unevaluated; C2 alone can still decide the axis (4.3).
   const c3 = confirmed(set, 'C3');
-  const comparable =
-    c3 !== undefined && c3.value.length >= rule.comparisonMinimumCount && c3.value.some((count) => count > 0);
+  const comparable = c3 !== undefined && isComparable(c3.value, rules);
   const hits: Hit[] = [];
 
   if (c3 !== undefined && comparable) {

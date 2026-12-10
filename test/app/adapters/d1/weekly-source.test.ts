@@ -266,8 +266,18 @@ describe('D1WeeklyAggregateSource', () => {
     await addLead('l1');
     await addLead('l2');
     const row = { model: 'jev', humanConfirmed: false, classifiedAt: '2026-12-09T10:00:00+09:00' };
-    await leads.saveReplyClassification('ws-1', 'l1', 'rc1', { ...row, intent: 'interested', confidence: 0.9, stopProbability: 0.05 } as never);
-    await leads.saveReplyClassification('ws-1', 'l2', 'rc2', { ...row, intent: 'question', confidence: 0.9, stopProbability: 0.4 } as never);
+    await leads.saveReplyClassification('ws-1', 'l1', 'rc1', {
+      ...row,
+      intent: 'interested',
+      confidence: 0.9,
+      stopProbability: 0.05,
+    } as never);
+    await leads.saveReplyClassification('ws-1', 'l2', 'rc2', {
+      ...row,
+      intent: 'question',
+      confidence: 0.9,
+      stopProbability: 0.4,
+    } as never);
     const { aggregates } = await source.aggregate('ws-1', 'rep-1', WEEK);
     expect(aggregates.repliesByIntent.interested).toBe(1);
     expect(aggregates.repliesByIntent.question).toBe(0);
@@ -294,10 +304,51 @@ describe('D1WeeklyAggregateSource', () => {
       source: 'opt_out_page',
       createdAt: '2026-12-09T09:00:00+09:00',
     });
+    db.prepare(
+      "INSERT INTO metric_events (id, lead_id, name, payload, occurred_at) VALUES ('e5', 'l1', 'opt_out_stopped', '{\"source\":\"opt_out_page\"}', '2026-12-09T09:00:00+09:00')",
+    ).run();
     const { aggregates } = await source.aggregate('ws-1', 'rep-1', WEEK);
     expect(aggregates.hqRoute).toBe(1);
     expect(aggregates.excludedByReason.duplicate).toBe(1);
     expect(aggregates.notFitByReason.no_candidate).toBe(1);
+    expect(aggregates.stopRequests).toBe(1);
+  });
+
+  it('counts a confirmed decline as a decline only, never as a stop request', async () => {
+    await addLead('l1');
+    await leads.saveReplyClassification('ws-1', 'l1', 'rc1', {
+      intent: 'decline',
+      confidence: 0.9,
+      stopProbability: 0.1,
+      model: 'jev',
+      humanConfirmed: true,
+      classifiedAt: '2026-12-09T10:00:00+09:00',
+    } as never);
+    // A decline is written to the stop ledger (6.3) but never measured as a stop: no opt_out_stopped event.
+    await leads.recordOptOut({
+      workspaceId: 'ws-1',
+      storeUrl: 'https://l1.example.jp/',
+      source: 'reply_classification',
+      createdAt: '2026-12-09T10:00:00+09:00',
+    });
+    const { aggregates } = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(aggregates.declines).toBe(1);
+    expect(aggregates.stopRequests).toBe(0);
+  });
+
+  it('counts a reply-classification stop that reached Stopped, once, and not a bare ledger row', async () => {
+    await addLead('l1');
+    await addLead('l2', 'rep-1', 'https://l2.example.jp/');
+    db.prepare(
+      "INSERT INTO metric_events (id, lead_id, name, payload, occurred_at) VALUES ('e6', 'l1', 'opt_out_stopped', '{\"source\":\"reply_classification\"}', '2026-12-09T11:00:00+09:00')",
+    ).run();
+    await leads.recordOptOut({
+      workspaceId: 'ws-1',
+      storeUrl: 'https://l2.example.jp/',
+      source: 'reply_classification',
+      createdAt: '2026-12-09T11:00:00+09:00',
+    });
+    const { aggregates } = await source.aggregate('ws-1', 'rep-1', WEEK);
     expect(aggregates.stopRequests).toBe(1);
   });
 

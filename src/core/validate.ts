@@ -10,17 +10,22 @@
 //   The counter list is a named constant here, not in config/rules.json (no config loader extension).
 // - An over-length body returns only the length violation; the pattern checks are skipped.
 // - A comma-grouped number such as "1,200" is read as one number. Decimals are read as one number.
-// - Figures are accepted only when they equal an observed numeric value (or an element of a
-//   comparison-count array). Values derived by calculation are not accepted yet.
+// - Figures are accepted only when they equal an observed value or a value calculated from the
+//   observations by code: the comparison median (C3), the ratio of C1 to that median in percent,
+//   and the days from the Instagram last post (D4) to its observation date. Dates written in the
+//   text (e.g. "12月8日", "2026年12月8日") are accepted when they equal the D4 value or an observation
+//   date; their digits are not checked as figures. Any other date or number is flagged.
 // - Fixed elements are excluded from the figure check: the addressee line, the sender block
 //   (name, address or source URL, contact URL) and the stop URL. The meeting-request minutes
 //   from config/rules.json (fixedElements.meetingRequest) are also allowed.
 import type { BannedPhraseConfig, Rules } from './config';
+import { daysBetween, isComparable, median } from './diagnose';
 import {
   BANNED_PHRASE_CATEGORIES,
   OBSERVATION_ITEM_CATEGORY,
   OBSERVATION_ITEM_IDS,
   type Axis,
+  type CalendarDate,
   type Claim,
   type DraftChannel,
   type DraftResult,
@@ -43,6 +48,9 @@ export interface ValidationContext {
 
 const ADDRESSEE_PLACEHOLDER = '{tradeName}';
 const ASCII_NUMBER = /\d+(?:,\d{3})*(?:\.\d+)?/g;
+// Dates: "2026年12月8日" (year optional, written with the 年 月 日 characters) or "2026-12-08" / "2026/12/08".
+// Escapes are used for the Japanese characters because the convention test forbids Japanese string literals in src/.
+const DATE_EXPRESSION = /(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日|(\d{4})[-/](\d{1,2})[-/](\d{1,2})/g;
 // Invisible characters that hide a break inside a phone number, an address or a banned phrase.
 // Every Unicode format character (Cf): zero-width, soft hyphen, invisible operators, Mongolian vowel separator, bidi marks.
 const INVISIBLE_CHARS = /\p{Cf}/gu;
@@ -144,14 +152,69 @@ function bodyWithoutFixedElements(body: string, fixed: readonly string[]): strin
   return fixed.reduce((text, fixedText) => text.split(fixedText).join(' '), body);
 }
 
-/** Numbers that the observations allow in a claim: its observed numeric value, or a count list. */
-function figuresAllowedFor(itemId: ObservationItemId, context: ValidationContext): readonly number[] {
-  const observation = context.observations[itemId];
-  if (observation?.status !== 'confirmed') return [];
-  const value: unknown = observation.value;
+function numbersOf(value: unknown): number[] {
   if (typeof value === 'number') return [value];
   if (Array.isArray(value)) return value.filter((item): item is number => typeof item === 'number');
   return [];
+}
+
+/**
+ * Values that code calculates from the observations (requirements.md 5.3): the median of the comparison counts
+ * (C3), the ratio of the review count to that median in percent (C1), and the days from the Instagram last post
+ * (D4) to its observation date. The median and the ratio exist only when the diagnosis itself makes the comparison
+ * (isComparable: enough stores and a non-zero count); the ratio is rounded to a whole percent (Math.round).
+ * Empty when the inputs are not confirmed or the median is zero.
+ */
+function calculatedFiguresFor(itemId: ObservationItemId, set: ObservationSet, rules: Rules): number[] {
+  const c3 = set.C3.status === 'confirmed' ? numbersOf(set.C3.value) : [];
+  const comparisonMedian = isComparable(c3, rules) ? median(c3) : undefined;
+  if (itemId === 'C3') return comparisonMedian === undefined ? [] : [comparisonMedian];
+  if (itemId === 'C1') {
+    const c1 = set.C1.status === 'confirmed' ? numbersOf(set.C1.value) : [];
+    const reviewCount = c1[0];
+    if (reviewCount === undefined || comparisonMedian === undefined || comparisonMedian === 0) return [];
+    return [Math.round((reviewCount * 100) / comparisonMedian)];
+  }
+  if (itemId === 'D4' && set.D4.status === 'confirmed') {
+    return [daysBetween(set.D4.value, set.D4.observedOn)];
+  }
+  return [];
+}
+
+/** Numbers that a claim may state: its observed numeric value, a count list element, or a calculated value. */
+function figuresAllowedFor(itemId: ObservationItemId, context: ValidationContext, rules: Rules): readonly number[] {
+  const observation = context.observations[itemId];
+  if (observation?.status !== 'confirmed') return [];
+  return [...numbersOf(observation.value), ...calculatedFiguresFor(itemId, context.observations, rules)];
+}
+
+/** Every date the observations hold: the D4 value (last post) and each confirmed observation date. */
+function observedDatesOf(set: ObservationSet): CalendarDate[] {
+  const dates: CalendarDate[] = [];
+  for (const id of OBSERVATION_ITEM_IDS) {
+    const observation = set[id];
+    if (observation.status === 'confirmed') dates.push(observation.observedOn);
+  }
+  if (set.D4.status === 'confirmed') dates.push(set.D4.value);
+  return dates;
+}
+
+/**
+ * Blanks out each date in the text that equals an observed date (year optional when written as month and day).
+ * Dates that match no observation are left in, so their digits are checked as figures.
+ */
+function withoutObservedDates(text: string, dates: readonly CalendarDate[]): string {
+  return text.replace(DATE_EXPRESSION, (whole: string, ...groups: (string | undefined)[]) => {
+    const [yearA, monthA, dayA, yearB, monthB, dayB] = groups;
+    const year = yearA ?? yearB;
+    const month = Number(monthA ?? monthB);
+    const day = Number(dayA ?? dayB);
+    const observed = dates.some((date) => {
+      const [observedYear, observedMonth, observedDay] = date.split('-').map(Number);
+      return observedMonth === month && observedDay === day && (year === undefined || Number(year) === observedYear);
+    });
+    return observed ? ' ' : whole;
+  });
 }
 
 function parseNumbers(text: string): number[] {
@@ -178,7 +241,7 @@ function checkFigures(claims: readonly Claim[], body: string, context: Validatio
   const violations: Violation[] = [];
   claims.forEach((claim, claimIndex) => {
     if (claim.figure === null) return;
-    const allowed = figuresAllowedFor(claim.itemId, context);
+    const allowed = figuresAllowedFor(claim.itemId, context, rules);
     if (!allowed.includes(claim.figure)) violations.push({ rule: 'figures', claimIndex });
   });
 
@@ -188,7 +251,8 @@ function checkFigures(claims: readonly Claim[], body: string, context: Validatio
     minMinutes,
     maxMinutes,
   ]);
-  const bodyText = bodyWithoutFixedElements(normalizeForChecks(body), fixedElementTexts(context, rules));
+  const withoutFixed = bodyWithoutFixedElements(normalizeForChecks(body), fixedElementTexts(context, rules));
+  const bodyText = withoutObservedDates(withoutFixed, observedDatesOf(context.observations));
   const found = [...parseNumbers(bodyText), ...parseKanjiFigures(bodyText)];
   if (found.some((number) => !stated.has(number))) {
     violations.push({ rule: 'figures' });

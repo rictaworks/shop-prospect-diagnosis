@@ -57,12 +57,18 @@ export interface WeeklyReportView {
   /** Retroactive records counted in this report (shown as their own row). */
   readonly retroactiveRecorded: number;
   readonly canConfirm: boolean;
+  /** False while the week is in progress or in the future: its report cannot be confirmed yet (requirements 9). */
+  readonly weekEnded: boolean;
   readonly confirmed: boolean;
   /** True after confirmation when the submitted summary failed the numeric check and was not saved. */
   readonly summaryDropped: boolean;
 }
 
-/** True when every count in the aggregates is zero (the week has no activity; no summary is made). */
+/**
+ * True when no event happened in the week (no registration, send, reply, meeting, stop, ...): the report is then
+ * all zero for activity and no summary is made (requirements 9). The end-of-week lead snapshot (leads by state,
+ * primary axis) is not activity: leads registered earlier are still counted there in a week with no events.
+ */
 export function isEmptyWeek(aggregates: WeeklyAggregates): boolean {
   const total = (value: unknown): number => {
     if (typeof value === 'number') return value;
@@ -71,7 +77,10 @@ export function isEmptyWeek(aggregates: WeeklyAggregates): boolean {
     }
     return 0;
   };
-  return total(aggregates) === 0;
+  const activity = Object.entries(aggregates)
+    .filter(([key]) => key !== 'leadsByState' && key !== 'primaryAxisCounts')
+    .map(([, value]) => value);
+  return total(activity) === 0;
 }
 
 const CountTable: FC<{
@@ -147,6 +156,7 @@ export const WeeklyReportPage: FC<{
 
       {report.confirmed ? <p class="weekly-notice">{t('weekly.confirmed')}</p> : null}
       {report.summaryDropped ? <p class="weekly-notice">{t('weekly.summaryDropped')}</p> : null}
+      {!isOwner && !report.weekEnded ? <p class="weekly-notice">{t('weekly.notEnded')}</p> : null}
 
       {aggregates === null ? (
         <section class="weekly-card">
