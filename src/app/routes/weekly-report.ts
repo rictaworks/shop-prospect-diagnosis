@@ -8,7 +8,6 @@ import { D1LeadRepository, type WeeklyReportRecord } from '../adapters/d1/leads'
 import type { D1Like } from '../adapters/d1/database';
 import type { AuthEnvironment } from '../auth/bindings';
 import { isSameOriginRequest } from '../auth/csrf';
-import { requireSession } from '../auth/session';
 import type { WeeklyNarrativeWriter } from '../../core/ports';
 import { type SummaryLimits, jstWeekStart, verifyWeeklySummary } from '../../core/weekly-report';
 import type { CalendarDate, WeeklyAggregates } from '../../core/types';
@@ -19,7 +18,7 @@ import { htmlDocument, type Shell } from '../views/render';
 import { StatusPage } from '../views/status';
 import { OwnerWeeklyLandingPage, WeeklyReportPage, type WeeklyReportView, isEmptyWeek } from '../views/weekly-report';
 import { SUMMARY_KEY_HEADER, SUMMARY_MODEL_HEADER } from '../static/byok-client';
-import { type AuthDeps, currentUser, nowJst, repositoryFor, shellOf } from './shared';
+import { type AuthDeps, currentUser, nowJst, repositoryFor, shellOf, sessionWithSidebar } from './shared';
 
 /**
  * Counts one rep's week (production: D1WeeklyAggregateSource). A failure must be thrown, never replaced by zeros.
@@ -109,7 +108,7 @@ export function createWeeklyReportRoutes(
   options: WeeklyReportOptions,
 ): Hono<AuthEnvironment> {
   const router = new Hono<AuthEnvironment>();
-  const session = requireSession(deps);
+  const session = sessionWithSidebar(deps);
 
   router.get('/workspaces/:id/weekly-report', session, async (c) => {
     const user = currentUser(c);

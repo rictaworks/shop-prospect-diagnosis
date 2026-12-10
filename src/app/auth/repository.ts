@@ -62,6 +62,10 @@ export class AuthRepository {
     return results;
   }
 
+  getUser(sub: string) {
+    return this.workspaces.getUser(sub);
+  }
+
   async getActiveMembership(workspaceId: string, sub: string): Promise<{ role: MembershipRole } | null> {
     return this.db
       .prepare('SELECT role FROM memberships WHERE workspace_id = ? AND user_sub = ? AND left_at IS NULL')

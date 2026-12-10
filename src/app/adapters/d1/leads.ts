@@ -311,6 +311,37 @@ export class D1LeadRepository {
   }
 
   /**
+   * Writes the lead status only while the stored state is still `expectedState`. Returns false (and writes nothing)
+   * when another actor moved the lead in the meantime, so a stale read never overwrites a newer state.
+   */
+  async updateLeadStatusIfState(
+    workspaceId: string,
+    leadId: string,
+    expectedState: string,
+    patch: LeadStatusPatch,
+  ): Promise<boolean> {
+    await this.requireLead(workspaceId, leadId);
+    const result = await this.db
+      .prepare(
+        `UPDATE leads SET state = ?, lock_until = ?, next_due_on = ?, dormant_count = ?
+         WHERE id = ? AND workspace_id = ? AND state = ?`,
+      )
+      .bind(
+        patch.state,
+        assertOptionalCalendarDate(patch.lockUntil, 'lockUntil'),
+        assertOptionalCalendarDate(patch.nextDueOn, 'nextDueOn'),
+        patch.dormantCount,
+        leadId,
+        workspaceId,
+        expectedState,
+      )
+      .run();
+    if (changesOf(result) !== 1) return false;
+    await sweepCancelledFollowUpNotices(this.db, workspaceId, leadId, formatJst(this.now())).run();
+    return true;
+  }
+
+  /**
    * Moves the lead to its stopped status and voids its unsent active drafts in ONE batch (6.3, 10): a draft prepared
    * before the stop must never be sent afterwards. Sent drafts are history and stay as they are. The cancelled
    * follow-up notices are read afterwards, outside the batch, so a notice failure never undoes the stop.

@@ -1,5 +1,6 @@
 // Recalculates the service fit of every lead in a workspace after the service definition changed (requirements 4.4, 4.5).
 // Only leads with a stored diagnosis are re-diagnosed. A lead whose diagnosis has expired keeps its stored result.
+import { applyServiceFitChange } from '../../core/lead-evaluation';
 import { type DiagnoseOutcome, diagnose } from '../../core/diagnose';
 import type { Rules } from '../../core/config';
 import type { Instant, ServiceCatalog } from '../../core/types';
@@ -42,6 +43,17 @@ export async function recalculateServiceFit(
       diagnosis: outcome.diagnosis,
       createdAt: input.createdAt,
     });
+    // 6.1: a NotFit lead returns to Candidate when the catalog changes, and a Candidate that is now not fit becomes NotFit.
+    // The write is conditional on the state read above: a lead another user moved meanwhile keeps its newer state.
+    const next = applyServiceFitChange({ lead, diagnosis: outcome, now: input.createdAt, rules: input.rules });
+    if (next.state !== lead.state) {
+      await repos.leads.updateLeadStatusIfState(input.workspaceId, lead.id, lead.state, {
+        state: next.state,
+        lockUntil: next.lockUntil,
+        nextDueOn: next.nextDueOn,
+        dormantCount: next.dormantCount,
+      });
+    }
     recalculated += 1;
   }
   return { recalculated, skipped };

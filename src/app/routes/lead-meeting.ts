@@ -20,9 +20,8 @@ import type { D1Like } from '../adapters/d1/database';
 import { D1LeadRepository } from '../adapters/d1/leads';
 import { recordMetricEvent, type MetricEvent } from '../adapters/d1/metrics';
 import type { AuthEnvironment } from '../auth/bindings';
-import { requireSession } from '../auth/session';
 import { detailUrl, guardRepAction, pageFailure, transitionFailure } from './lead-flow';
-import { type AuthDeps, nowJst } from './shared';
+import { type AuthDeps, nowJst, sessionWithSidebar } from './shared';
 
 const RULES: Rules = loadRules(rawRules);
 const CALENDAR_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -56,7 +55,7 @@ function parseOutcome(form: Record<string, unknown>): MeetingOutcome | null {
 
 export function createLeadMeetingRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
   const router = new Hono<AuthEnvironment>();
-  const session = requireSession(deps);
+  const session = sessionWithSidebar(deps);
 
   /** Primary axis of the stored diagnosis, for the measurement events. Null when there is none to cite. */
   async function primaryAxisOf(repo: D1LeadRepository, workspaceId: string, leadId: string): Promise<Axis | null> {

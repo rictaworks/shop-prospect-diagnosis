@@ -338,6 +338,108 @@ describe('service definition change recalculates fit (4.5)', () => {
   });
 });
 
+describe('service definition change moves NotFit and Candidate leads (4.5, 6.1)', () => {
+  // A lead in `state` with the observations the core tests use (fit under discovery when D3 is "no").
+  function seedStateLead(ws: string, state: string): void {
+    db.prepare("INSERT OR IGNORE INTO stores (normalized_url) VALUES ('https://shop.example.jp/')").run();
+    db.prepare(
+      "INSERT INTO workspace_store_profiles (workspace_id, store_url, trade_name, industry, municipality) VALUES (?, 'https://shop.example.jp/', 'Test Salon', 'hair_salon', 'Test City')",
+    ).run(ws);
+    db.prepare(
+      'INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash) VALUES (?, ?, ?, ?, ?, ?)',
+    ).run('lead-1', ws, 'https://shop.example.jp/', 'rep-1', state, 'hash-1');
+    const values: Record<string, unknown> = {
+      E1: 'no',
+      E2: 'no',
+      E3: 'no',
+      D1: 'no',
+      D2: 20,
+      D3: 'no',
+      C1: 90,
+      C2: 5,
+      C3: [80, 100],
+      A1: 'yes',
+      A2: 'yes',
+      A3: 'yes',
+      R1: 'yes',
+      M1: 'store_site',
+      M2: 'yes',
+      M3: 'no',
+      D4: '2026-12-01',
+    };
+    const observe = db.prepare(
+      'INSERT INTO observations (id, lead_id, item_id, value, evidence_url, observed_on) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    for (const [itemId, value] of Object.entries(values)) {
+      observe.run(`o-${itemId}`, 'lead-1', itemId, JSON.stringify(value), 'https://shop.example.jp/', '2026-12-08');
+    }
+    // A stored diagnosis is what the recalculation re-judges; the stored fit is replaced, so its value here is only a placeholder.
+    db.prepare(
+      "INSERT INTO diagnoses (id, lead_id, axis_severities, primary_axis, fit, valid_until, created_at) VALUES ('d-1', 'lead-1', ?, 'discovery', 'fit', '2026-12-31', '2026-12-09T09:00:00+09:00')",
+    ).run(JSON.stringify({ industry: 'hair_salon', diagnosedOn: '2026-12-09', axes: {} }));
+  }
+
+  const leadState = (): unknown =>
+    (db.prepare("SELECT state FROM leads WHERE id = 'lead-1'").get() as { state: string }).state;
+
+  it('a NotFit lead returns to Candidate when the new definition makes it fit', async () => {
+    const { owner, ws } = await setupTeam();
+    seedStateLead(ws, 'NotFit');
+    const res = await postForm(
+      app(),
+      env,
+      `${settingsPath(ws)}/service`,
+      { enabled_discovery: 'on', priority_discovery: '1' },
+      { cookie: owner },
+    );
+    expect(res.status).toBe(303);
+    expect(leadState()).toBe('Candidate');
+  });
+
+  it('a Candidate becomes NotFit when the new definition makes it not fit', async () => {
+    const { owner, ws } = await setupTeam();
+    seedStateLead(ws, 'Candidate');
+    // Action only: no axis the lead has a main issue on can be resolved, so the diagnosis is not fit.
+    const res = await postForm(
+      app(),
+      env,
+      `${settingsPath(ws)}/service`,
+      { enabled_action: 'on', priority_action: '1' },
+      { cookie: owner },
+    );
+    expect(res.status).toBe(303);
+    expect(leadState()).toBe('NotFit');
+  });
+
+  it('a NotFit lead that stays not fit ends in NotFit, and a Ready lead is left alone', async () => {
+    const { owner, ws } = await setupTeam();
+    seedStateLead(ws, 'NotFit');
+    const res = await postForm(
+      app(),
+      env,
+      `${settingsPath(ws)}/service`,
+      { enabled_action: 'on', priority_action: '1' },
+      { cookie: owner },
+    );
+    expect(res.status).toBe(303);
+    expect(leadState()).toBe('NotFit');
+  });
+
+  it('keeps a Ready lead in Ready when the definition changes', async () => {
+    const { owner, ws } = await setupTeam();
+    seedStateLead(ws, 'Ready');
+    const res = await postForm(
+      app(),
+      env,
+      `${settingsPath(ws)}/service`,
+      { enabled_action: 'on', priority_action: '1' },
+      { cookie: owner },
+    );
+    expect(res.status).toBe(303);
+    expect(leadState()).toBe('Ready');
+  });
+});
+
 describe('sender profile (Owner)', () => {
   const valid = {
     business_name: 'Shop Support Co',
