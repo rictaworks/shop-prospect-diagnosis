@@ -110,18 +110,25 @@ export class D1WeeklyAggregateSource {
     const weekEnd = startOfDay(addDays(weekStart, 7));
     const { results } = await this.db
       .prepare(
-        `SELECT l.id, l.state,
+        `SELECT l.id,
+           (SELECT h.state FROM lead_state_history h WHERE h.lead_id = l.id AND julianday(h.changed_at) < julianday(?1)
+            ORDER BY h.changed_at DESC, h.rowid DESC LIMIT 1) AS state,
            (SELECT d.primary_axis FROM diagnoses d WHERE d.lead_id = l.id AND julianday(d.created_at) < julianday(?1)
             ORDER BY d.created_at DESC, d.id DESC LIMIT 1) AS primary_axis
          FROM leads l WHERE l.workspace_id = ?2 AND l.rep_sub = ?3 AND julianday(l.recorded_at) < julianday(?1)`,
       )
       .bind(weekEnd, workspaceId, repSub)
-      .all<{ id: string; state: LeadState; primary_axis: string | null }>();
-    return results.map((row) => ({
-      leadId: row.id,
-      state: row.state,
-      primaryAxis: row.primary_axis === null ? null : (axisFromDb(row.primary_axis) satisfies Axis),
-    }));
+      .all<{ id: string; state: LeadState | null; primary_axis: string | null }>();
+    return results.map((row) => {
+      // The state stored at the end of the week (requirements 9). Every write path records a history row, so a lead
+      // without one is a data error: it is refused rather than counted with a guessed state.
+      if (row.state === null) throw new TypeError(`lead_state_history_missing:${row.id}`);
+      return {
+        leadId: row.id,
+        state: row.state,
+        primaryAxis: row.primary_axis === null ? null : (axisFromDb(row.primary_axis) satisfies Axis),
+      };
+    });
   }
 
   private async registrations(workspaceId: string, repSub: string): Promise<WeeklyEventRecord[]> {
@@ -154,18 +161,30 @@ export class D1WeeklyAggregateSource {
     });
   }
 
-  // Exclusion and not-fit reasons live in the measurement events (system-stamped: occurred = recorded).
+  // Eligibility and fit judgements, exclusion and not-fit reasons live in the measurement events
+  // (system-stamped: occurred = recorded). Each judgement is recorded once per change (recordJudgements).
   private async metricReasons(workspaceId: string, repSub: string): Promise<WeeklyEventRecord[]> {
     const { results } = await this.db
       .prepare(
         `SELECT m.lead_id, m.name, m.payload, m.occurred_at FROM metric_events m JOIN leads l ON l.id = m.lead_id
-         WHERE l.workspace_id = ? AND l.rep_sub = ? AND m.name IN ('excluded', 'not_fit')`,
+         WHERE l.workspace_id = ? AND l.rep_sub = ? AND m.name IN ('eligible', 'excluded', 'fit', 'not_fit')`,
       )
       .bind(workspaceId, repSub)
       .all<{ lead_id: string; name: string; payload: string; occurred_at: string }>();
     return results.map((row): WeeklyEventRecord => {
-      const reason = reasonOf(row.payload);
       const base = { leadId: row.lead_id, occurredAt: row.occurred_at, recordedAt: row.occurred_at };
+      if (row.name === 'eligible') {
+        return {
+          ...base,
+          payload: { kind: 'lead', event: { type: 'eligibility_evaluated', result: { status: 'eligible' } } },
+        };
+      }
+      if (row.name === 'fit') {
+        const primaryAxis = (JSON.parse(row.payload) as { primaryAxis?: unknown }).primaryAxis;
+        if (!isAxis(primaryAxis)) throw new TypeError('metric_event:invalid_axis');
+        return { ...base, payload: { kind: 'diagnosed', fit: { status: 'fit', primaryAxis } } };
+      }
+      const reason = reasonOf(row.payload);
       if (row.name === 'excluded') {
         if (!isExclusionReason(reason)) throw new TypeError('metric_event:invalid_reason');
         return {

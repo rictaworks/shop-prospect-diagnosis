@@ -211,6 +211,8 @@ export const WeeklyReportPage: FC<{
               headers={[t('weekly.col.step'), t('weekly.col.count')]}
               rows={[
                 { label: t('weekly.row.newLeads'), count: aggregates.newLeads },
+                { label: t('weekly.row.eligible'), count: aggregates.eligible },
+                { label: t('weekly.row.fit'), count: aggregates.fit },
                 { label: t('weekly.row.hqRoute'), count: aggregates.hqRoute },
                 {
                   label: t('weekly.row.sent'),

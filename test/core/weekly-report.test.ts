@@ -332,3 +332,34 @@ describe('isWeekEnded (requirements 9: only a week that ended at Sunday 24:00 JS
     expect(() => isWeekEnded('2026-12-08', '2026-12-20T09:00:00+09:00')).toThrow(WeeklyReportError);
   });
 });
+
+describe('buildWeeklyReport: eligible and fit judgements (issue #71, Pipeline rows)', () => {
+  it('counts an eligible judgement as Eligible and a fit diagnosis as Fit, not as not-fit', () => {
+    const aggregates = aggregatesOf([
+      ev('2026-12-08T10:00:00+09:00', { kind: 'lead', event: { type: 'eligibility_evaluated', result: { status: 'eligible' } } }),
+      ev('2026-12-08T10:00:00+09:00', { kind: 'diagnosed', fit: { status: 'fit', primaryAxis: 'discovery' } }),
+    ]);
+    expect(aggregates.eligible).toBe(1);
+    expect(aggregates.fit).toBe(1);
+    expect(aggregates.hqRoute).toBe(0);
+    expect(aggregates.notFitByReason).toEqual({ minor_issue: 0, no_candidate: 0 });
+  });
+
+  it('counts Eligible and Fit only in the week of the event, and an excluded lead as not eligible', () => {
+    const aggregates = aggregatesOf([
+      ev('2026-12-14T00:00:00+09:00', { kind: 'lead', event: { type: 'eligibility_evaluated', result: { status: 'eligible' } } }),
+      ev('2026-12-08T10:00:00+09:00', {
+        kind: 'lead',
+        event: { type: 'eligibility_evaluated', result: { status: 'excluded', reason: 'duplicate' } },
+      }),
+    ]);
+    expect(aggregates.eligible).toBe(0);
+    expect(aggregates.fit).toBe(0);
+  });
+
+  it('is all zero for eligible and fit in a week without activity', () => {
+    const aggregates = aggregatesOf([]);
+    expect(aggregates.eligible).toBe(0);
+    expect(aggregates.fit).toBe(0);
+  });
+});

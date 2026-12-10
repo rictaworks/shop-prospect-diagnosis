@@ -160,6 +160,8 @@ function zeroed<K extends string>(keys: readonly K[]): Record<K, number> {
 function createCounts() {
   return {
     newLeads: 0,
+    eligible: 0,
+    fit: 0,
     excludedByReason: zeroed(ELIGIBILITY_EXCLUSION_REASONS),
     hqRoute: 0,
     notFitByReason: zeroed(['minor_issue', 'no_candidate'] as const),
@@ -185,12 +187,14 @@ function applyPayload(counts: Counts, payload: WeeklyPayload): void {
     return;
   }
   if (payload.kind === 'diagnosed') {
+    if (payload.fit.status === 'fit') counts.fit += 1;
     if (payload.fit.status === 'not_fit') counts.notFitByReason[payload.fit.reason] += 1;
     return;
   }
   const event = payload.event;
   switch (event.type) {
     case 'eligibility_evaluated':
+      if (event.result.status === 'eligible') counts.eligible += 1;
       if (event.result.status === 'excluded') counts.excludedByReason[event.result.reason] += 1;
       if (event.result.status === 'hq_route') counts.hqRoute += 1;
       return;

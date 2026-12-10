@@ -204,6 +204,13 @@ describe('GET /workspaces/:id/weekly-report (Rep, own draft)', () => {
     expect(html).toContain('2026-12-13');
     expect(countOf(html, en['weekly.row.newLeads'])).toBe('5');
     expect(countOf(html, en['weekly.row.sent'])).toBe('3');
+    // Issue #71: the Pipeline lists Eligible and Fit between New leads and Sent.
+    expect(countOf(html, en['weekly.row.eligible'])).not.toBeNull();
+    expect(countOf(html, en['weekly.row.fit'])).not.toBeNull();
+    const at = (label: string) => html.indexOf(`>${label}<`);
+    expect(at(en['weekly.row.newLeads'])).toBeLessThan(at(en['weekly.row.eligible']));
+    expect(at(en['weekly.row.eligible'])).toBeLessThan(at(en['weekly.row.fit']));
+    expect(at(en['weekly.row.fit'])).toBeLessThan(at(en['weekly.row.sent']));
     expect(html).toContain(en['weekly.confirm']);
     expect(html).toContain(en['weekly.statusDraft']);
     expect(html).not.toMatch(/\sstyle=/);
