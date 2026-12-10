@@ -82,7 +82,7 @@ describe('admin routes in development', () => {
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain('2026-12-10T09:01:00+09:00');
-    expect(html).toContain('Stop request page');
+    expect(html).toContain('Stop contact page');
     expect(html).toContain('Reply classification');
     expect(html).not.toMatch(/token|@|\d{2,4}-\d{2,4}-\d{4}/i);
   });

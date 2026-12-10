@@ -1,12 +1,12 @@
 {
   "app.name": "Developer console",
-  "nav.stops": "Stop audit",
+  "nav.stops": "Stop list audit",
   "nav.incidents": "Incident lookup",
   "footer.readOnly": "Read-only console. No leads, observations or message text can be edited here.",
-  "stops.title": "Stop audit",
+  "stops.title": "Stop list audit",
   "stops.totals.heading": "Totals by source",
   "stops.daily.heading": "Entries by day (JST)",
-  "stops.empty": "No stop entries yet.",
+  "stops.empty": "No Stop list entries yet.",
   "incidents.title": "Incident lookup",
   "incidents.form.label": "Request ID",
   "incidents.form.submit": "Look up",
@@ -30,6 +30,6 @@
   "table.status": "HTTP status",
   "table.durationMs": "Duration (ms)",
   "table.name": "Name",
-  "source.opt_out_page": "Stop request page",
+  "source.opt_out_page": "Stop contact page",
   "source.reply": "Reply classification"
 }

@@ -281,14 +281,14 @@ describe('development bypass and production', () => {
     }
     const html = await (await getPage(app(), testEnv(db, { APP_ENV: 'production', DEV_AUTH_AS: 'rep' }), '/login')).text();
     expect(html).not.toContain('DEV_AUTH_AS');
-    expect(html).not.toContain('Development rep');
+    expect(html).not.toContain('Development sales rep');
     expect(html).not.toContain('development-rep');
   });
 
   it('authenticates as the development rep when DEV_AUTH_AS=rep and shows the rep name', async () => {
     const res = await getPage(app(), testEnv(db, { APP_ENV: 'development', DEV_AUTH_AS: 'rep' }), '/workspaces');
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain('Development rep');
+    expect(await res.text()).toContain('Development sales rep');
   });
 
   it('fails explicitly (500) on an unknown DEV_AUTH_AS in development', async () => {

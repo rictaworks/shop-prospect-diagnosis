@@ -51,7 +51,7 @@ test('confirming everything makes it eligible, diagnosed (Discovery high, fits) 
   await saveObservations(page);
   const eligibility = page.locator('.status-eligible');
   await expect(eligibility).toHaveText('Eligible');
-  await expect(page.getByText('The main issue fits this service.')).toBeVisible();
+  await expect(page.getByText('The primary issue fits this service.')).toBeVisible();
   await expect(page.getByText('Valid until')).toBeVisible();
   const channels = page.getByRole('heading', { name: 'Available channels' }).locator('xpath=ancestor::section');
   await expect(channels).toContainText('Email');
