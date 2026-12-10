@@ -11,5 +11,15 @@
   "error.internal.title": "Something went wrong",
   "error.internal.body": "An unexpected error occurred. Please try again later.",
   "error.requestId": "Request ID",
-  "error.backHome": "Go to dashboard"
+  "error.backHome": "Go to dashboard",
+  "optOut.document.title": "Stop contact",
+  "optOut.heading": "Stop contact",
+  "optOut.intro": "Press the button below and the sender will not contact your store again. No name, contact details or reason is needed.",
+  "optOut.securityCheck": "Security check",
+  "optOut.submit": "Stop contact",
+  "optOut.error.verification": "The security check did not complete. Please try again.",
+  "optOut.done.title": "Stop request received",
+  "optOut.done.body": "The sender will not contact your store again. You can close this page.",
+  "optOut.footer.questions": "Questions:",
+  "optOut.footer.email": "info@rictaworks.jp"
 }

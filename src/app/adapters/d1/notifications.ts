@@ -1,7 +1,7 @@
 // In-app notifications (requirements 6.2, 4.5, 10, 6.3). A row is a closed kind, the lead it
 // concerns, the recipient and a due date. There is no free text and no personal data (11.4);
 // screen text is rendered from i18n by kind. All reads and writes are scoped to a workspace (2).
-// UNIQUE (lead_id, kind, due_on) makes repeated daily runs idempotent.
+// UNIQUE (lead_id, kind, due_on, user_sub) makes repeated daily runs idempotent and allows one row per recipient.
 import type { CalendarDate, Instant } from '../../../core/types';
 import { type D1Like, NotInWorkspaceError, assertCalendarDate, assertJstInstant } from './database';
 
@@ -44,7 +44,7 @@ export class D1NotificationRepository {
   constructor(private readonly db: D1Like) {}
 
   /**
-   * Creates a notification. Returns false when the same (lead, kind, due date) already exists.
+   * Creates a notification. Returns false when the same (lead, kind, due date, recipient) already exists.
    * The lead must belong to the workspace; otherwise the write is refused.
    */
   async create(input: NewNotification): Promise<boolean> {
@@ -62,7 +62,7 @@ export class D1NotificationRepository {
       .prepare(
         `INSERT INTO notifications (id, workspace_id, user_sub, kind, lead_id, due_on, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (lead_id, kind, due_on) DO NOTHING
+         ON CONFLICT (lead_id, kind, due_on, user_sub) DO NOTHING
          RETURNING id`,
       )
       .bind(input.id, input.workspaceId, input.userSub, input.kind, input.leadId, dueOn, createdAt)

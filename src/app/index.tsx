@@ -4,6 +4,7 @@ import { raw } from 'hono/html';
 import { NONCE, secureHeaders } from 'hono/secure-headers';
 import { handleScheduled, type ScheduledController } from './scheduled';
 import { type AppEnvironment, type Bindings, resolveAnalyticsToken, resolveAppEnv, resolveCurrentUser } from './env';
+import { createOptOutRoutes } from './routes/opt-out';
 import { requestLogger } from './logger';
 import { t } from './i18n';
 import { ErrorPage } from './views/errors';
@@ -42,6 +43,9 @@ app.use('*', async (c, next) => {
   c.set('user', resolveCurrentUser(appEnv));
   await next();
 });
+
+// Public stop-contact page (F10). No login; Turnstile is verified server-side and fails closed.
+app.route('/', createOptOutRoutes({}));
 
 app.notFound((c) =>
   c.html(

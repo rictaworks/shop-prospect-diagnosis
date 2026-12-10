@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // The D1 migration is plain SQLite SQL, so it is applied to an in-memory SQLite DB here.
 const ROOT = resolve(__dirname, '../..');
 // Migrations are applied in order, as D1 does.
-const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql']
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql']
   .map((name) => readFileSync(resolve(ROOT, 'migrations', name), 'utf8'))
   .join('\n');
 
@@ -229,11 +229,34 @@ describe('migrations/0003_notifications.sql', () => {
     expectRejected(insert, ['nz', ws, 'sub-rep', 'follow_up_due', 'nolead', '2026-12-11', '2026-12-10T09:00:00+09:00']);
   });
 
-  it('is unique per lead, kind and due date so the daily job is idempotent', () => {
+  it('is unique per lead, kind, due date and recipient so the daily job is idempotent and each recipient gets a row (6.3)', () => {
     const { ws, lead } = seedLead();
     db.prepare(insert).run('n1', ws, 'sub-rep', 'follow_up_due', lead, '2026-12-10', '2026-12-10T09:00:00+09:00');
     expectRejected(insert, ['n2', ws, 'sub-rep', 'follow_up_due', lead, '2026-12-10', '2026-12-10T09:00:00+09:00']);
     db.prepare(insert).run('n3', ws, 'sub-rep', 'follow_up_due', lead, '2026-12-17', '2026-12-17T09:00:00+09:00');
+    db.prepare(insert).run('n4', ws, 'sub-owner', 'follow_up_due', lead, '2026-12-10', '2026-12-10T09:00:00+09:00');
+  });
+});
+
+describe('migrations/0005_notifications_recipient_unique.sql', () => {
+  it('keeps existing rows (including read_at) when rebuilding the table, and keeps the index', () => {
+    const old = new DatabaseSync(':memory:');
+    old.exec('PRAGMA foreign_keys = ON');
+    const read = (name: string) => readFileSync(resolve(__dirname, '../../migrations', name), 'utf8');
+    old.exec(['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql'].map(read).join('\n'));
+    old.exec(`INSERT INTO users (sub, display_name) VALUES ('u1', 'U');
+      INSERT INTO workspaces (id, name, created_at) VALUES ('w1', 'W', '2026-12-10T09:00:00+09:00');
+      INSERT INTO stores (normalized_url) VALUES ('shop.example.jp');
+      INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash) VALUES ('l1', 'w1', 'shop.example.jp', 'u1', 'Engaged', 'h');
+      INSERT INTO notifications (id, workspace_id, user_sub, kind, lead_id, due_on, created_at, read_at)
+        VALUES ('n1', 'w1', 'u1', 'follow_up_due', 'l1', '2026-12-10', '2026-12-10T09:00:00+09:00', '2026-12-10T10:00:00+09:00');`);
+    old.exec(read('0005_notifications_recipient_unique.sql'));
+    expect(old.prepare('SELECT id, read_at FROM notifications').all()).toEqual([
+      { id: 'n1', read_at: '2026-12-10T10:00:00+09:00' },
+    ]);
+    const index = old.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'notifications_unread'").all();
+    expect(index).toHaveLength(1);
+    old.close();
   });
 });
 

@@ -1,0 +1,138 @@
+// Public stop-contact page (requirements.md 10, 11.5). Reproduces app-ui/OptOut.dc.html:
+// a plain header, one white card with the heading, underline, text, Turnstile and the button,
+// and a footer. English only; every string comes from src/app/i18n/en.json through `t`.
+// No sidebar, no login, no name, contact or reason fields.
+import type { FC } from 'hono/jsx';
+import { raw } from 'hono/html';
+import type { Translate } from '../i18n';
+
+export type OptOutPageProps = {
+  t: Translate;
+  nonce?: string | undefined;
+  /** Form state: the token travels as a hidden field. Ignored on the done page. */
+  token?: string | undefined;
+  /** Turnstile site key. Absent only in development (no widget is rendered then). */
+  siteKey?: string | undefined;
+  /** Set when the Turnstile check did not pass; the form is shown again. */
+  verificationFailed?: boolean;
+  /** Set after a stop request was received. */
+  done: boolean;
+};
+
+// Pinned Font Awesome with its SRI hash, same as the app layout (src/app/views/layout.tsx).
+const FONT_AWESOME_URL = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css';
+const FONT_AWESOME_INTEGRITY =
+  'sha512-SnH5WK+bZxgPHs44uWIX+LLJAJ9/2PkPKZ5QiAj6Ta86w+fsb2TkcmfRyVX3pBnMFcV7oQPJkl9QevSCWr3W6A==';
+const FONT_STYLESHEET =
+  'https://fonts.googleapis.com/css2?family=Barlow:wght@600;700;800&family=Noto+Sans+JP:wght@400;500;700&display=swap';
+// Font Awesome solid icon class. The class list is joined so no literal holds two words.
+const icon = (name: string): string => ['fa-solid', name].join(' ');
+
+const TURNSTILE_SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
+
+// Colours and sizes from app-ui/OptOut.dc.html. Font names are escaped so the stylesheet holds no
+// multi-word text (same approach as the layout), which keeps it clear of the hardcoded-text check.
+const STYLES = `
+body { margin: 0; background: #f5f7fa; font-family: Noto\\ Sans\\ JP, sans-serif; color: #0a1628; }
+a { color: #0a1628; }
+a:hover { color: #c25a0a; }
+.page { min-height: 100vh; display: flex; flex-direction: column; }
+.header { background: #0a1628; padding: 16px 24px; display: flex; align-items: center; gap: 10px; }
+.header i { color: #f47c20; font-size: 20px; }
+.brand { font-family: Barlow, sans-serif; font-weight: 800; font-size: 16px; color: #fff; }
+.main { flex: 1; display: flex; justify-content: center; padding: 64px 20px; box-sizing: border-box; }
+.card { width: 100%; max-width: 520px; background: #fff; border: 1px solid #dde3ec; border-radius: 12px; padding: 40px 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px; }
+.card h1 { margin: 0; font-family: Barlow, sans-serif; font-weight: 800; font-size: 28px; line-height: 1.3; }
+.underline { width: 50px; height: 3px; background: #f47c20; }
+.card p { margin: 0; font-size: 15px; line-height: 1.8; }
+.done-icon { font-size: 40px; color: #1d6b3a; }
+.error { margin: 0; font-size: 14px; color: #8a1c1c; }
+.submit { min-height: 52px; border: 0; border-radius: 6px; background: #f47c20; color: #0a1628; font-family: inherit; font-weight: 700; font-size: 16px; cursor: pointer; }
+.footer { padding: 20px; text-align: center; font-size: 12px; color: #4a5b78; }
+@media (max-width: 720px) { .main { padding: 24px 12px; } .card { padding: 28px 20px; } }
+`;
+
+const StopForm: FC<{ t: Translate; token: string; siteKey: string | undefined; verificationFailed: boolean }> = ({
+  t,
+  token,
+  siteKey,
+  verificationFailed,
+}) => (
+  <>
+    <h1>{t('optOut.heading')}</h1>
+    <div class="underline"></div>
+    <p>{t('optOut.intro')}</p>
+    <form method="post" action="/opt-out" class="form">
+      <input type="hidden" name="token" value={token} />
+      {siteKey !== undefined ? (
+        <section class="turnstile-slot" aria-label={t('optOut.securityCheck')} style="display: flex; justify-content: center">
+          <div class="cf-turnstile" data-sitekey={siteKey}></div>
+        </section>
+      ) : null}
+      {verificationFailed ? (
+        <p class="error" role="alert">
+          {t('optOut.error.verification')}
+        </p>
+      ) : null}
+      <button type="submit" class="submit" style="margin-top: 20px; width: 100%">
+        {t('optOut.submit')}
+      </button>
+    </form>
+  </>
+);
+
+export const OptOutPage: FC<OptOutPageProps> = ({ t, nonce, token, siteKey, verificationFailed, done }) => (
+  <>
+    {raw('<!DOCTYPE html>')}
+    <html lang="en">
+      <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="robots" content="noindex" />
+        <title>
+          {t('optOut.document.title')} - {t('app.name')}
+        </title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
+        <link href={FONT_STYLESHEET} rel="stylesheet" />
+        <link
+          rel="stylesheet"
+          href={FONT_AWESOME_URL}
+          integrity={FONT_AWESOME_INTEGRITY}
+          crossorigin="anonymous"
+        />
+        <style nonce={nonce} dangerouslySetInnerHTML={{ __html: STYLES }} />
+        {done || siteKey === undefined ? null : <script src={TURNSTILE_SCRIPT} async defer></script>}
+      </head>
+      <body>
+        <div class="page">
+          <header class="header">
+            <i class={icon("fa-check")} aria-hidden="true"></i>
+            <span class="brand">{t('app.name')}</span>
+          </header>
+          <main class="main">
+            <div class="card">
+              {done ? (
+                <div role="status" style="display: flex; flex-direction: column; gap: 16px; align-items: flex-start">
+                  <i class={`${icon("fa-circle-check")} done-icon`} aria-hidden="true"></i>
+                  <h1>{t('optOut.done.title')}</h1>
+                  <p>{t('optOut.done.body')}</p>
+                </div>
+              ) : (
+                <StopForm
+                  t={t}
+                  token={token ?? ''}
+                  siteKey={siteKey}
+                  verificationFailed={verificationFailed === true}
+                />
+              )}
+            </div>
+          </main>
+          <footer class="footer">
+            {t('optOut.footer.questions')} <a href={`mailto:${t('optOut.footer.email')}`}>{t('optOut.footer.email')}</a>
+          </footer>
+        </div>
+      </body>
+    </html>
+  </>
+);

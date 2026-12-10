@@ -12,7 +12,7 @@ import type { Diagnosis } from '../../src/core/types';
 // Requirements 4.5 (diagnosis expiry), 6.2 (dormant, duplicate lock, daily JST judgement, idempotency),
 // 11.1 (Cron Triggers). The clock is the event's scheduledTime, never Date.now().
 
-const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql']
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql']
   .map((name) => readFileSync(resolve(__dirname, '../../migrations', name), 'utf8'))
   .join('\n');
 

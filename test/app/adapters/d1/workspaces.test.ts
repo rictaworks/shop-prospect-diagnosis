@@ -6,7 +6,7 @@ import type { D1Like, D1Statement } from '../../../../src/app/adapters/d1/databa
 import { D1WorkspaceRepository } from '../../../../src/app/adapters/d1/workspaces';
 
 // Requirements 2 (roles, workspace isolation), 11.4 (personal data), 12 (ER).
-const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql']
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql']
   .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
   .join('\n');
 
@@ -168,5 +168,21 @@ describe('D1WorkspaceRepository', () => {
       (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => `${table}.${c.name}`),
     );
     expect(columns.filter((c) => /email|phone|tel|reply|body|memo|note/i.test(c))).toEqual([]);
+  });
+
+});
+
+describe('D1WorkspaceRepository.listOwnerSubs', () => {
+  it('returns the active Owners of the workspace only', async () => {
+    const at = '2026-12-10T09:00:00+09:00';
+    await repo.createWorkspace({ id: 'wo-1', name: 'A', createdAt: at });
+    await repo.createWorkspace({ id: 'wo-2', name: 'B', createdAt: at });
+    for (const sub of ['o1', 'o2', 'r1', 'o3']) await repo.upsertUser({ sub, displayName: sub });
+    await repo.addMembership({ id: 'mo1', workspaceId: 'wo-1', userSub: 'o1', role: 'Owner', joinedAt: at });
+    await repo.addMembership({ id: 'mo2', workspaceId: 'wo-1', userSub: 'o2', role: 'Owner', joinedAt: at });
+    await repo.addMembership({ id: 'mr1', workspaceId: 'wo-1', userSub: 'r1', role: 'Rep', joinedAt: at });
+    await repo.addMembership({ id: 'mo3', workspaceId: 'wo-2', userSub: 'o3', role: 'Owner', joinedAt: at });
+    await repo.leaveWorkspace('wo-1', 'o2', at);
+    expect(await repo.listOwnerSubs('wo-1')).toEqual(['o1']);
   });
 });

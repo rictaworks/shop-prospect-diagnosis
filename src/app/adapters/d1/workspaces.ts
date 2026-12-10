@@ -107,6 +107,17 @@ export class D1WorkspaceRepository {
       .run();
   }
 
+  /** User subs of the active Owners of a workspace, in join order. */
+  async listOwnerSubs(workspaceId: string): Promise<string[]> {
+    const { results } = await this.db
+      .prepare(
+        "SELECT user_sub FROM memberships WHERE workspace_id = ? AND role = 'Owner' AND left_at IS NULL ORDER BY joined_at, id",
+      )
+      .bind(workspaceId)
+      .all<{ user_sub: string }>();
+    return results.map((row) => row.user_sub);
+  }
+
   async listActiveMemberships(userSub: string): Promise<MembershipRecord[]> {
     const { results } = await this.db
       .prepare(
