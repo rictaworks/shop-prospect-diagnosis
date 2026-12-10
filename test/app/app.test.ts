@@ -1,0 +1,120 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import worker from '../../src/app/index';
+
+// Calls the Worker's fetch handler directly with a test environment.
+const app = {
+  request: (path: string, init: RequestInit, env: Record<string, string>) =>
+    worker.fetch(new Request(`http://localhost${path}`, init), env as never, {} as ExecutionContext),
+};
+
+const DEV_ENV = { APP_ENV: 'development' };
+const PROD_ENV = { APP_ENV: 'production' };
+const TOKEN = '0123456789abcdef0123456789abcdef';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+function captureLogs() {
+  const out: string[] = [];
+  const err: string[] = [];
+  vi.spyOn(console, 'log').mockImplementation((line: unknown) => {
+    out.push(String(line));
+  });
+  vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
+    err.push(String(line));
+  });
+  return { out, err };
+}
+
+describe('App Worker: layout and 404 page', () => {
+  it('returns 404 HTML in UTF-8 with the English document language', async () => {
+    const res = await app.request('/no-such-page', {}, DEV_ENV);
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toMatch(/text\/html; ?charset=UTF-8/i);
+    const html = await res.text();
+    expect(html).toContain('<html lang="en"');
+    expect(html).toContain('<meta charset="UTF-8"');
+  });
+
+  it('renders the app-ui sidebar items in order with Font Awesome icons', async () => {
+    const html = await (await app.request('/no-such-page', {}, PROD_ENV)).text();
+    const order = ['Dashboard', 'Leads', 'Weekly report', 'Settings'].map((label) => html.indexOf(label));
+    expect(order.every((i) => i > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(html).toContain('font-awesome');
+    expect(html).toContain('fa-solid');
+  });
+
+  it('uses the app-ui tokens and the Barlow and Noto Sans JP fonts', async () => {
+    const html = await (await app.request('/no-such-page', {}, PROD_ENV)).text();
+    expect(html).toContain('#0a1628');
+    expect(html).toContain('#f5f7fa');
+    expect(html).toContain('#f47c20');
+    expect(html).toContain('Barlow');
+    expect(html).toContain('Noto+Sans+JP');
+  });
+
+  it('contains no emoji and no native dialog calls in the page', async () => {
+    const html = await (await app.request('/no-such-page', {}, PROD_ENV)).text();
+    expect(html).not.toMatch(/\p{Extended_Pictographic}/u);
+    expect(html).not.toMatch(/\b(alert|confirm|prompt)\(/);
+  });
+
+  it('sets an X-Request-Id header that matches the logged request id', async () => {
+    const { out } = captureLogs();
+    const res = await app.request('/no-such-page', {}, PROD_ENV);
+    const requestId = res.headers.get('x-request-id');
+    expect(requestId).toMatch(/^[0-9a-f-]{36}$/);
+    const entries = out.map((line) => JSON.parse(line) as Record<string, unknown>);
+    const done = entries.find((e) => e.event === 'request.completed');
+    expect(done).toMatchObject({ requestId, status: 404, method: 'GET', path: '/no-such-page' });
+  });
+});
+
+describe('App Worker: environment and authentication', () => {
+  it('shows the development user only in development', async () => {
+    const dev = await (await app.request('/no-such-page', {}, DEV_ENV)).text();
+    const prod = await (await app.request('/no-such-page', {}, PROD_ENV)).text();
+    expect(dev).toContain('Development user');
+    expect(prod).not.toContain('Development user');
+    expect(prod).not.toMatch(/development/i);
+  });
+});
+
+describe('App Worker: 500 page', () => {
+  it('returns a generic 500 page without internal details when APP_ENV is invalid', async () => {
+    const { err } = captureLogs();
+    const res = await app.request('/no-such-page', {}, { APP_ENV: 'bogus-value' });
+    expect(res.status).toBe(500);
+    const html = await res.text();
+    expect(html).toContain('Something went wrong');
+    expect(html).not.toContain('bogus-value');
+    expect(html).not.toContain('APP_ENV');
+    expect(html).not.toMatch(/at .+\.(ts|tsx|js):\d+/);
+    const entry = JSON.parse(err[0] ?? '{}') as Record<string, unknown>;
+    expect(entry).toMatchObject({ level: 'error', event: 'request.failed', errorName: 'Error' });
+    expect(JSON.stringify(entry)).not.toContain('bogus-value');
+  });
+});
+
+describe('App Worker: Cloudflare Web Analytics', () => {
+  it('inserts the beacon when a token is configured', async () => {
+    const html = await (await app.request('/no-such-page', {}, { ...PROD_ENV, WEB_ANALYTICS_TOKEN: TOKEN })).text();
+    expect(html).toContain('https://static.cloudflareinsights.com/beacon.min.js');
+    expect(html).toContain(TOKEN);
+  });
+
+  it('omits the beacon when no token is configured', async () => {
+    const html = await (await app.request('/no-such-page', {}, PROD_ENV)).text();
+    expect(html).not.toContain('cloudflareinsights');
+  });
+
+  it('ignores a malformed token rather than injecting it', async () => {
+    const html = await (
+      await app.request('/no-such-page', {}, { ...PROD_ENV, WEB_ANALYTICS_TOKEN: '"><script>x</script>' })
+    ).text();
+    expect(html).not.toContain('cloudflareinsights');
+    expect(html).not.toContain('<script>x</script>');
+  });
+});
