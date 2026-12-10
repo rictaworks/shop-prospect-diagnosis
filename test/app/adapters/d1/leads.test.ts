@@ -200,6 +200,16 @@ describe('D1LeadRepository leads', () => {
     });
   });
 
+  it('updateLeadStatusIfState writes only while the stored state is the expected one', async () => {
+    const patch = { state: 'NotFit', lockUntil: null, nextDueOn: null, dormantCount: 0 } as const;
+    // Another user moved the lead after the caller read it as Candidate.
+    await leads.updateLeadStatus('ws-1', 'lead-1', { ...patch, state: 'Ready' });
+    expect(await leads.updateLeadStatusIfState('ws-1', 'lead-1', 'Candidate', patch)).toBe(false);
+    expect(await leads.getLead('ws-1', 'lead-1')).toMatchObject({ state: 'Ready' });
+    expect(await leads.updateLeadStatusIfState('ws-1', 'lead-1', 'Ready', patch)).toBe(true);
+    expect(await leads.getLead('ws-1', 'lead-1')).toMatchObject({ state: 'NotFit' });
+  });
+
   it('never returns a lead of another workspace', async () => {
     expect(await leads.getLead('ws-2', 'lead-1')).toBeNull();
     expect(await leads.listLeads('ws-2')).toEqual([]);

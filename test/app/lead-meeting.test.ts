@@ -40,7 +40,8 @@ describe('meeting brief (F8, requirements 8)', () => {
     expect(html).toContain(en['meeting.check.owner_sees_issue']);
     // Evidence: D2 value 6 with its observation date; D1 "no" is shown as the localized answer.
     expect(html).toContain('2026-12-08');
-    expect(html).toContain(en['meeting.brief.serviceable']);
+    expect(html).toContain(en['meeting.brief.othersServiceable']);
+    expect(html).toContain(en['meeting.brief.othersNotServiceable']);
   });
 
   it('says so when no diagnosis exists, with nothing made up', async () => {
@@ -109,6 +110,70 @@ describe('set the meeting date', () => {
     expect((await postFormAs(fx, path(leadId, 'schedule'), OUTSIDER, form)).status).toBe(404);
     expect((await postFormAs(fx, path(leadId, 'schedule'), OWNER, form)).status).toBe(403);
     expect(leadRow(fx, leadId).state).toBe('Engaged');
+  });
+});
+
+describe('close an Engaged lead as lost with a reason (requirements 8, 6.1)', () => {
+  const noProgress = (leadId: string) => path(leadId, 'no-progress');
+
+  it('moves Engaged to Lost with a reason from the list and creates no meeting', async () => {
+    const leadId = fx.seedLead({ state: 'Engaged', nextDueOn: null });
+    const res = await postFormAs(fx, noProgress(leadId), REP_A, { reason: 'timing' });
+    expect(res.status).toBe(303);
+    expect(leadRow(fx, leadId).state).toBe('Lost');
+    expect(rowsOf(fx, 'meetings')).toHaveLength(0);
+  });
+
+  it('refuses a missing reason and a free-text reason, and keeps the lead in Engaged', async () => {
+    const leadId = fx.seedLead({ state: 'Engaged', nextDueOn: null });
+    expect((await postFormAs(fx, noProgress(leadId), REP_A, {})).status).toBe(400);
+    expect((await postFormAs(fx, noProgress(leadId), REP_A, { reason: 'free text' })).status).toBe(400);
+    expect(leadRow(fx, leadId).state).toBe('Engaged');
+  });
+
+  it('refuses a lead that is not Engaged', async () => {
+    const leadId = fx.seedLead({ state: 'MeetingSet', nextDueOn: null });
+    expect((await postFormAs(fx, noProgress(leadId), REP_A, { reason: 'budget' })).status).toBe(409);
+    expect(leadRow(fx, leadId).state).toBe('MeetingSet');
+  });
+
+  it('refuses with 409 and writes nothing when the lead moved between the read and the write', async () => {
+    const leadId = fx.seedLead({ state: 'Engaged', nextDueOn: null });
+    const original = fx.db.prepare.bind(fx.db);
+    let raced = false;
+    // Another actor moves the lead just before the status UPDATE runs (after the route has read Engaged).
+    fx.db.prepare = ((sql: string) => {
+      if (!raced && sql.includes('UPDATE leads SET')) {
+        raced = true;
+        original("UPDATE leads SET state = 'MeetingSet' WHERE id = ?").run(leadId);
+      }
+      return original(sql);
+    }) as typeof fx.db.prepare;
+    const res = await postFormAs(fx, noProgress(leadId), REP_A, { reason: 'budget' });
+    expect(raced).toBe(true);
+    expect(res.status).toBe(409);
+    expect(leadRow(fx, leadId).state).toBe('MeetingSet');
+  });
+
+  it('guards origin, role and ownership', async () => {
+    const leadId = fx.seedLead({ state: 'Engaged', repSub: REP_B });
+    const form = { reason: 'budget' };
+    expect((await postFormAs(fx, noProgress(leadId), REP_B, form, null)).status).toBe(403);
+    expect((await postFormAs(fx, noProgress(leadId), REP_A, form)).status).toBe(404);
+    expect((await postFormAs(fx, noProgress(leadId), OUTSIDER, form)).status).toBe(404);
+    expect((await postFormAs(fx, noProgress(leadId), OWNER, form)).status).toBe(403);
+    expect(leadRow(fx, leadId).state).toBe('Engaged');
+  });
+
+  it('the Engaged page offers the reason list as a selection, with no free-text field', async () => {
+    const leadId = fx.seedLead({ state: 'Engaged' });
+    const html = await (await getAs(fx, detailPath(leadId), REP_A)).text();
+    const section = html.slice(html.indexOf('id="meeting-heading"'));
+    expect(section).toContain(`action="${noProgress(leadId)}"`);
+    expect(section).toContain('name="reason"');
+    expect(section).toContain(en['meeting.lostReason.timing']);
+    expect(section).not.toMatch(/<textarea/);
+    expect(section).not.toMatch(/<input[^>]*type="text"/);
   });
 });
 

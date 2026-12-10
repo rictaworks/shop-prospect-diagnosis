@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateLead, type LeadEvaluationInput } from '../../src/core/lead-evaluation';
+import { applyServiceFitChange, evaluateLead, type LeadEvaluationInput } from '../../src/core/lead-evaluation';
+import { diagnose } from '../../src/core/diagnose';
 import { loadRules } from '../../src/core/config';
 import rawRules from '../../config/rules.json';
 import { OBSERVATION_ITEM_IDS, type Lead, type ObservationSet, type ServiceCatalog } from '../../src/core/types';
@@ -198,5 +199,101 @@ describe('evaluateLead: F2 diagnosis (requirements 4.3 to 4.5, 6.1)', () => {
       }),
     );
     expect(result.diagnosis).toEqual({ status: 'expired', diagnosedOn: '2027-01-15', validUntil: '2026-12-31' });
+  });
+});
+
+describe('applyServiceFitChange: a service definition change re-judges NotFit and Candidate (requirements 4.5, 6.1)', () => {
+  // Diagnoses the observations against a catalog the way the service definition save does.
+  function judged(overrides: Record<string, unknown>, catalog: ServiceCatalog = CATALOG) {
+    return diagnose({
+      observations: observations(overrides),
+      industry: 'hair_salon',
+      catalog,
+      diagnosedOn: TODAY,
+      rules: RULES,
+    });
+  }
+
+  it('a NotFit lead that is fit under the new definition returns to Candidate', () => {
+    const next = applyServiceFitChange({
+      lead: lead('NotFit'),
+      diagnosis: judged({ D1: confirmed('no') }),
+      now: NOW,
+      rules: RULES,
+    });
+    expect(next.state).toBe('Candidate');
+  });
+
+  it('a NotFit lead that is still not fit stays NotFit (it is diagnosed again)', () => {
+    const next = applyServiceFitChange({
+      lead: lead('NotFit'),
+      diagnosis: judged({ D3: confirmed('yes') }),
+      now: NOW,
+      rules: RULES,
+    });
+    expect(next.state).toBe('NotFit');
+  });
+
+  it('a Candidate that becomes not fit under the new definition moves to NotFit', () => {
+    const next = applyServiceFitChange({
+      lead: lead('Candidate'),
+      diagnosis: judged({ D3: confirmed('yes') }),
+      now: NOW,
+      rules: RULES,
+    });
+    expect(next.state).toBe('NotFit');
+  });
+
+  it('a Candidate that stays fit keeps its state', () => {
+    const next = applyServiceFitChange({
+      lead: lead('Candidate'),
+      diagnosis: judged({ D1: confirmed('no') }),
+      now: NOW,
+      rules: RULES,
+    });
+    expect(next.state).toBe('Candidate');
+  });
+
+  it('a NotFit lead stays NotFit when no axis of the new catalog can be a main issue (not_fit_unresolvable)', () => {
+    const diagnosis = judged({ D1: confirmed('no') }, []);
+    if (diagnosis.status !== 'valid') throw new Error('expected a valid diagnosis');
+    expect(diagnosis.diagnosis.fit).toEqual({ status: 'not_fit', reason: 'no_candidate' });
+    const next = applyServiceFitChange({ lead: lead('NotFit'), diagnosis, now: NOW, rules: RULES });
+    expect(next.state).toBe('NotFit');
+  });
+
+  it('an expired diagnosis changes nothing: the lead keeps its state', () => {
+    const expired = diagnose({
+      observations: observations({ D1: confirmed('no', '2026-12-01') }),
+      industry: 'hair_salon',
+      catalog: CATALOG,
+      diagnosedOn: '2027-01-15',
+      rules: RULES,
+    });
+    expect(expired.status).toBe('expired');
+    expect(applyServiceFitChange({ lead: lead('NotFit'), diagnosis: expired, now: NOW, rules: RULES }).state).toBe(
+      'NotFit',
+    );
+    expect(applyServiceFitChange({ lead: lead('Candidate'), diagnosis: expired, now: NOW, rules: RULES }).state).toBe(
+      'Candidate',
+    );
+  });
+
+  it('a lead in any other state is not changed by a service definition change', () => {
+    for (const state of ['Ready', 'Contacted', 'OnHold', 'Excluded', 'Stopped'] as const) {
+      const next = applyServiceFitChange({
+        lead: lead(state),
+        diagnosis: judged({ D3: confirmed('yes') }),
+        now: NOW,
+        rules: RULES,
+      });
+      expect(next.state).toBe(state);
+    }
+  });
+
+  it('does not mutate the input lead', () => {
+    const before = lead('NotFit');
+    applyServiceFitChange({ lead: before, diagnosis: judged({ D1: confirmed('no') }), now: NOW, rules: RULES });
+    expect(before.state).toBe('NotFit');
   });
 });
