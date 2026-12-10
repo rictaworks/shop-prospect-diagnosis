@@ -139,9 +139,9 @@ export class WorkersLogsReader implements LogReader {
     } catch {
       throw new LogQueryError();
     }
-    if (!isRecord(payload) || payload['success'] !== true) throw new LogQueryError();
-    const result = payload['result'];
-    const events = isRecord(result) && isRecord(result['events']) ? result['events']['events'] : [];
+    if (!isRecord(payload) || payload.success !== true) throw new LogQueryError();
+    const result = payload.result;
+    const events = isRecord(result) && isRecord(result.events) ? result.events.events : [];
     if (!Array.isArray(events)) throw new LogQueryError();
     return events.flatMap((event: unknown) => {
       const entry = isRecord(event) ? toLogEntry(event) : null;
