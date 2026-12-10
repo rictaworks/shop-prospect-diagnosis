@@ -20,6 +20,19 @@ const SCHEME_SEPARATOR = '://';
 const DEFAULT_SCHEME = 'https://';
 const ALLOWED_PROTOCOLS = ['http:', 'https:'] as const;
 const WWW_PREFIX = 'www.';
+const TRAILING_DOTS = /\.+$/;
+// "scheme:" not followed by "//", unless it is "host:port" (digits after the colon).
+const SCHEME_WITHOUT_SLASHES = /^[a-z][a-z0-9+.-]*:(?!\/\/)(?!\d+(?:[/?#]|$))/i;
+const PERCENT_ESCAPE = /%([0-9a-f]{2})/gi;
+const UNRESERVED = /^[A-Za-z0-9\-._~]$/;
+
+/** Decodes escapes of unreserved characters and uppercases the hex of the others. */
+function normalizePercentEncoding(path: string): string {
+  return path.replace(PERCENT_ESCAPE, (_match, hex: string) => {
+    const char = String.fromCharCode(parseInt(hex, 16));
+    return UNRESERVED.test(char) ? char : `%${hex.toUpperCase()}`;
+  });
+}
 
 /**
  * Normalizes a store URL to its identity form: scheme, leading "www.", trailing slashes,
@@ -29,6 +42,10 @@ const WWW_PREFIX = 'www.';
 export function normalizeStoreUrl(raw: string): Url {
   const trimmed = raw.trim();
   if (trimmed === '') throw new StoreUrlError('empty');
+
+  if (!trimmed.includes(SCHEME_SEPARATOR) && SCHEME_WITHOUT_SLASHES.test(trimmed)) {
+    throw new StoreUrlError('unsupported_scheme');
+  }
 
   const withScheme = trimmed.includes(SCHEME_SEPARATOR) ? trimmed : `${DEFAULT_SCHEME}${trimmed}`;
 
@@ -44,8 +61,11 @@ export function normalizeStoreUrl(raw: string): Url {
   if (parsed.hostname === '') throw new StoreUrlError('invalid');
 
   // URL lowercases the host; the path keeps its case.
-  const host = parsed.host.startsWith(WWW_PREFIX) ? parsed.host.slice(WWW_PREFIX.length) : parsed.host;
-  const path = parsed.pathname.replace(/\/+$/, '');
+  const bareHost = parsed.hostname.replace(TRAILING_DOTS, '');
+  if (bareHost === '') throw new StoreUrlError('invalid');
+  const hostname = bareHost.startsWith(WWW_PREFIX) ? bareHost.slice(WWW_PREFIX.length) : bareHost;
+  const host = parsed.port === '' ? hostname : `${hostname}:${parsed.port}`;
+  const path = normalizePercentEncoding(parsed.pathname).replace(/\/+$/, '');
   return `${host}${path}`;
 }
 

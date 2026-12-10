@@ -35,6 +35,31 @@ describe('normalizeStoreUrl', () => {
     );
   });
 
+  it('gives the same key with and without a trailing dot on the host', () => {
+    expect(normalizeStoreUrl('https://example.com./shop')).toBe(normalizeStoreUrl('https://example.com/shop'));
+    expect(normalizeStoreUrl('example.com.')).toBe('example.com');
+    expect(normalizeStoreUrl('https://www.example.com.:8080/a')).toBe('example.com:8080/a');
+  });
+
+  it('treats percent-encoded unreserved characters as the literal character', () => {
+    expect(normalizeStoreUrl('https://example.com/%7Euser')).toBe(normalizeStoreUrl('https://example.com/~user'));
+    expect(normalizeStoreUrl('https://example.com/%41%2dz')).toBe('example.com/A-z');
+  });
+
+  it('uppercases the hex of other escapes and keeps the case of the path', () => {
+    expect(normalizeStoreUrl('https://example.com/a%2fb/%e3%81%82')).toBe('example.com/a%2Fb/%E3%81%82');
+    expect(normalizeStoreUrl('https://example.com/Shop%7e')).toBe('example.com/Shop~');
+  });
+
+  it('throws for scheme-like inputs without // (mailto, tel)', () => {
+    expect(() => normalizeStoreUrl('mailto:a@b.com')).toThrow(expect.objectContaining({ code: 'unsupported_scheme' }));
+    expect(() => normalizeStoreUrl('tel:+81312345678')).toThrow(expect.objectContaining({ code: 'unsupported_scheme' }));
+  });
+
+  it('still accepts a host with a port and no scheme', () => {
+    expect(normalizeStoreUrl('example.com:8080/shop')).toBe('example.com:8080/shop');
+  });
+
   it('throws an explicit error for an empty input', () => {
     expect(() => normalizeStoreUrl('   ')).toThrow(StoreUrlError);
     expect(() => normalizeStoreUrl('   ')).toThrow(expect.objectContaining({ code: 'empty' }));
