@@ -546,6 +546,26 @@ describe('stored confirmed report', () => {
   });
 });
 
+describe('confirmed report stored before Eligible and Fit were counted', () => {
+  beforeEach(() => {
+    clock.now = new Date(WEEK_ENDED_AT);
+  });
+
+  it('shows a not-recorded display for those rows, never undefined, and keeps the other counts', async () => {
+    const { owner, rep, workspaceId } = await setUp();
+    await postForm(app(), env, `/workspaces/${workspaceId}/weekly-report/confirm`, { week: WEEK }, { cookie: rep });
+    db.prepare("UPDATE weekly_reports SET aggregates = json_remove(aggregates, '$.eligible', '$.fit')").run();
+    const res = await getPage(app(), env, reportPath(workspaceId, `?week=${WEEK}&rep=rep-sub`), owner);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).not.toContain('undefined');
+    expect(html).not.toContain('NaN');
+    expect(countOf(html, en['weekly.row.eligible'])).toBe(en['weekly.notRecorded']);
+    expect(countOf(html, en['weekly.row.fit'])).toBe(en['weekly.notRecorded']);
+    expect(countOf(html, en['weekly.row.newLeads'])).toBe('5');
+  });
+});
+
 describe('retroactive records row', () => {
   beforeEach(() => {
     clock.now = new Date(WEEK_ENDED_AT);

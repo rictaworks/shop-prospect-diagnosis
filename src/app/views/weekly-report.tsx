@@ -39,7 +39,8 @@ export const WEEKLY_REPORT_STYLES = `
 .weekly-select { min-height: 44px; padding: 8px 12px; border: 1px solid #b8c4d6; border-radius: 6px; font: inherit; font-size: 14px; color: #0a1628; background: #ffffff; }
 `;
 
-export type WeeklyCount = { readonly label: string; readonly count: number };
+/** A null count is shown as "not recorded" (a report confirmed before this figure was counted). */
+export type WeeklyCount = { readonly label: string; readonly count: number | null };
 
 // The shape the screen needs from one report: the stored or freshly counted aggregates plus its status.
 export interface WeeklyReportView {
@@ -87,7 +88,8 @@ const CountTable: FC<{
   caption: string;
   headers: readonly [string, string];
   rows: readonly WeeklyCount[];
-}> = ({ caption, headers, rows }) => (
+  notRecorded: string;
+}> = ({ caption, headers, rows, notRecorded }) => (
   <section class="weekly-card">
     <h2>{caption}</h2>
     <table class="weekly-table">
@@ -101,13 +103,16 @@ const CountTable: FC<{
         {rows.map((row) => (
           <tr>
             <th scope="row">{row.label}</th>
-            <td class="weekly-count">{String(row.count)}</td>
+            <td class="weekly-count">{row.count === null ? notRecorded : String(row.count)}</td>
           </tr>
         ))}
       </tbody>
     </table>
   </section>
 );
+
+/** Reports confirmed before Eligible and Fit existed have no such figure; it cannot be recounted, so it is not shown as a number. */
+const countOrNull = (value: number | undefined): number | null => (typeof value === 'number' ? value : null);
 
 const sum = (counts: Readonly<Record<string, number>>): number => Object.values(counts).reduce((a, b) => a + b, 0);
 
@@ -208,11 +213,12 @@ export const WeeklyReportPage: FC<{
           <div class="weekly-grid">
             <CountTable
               caption={t('weekly.section.pipeline')}
+              notRecorded={t('weekly.notRecorded')}
               headers={[t('weekly.col.step'), t('weekly.col.count')]}
               rows={[
                 { label: t('weekly.row.newLeads'), count: aggregates.newLeads },
-                { label: t('weekly.row.eligible'), count: aggregates.eligible },
-                { label: t('weekly.row.fit'), count: aggregates.fit },
+                { label: t('weekly.row.eligible'), count: countOrNull(aggregates.eligible) },
+                { label: t('weekly.row.fit'), count: countOrNull(aggregates.fit) },
                 { label: t('weekly.row.hqRoute'), count: aggregates.hqRoute },
                 {
                   label: t('weekly.row.sent'),
@@ -252,6 +258,7 @@ export const WeeklyReportPage: FC<{
             />
             <CountTable
               caption={t('weekly.section.exclusions')}
+              notRecorded={t('weekly.notRecorded')}
               headers={[t('weekly.col.reason'), t('weekly.col.count')]}
               rows={[
                 ...ELIGIBILITY_EXCLUSION_REASONS.map((reason) => ({
@@ -269,6 +276,7 @@ export const WeeklyReportPage: FC<{
           <div class="weekly-grid">
             <CountTable
               caption={t('weekly.section.channel')}
+              notRecorded={t('weekly.notRecorded')}
               headers={[t('weekly.col.channel'), t('weekly.col.count')]}
               rows={DRAFT_CHANNELS.map((channel) => ({
                 label: t(`weekly.channel.${channel}`),
@@ -277,6 +285,7 @@ export const WeeklyReportPage: FC<{
             />
             <CountTable
               caption={t('weekly.section.intents')}
+              notRecorded={t('weekly.notRecorded')}
               headers={[t('weekly.col.intent'), t('weekly.col.count')]}
               rows={REPLY_INTENTS.map((intent) => ({
                 label: t(`weekly.intent.${intent}`),
@@ -285,6 +294,7 @@ export const WeeklyReportPage: FC<{
             />
             <CountTable
               caption={t('weekly.section.lost')}
+              notRecorded={t('weekly.notRecorded')}
               headers={[t('weekly.col.reason'), t('weekly.col.count')]}
               rows={LOST_REASONS.map((reason) => ({
                 label: t(`weekly.lost.${reason}`),
@@ -296,6 +306,7 @@ export const WeeklyReportPage: FC<{
           <div class="weekly-grid">
             <CountTable
               caption={t('weekly.section.states')}
+              notRecorded={t('weekly.notRecorded')}
               headers={[t('weekly.col.state'), t('weekly.col.count')]}
               rows={LEAD_STATES.map((state) => ({
                 label: t(`weekly.state.${state}`),
@@ -304,6 +315,7 @@ export const WeeklyReportPage: FC<{
             />
             <CountTable
               caption={t('weekly.section.axes')}
+              notRecorded={t('weekly.notRecorded')}
               headers={[t('weekly.col.axis'), t('weekly.col.count')]}
               rows={AXES.map((axis) => ({
                 label: t(`weekly.axis.${axis}`),
