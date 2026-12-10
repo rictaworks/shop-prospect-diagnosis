@@ -1,20 +1,37 @@
 // D1 reads for the Dashboard (requirements 6.1, 6.2, 6.3, 7, 10, 11.5). Every query is scoped to one
 // workspace; a Rep passes their own sub as repSub, an Owner passes null to see every lead.
 // Notifications are always filtered to the signed-in recipient. Values are bound; nothing is stored here.
-import type { CalendarDate, Instant, LeadState } from '../../../core/types';
+import type { CalendarDate, Channel, Instant, Industry, LeadState, ReplyIntent } from '../../../core/types';
 import { type D1Like, assertCalendarDate, assertJstInstant } from './database';
 import { LIVE_NOTICE_SQL } from './notifications';
 
 /** Follow-up sends are due in these states. FollowedUp2 timeouts and Dormant re-engagement are not sends. */
 const FOLLOW_UP_STATES = ['Contacted', 'FollowedUp1'] as const;
 
+/** The follow-up a due lead is waiting for: Contacted waits for Follow-up 1, FollowedUp1 for Follow-up 2. */
+export type FollowUpAction = 'follow_up_1' | 'follow_up_2';
+
+/** The latest reply classification of a lead. A manual classification has no confidence or stop probability. */
+export interface DashboardReplyClassification {
+  readonly intent: ReplyIntent;
+  readonly confidence: number | null;
+  readonly stopProbability: number | null;
+}
+
 export interface DashboardLeadRow {
   readonly id: string;
   readonly state: LeadState;
   readonly storeName: string;
+  readonly industry: Industry;
   readonly municipality: string;
   readonly nextDueOn: CalendarDate | null;
   readonly repName: string;
+  /** The channel of the latest send (initial or follow-up). Null when no send is recorded. */
+  readonly lastChannel: Channel | null;
+  /** Set for follow-ups due today; null for replies. */
+  readonly nextAction: FollowUpAction | null;
+  /** The latest reply classification, or null when the reply has none. */
+  readonly reply: DashboardReplyClassification | null;
 }
 
 export interface DashboardNotificationRow {
@@ -30,9 +47,21 @@ interface LeadDbRow {
   id: string;
   state: LeadState;
   trade_name: string;
+  industry: Industry;
   municipality: string;
   next_due_on: string | null;
   rep_name: string;
+  last_channel: Channel | null;
+  rc_intent: ReplyIntent | null;
+  rc_confidence: number | null;
+  rc_stop_probability: number | null;
+}
+
+/** Maps a due lead's state to the follow-up it waits for. Any other state is a query error, never a guess. */
+function followUpActionOf(state: LeadState): FollowUpAction {
+  if (state === 'Contacted') return 'follow_up_1';
+  if (state === 'FollowedUp1') return 'follow_up_2';
+  throw new Error(`follow_up_state_unexpected:${state}`);
 }
 
 interface NotificationDbRow {
@@ -104,7 +133,7 @@ export class D1DashboardRepository {
     if (repSub !== null) values.push(repSub);
     const total = await this.count(filter, values);
     const rows = await this.leads(filter, values, 'l.next_due_on, l.id', limit);
-    return { rows, total };
+    return { rows: rows.map((row) => ({ ...row, nextAction: followUpActionOf(row.state) })), total };
   }
 
   /** Leads in Replied: a reply awaiting classification, a low-confidence reply, or a possible stop request. */
@@ -167,8 +196,15 @@ export class D1DashboardRepository {
   private async leads(filter: string, values: unknown[], order: string, limit: number): Promise<DashboardLeadRow[]> {
     const { results } = await this.db
       .prepare(
-        `SELECT l.id AS id, l.state AS state, s.trade_name AS trade_name, s.municipality AS municipality,
-                l.next_due_on AS next_due_on, u.display_name AS rep_name ${LEAD_JOIN_SQL}
+        `SELECT l.id AS id, l.state AS state, s.trade_name AS trade_name, s.industry AS industry,
+                s.municipality AS municipality, l.next_due_on AS next_due_on, u.display_name AS rep_name,
+                (SELECT ce.channel FROM contact_events ce
+                  WHERE ce.lead_id = l.id AND ce.kind IN ('sent_initial', 'sent_follow_up')
+                  ORDER BY ce.occurred_on DESC, ce.id DESC LIMIT 1) AS last_channel,
+                rc.intent AS rc_intent, rc.confidence AS rc_confidence, rc.stop_probability AS rc_stop_probability
+           ${LEAD_JOIN_SQL}
+           LEFT JOIN reply_classifications rc ON rc.id = (
+             SELECT r.id FROM reply_classifications r WHERE r.lead_id = l.id ORDER BY r.classified_at DESC, r.id DESC LIMIT 1)
           WHERE ${filter}
           ORDER BY ${order}
           LIMIT ?`,
@@ -179,9 +215,16 @@ export class D1DashboardRepository {
       id: row.id,
       state: row.state,
       storeName: row.trade_name,
+      industry: row.industry,
       municipality: row.municipality,
       nextDueOn: row.next_due_on,
       repName: row.rep_name,
+      lastChannel: row.last_channel,
+      nextAction: null,
+      reply:
+        row.rc_intent === null
+          ? null
+          : { intent: row.rc_intent, confidence: row.rc_confidence, stopProbability: row.rc_stop_probability },
     }));
   }
 }
