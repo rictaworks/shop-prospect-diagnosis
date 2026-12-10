@@ -22,8 +22,12 @@ export const MEETING_STYLES = `
 .meeting-table th, .meeting-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #eef1f6; }
 `;
 
-/** States in which the brief is shown: from "ready to contact" on, until the store is stopped, declined or unusable. */
+/**
+ * States in which the brief is shown: from "candidate" on (a phone or visit contact is made from Candidate or Ready, 4.6),
+ * until the store is stopped, declined or unusable.
+ */
 export const BRIEF_STATES: readonly LeadState[] = [
+  'Candidate',
   'Ready',
   'Contacted',
   'FollowedUp1',
@@ -45,9 +49,14 @@ export interface MeetingPanelProps {
   /** Null when the brief cannot be built; `unavailable` then says so. */
   readonly brief: MeetingBrief | null;
   readonly showBrief: boolean;
+  /** The phone or visit channel is usable and a valid diagnosis is stored (4.6). The contact form needs both. */
+  readonly phoneVisitUsable: boolean;
   readonly meetings: readonly MeetingRecord[];
-  readonly paths: { readonly schedule: string; readonly held: string; readonly outcome: string };
+  readonly paths: { readonly schedule: string; readonly held: string; readonly outcome: string; readonly contact: string };
 }
+
+/** States in which a phone or visit contact can be recorded (4.6). Other states never show the contact form. */
+const PHONE_VISIT_STATES: readonly LeadState[] = ['Candidate', 'Ready'];
 
 const ANSWER_VALUES: readonly string[] = ['yes', 'no'];
 const MAIL_SOURCE_VALUES: readonly string[] = ['store_site', 'third_party_only', 'none'];
@@ -112,7 +121,36 @@ const Brief: FC<{ shell: Shell; brief: MeetingBrief }> = ({ shell, brief }) => {
           </ul>
         )}
       </div>
+      <div>
+        <h3>{t('meeting.talk.heading')}</h3>
+        <p class="hint">{t('meeting.talk.lead')}</p>
+        <ul>
+          <li>{t('meeting.talk.opening')}</li>
+          <li>{t('meeting.talk.evidence')}</li>
+          <li>{t('meeting.talk.confirm')}</li>
+          <li>{t('meeting.talk.close')}</li>
+        </ul>
+      </div>
     </div>
+  );
+};
+
+const ContactForm: FC<{ shell: Shell; action: string; today: string }> = ({ shell, action, today }) => {
+  const t = shell.t;
+  return (
+    <form class="meeting-form" method="post" action={action}>
+      <h3 class="reply-subtitle">{t('meeting.contact.heading')}</h3>
+      <p class="hint">{t('meeting.contact.hint')}</p>
+      <label class="reply-label" for="contact-date">
+        {t('meeting.contact.date')}
+      </label>
+      <input id="contact-date" class="field-input" type="date" name="date" max={today} required />
+      <div>
+        <button type="submit" class="button-primary">
+          {t('meeting.contact.submit')}
+        </button>
+      </div>
+    </form>
   );
 };
 
@@ -228,7 +266,7 @@ const MeetingList: FC<{ shell: Shell; meetings: readonly MeetingRecord[] }> = ({
   );
 };
 
-export const MeetingPanel: FC<MeetingPanelProps> = ({ shell, canAct, state, today, brief, showBrief, meetings, paths }) => {
+export const MeetingPanel: FC<MeetingPanelProps> = ({ shell, canAct, state, today, brief, showBrief, phoneVisitUsable, meetings, paths }) => {
   const t = shell.t;
   return (
     <section class={classes('card', 'panel', 'meeting-card')} aria-labelledby="meeting-heading">
@@ -246,6 +284,7 @@ export const MeetingPanel: FC<MeetingPanelProps> = ({ shell, canAct, state, toda
       <MeetingList shell={shell} meetings={meetings} />
       {canAct ? (
         <div class="meeting-forms">
+          {phoneVisitUsable && PHONE_VISIT_STATES.includes(state) ? <ContactForm shell={shell} action={paths.contact} today={today} /> : null}
           {state === 'Engaged' ? <ScheduleForm shell={shell} action={paths.schedule} today={today} /> : null}
           {state === 'MeetingSet' ? <HeldForm shell={shell} action={paths.held} /> : null}
           {state === 'MeetingDone' ? <OutcomeForm shell={shell} action={paths.outcome} today={today} /> : null}

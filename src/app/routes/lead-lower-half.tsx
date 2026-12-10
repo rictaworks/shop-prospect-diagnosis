@@ -27,6 +27,8 @@ export interface LowerHalfInput {
   readonly observations: ObservationSet;
   readonly catalog: ServiceCatalog;
   readonly today: CalendarDate;
+  /** The phone or visit channel is usable and a valid diagnosis is stored (4.6): only then the contact form is shown. */
+  readonly phoneVisitUsable: boolean;
   /** The `notice` query value of the page request, if any. */
   readonly notice: string | undefined;
 }
@@ -59,7 +61,7 @@ async function briefOf(input: LowerHalfInput, repo: D1LeadRepository): Promise<M
 }
 
 export async function renderLowerHalf(input: LowerHalfInput): Promise<Child> {
-  const { db, shell, access, today, notice } = input;
+  const { db, shell, access, today, notice, phoneVisitUsable } = input;
   const t = shell.t;
   const repo = new D1LeadRepository(db);
   const workspaceId = access.workspace.id;
@@ -105,8 +107,14 @@ export async function renderLowerHalf(input: LowerHalfInput): Promise<Child> {
           today={today}
           brief={brief}
           showBrief={showBrief}
+          phoneVisitUsable={phoneVisitUsable}
           meetings={meetings}
-          paths={{ schedule: `${base}/meeting/schedule`, held: `${base}/meeting/held`, outcome: `${base}/meeting/outcome` }}
+          paths={{
+            schedule: `${base}/meeting/schedule`,
+            held: `${base}/meeting/held`,
+            outcome: `${base}/meeting/outcome`,
+            contact: `${base}/contact/phone-visit`,
+          }}
         />
       </div>
       {canAct && REPLY_NEEDS_SCRIPT.includes(lead.state) ? <script defer src="/assets/byok-client.js"></script> : null}
