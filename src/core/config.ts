@@ -58,6 +58,8 @@ export interface Rules {
   readonly optOut: { readonly tokenMinBytes: number };
   readonly ai: { readonly jevTimeoutMs: number };
   readonly weeklyReport: { readonly summaryMinSentences: number; readonly summaryMaxSentences: number };
+  /** Daily Cron job paging: leads read per page and pages allowed per job (11.1). */
+  readonly cron: { readonly batchSize: number; readonly maxBatchesPerJob: number };
 }
 
 export type BannedPhraseConfig = Readonly<Record<BannedPhraseCategory, readonly string[]>>;
@@ -167,17 +169,14 @@ export function loadRules(raw: unknown): Rules {
     'optOut',
     'ai',
     'weeklyReport',
+    'cron',
   ]);
 
   const timezone = root.oneOf('timezone', ['Asia/Tokyo'] as const);
 
   const severity = root.section('severity', ['discovery', 'selection', 'action']);
 
-  const discovery = severity.section('discovery', [
-    'minimumConfirmedItems',
-    'minimumPhotoCount',
-    'staleInstagramDays',
-  ]);
+  const discovery = severity.section('discovery', ['minimumConfirmedItems', 'minimumPhotoCount', 'staleInstagramDays']);
   const discoveryRule = {
     minimumConfirmedItems: discovery.integer('minimumConfirmedItems', 1, 3),
     minimumPhotoCount: discovery.integer('minimumPhotoCount', 1, 1000),
@@ -219,6 +218,7 @@ export function loadRules(raw: unknown): Rules {
   const optOut = root.section('optOut', ['tokenMinBytes']);
   const ai = root.section('ai', ['jevTimeoutMs']);
   const weekly = root.section('weeklyReport', ['summaryMinSentences', 'summaryMaxSentences']);
+  const cron = root.section('cron', ['batchSize', 'maxBatchesPerJob']);
   const summaryMinSentences = weekly.integer('summaryMinSentences', 1, 100);
   const summaryMaxSentences = weekly.integer('summaryMaxSentences', 1, 100);
   if (summaryMinSentences > summaryMaxSentences) {
@@ -268,6 +268,10 @@ export function loadRules(raw: unknown): Rules {
     optOut: { tokenMinBytes: optOut.integer('tokenMinBytes', 16, 1024) },
     ai: { jevTimeoutMs: ai.integer('jevTimeoutMs', 1000, 120000) },
     weeklyReport: { summaryMinSentences, summaryMaxSentences },
+    cron: {
+      batchSize: cron.integer('batchSize', 1, 1000),
+      maxBatchesPerJob: cron.integer('maxBatchesPerJob', 1, 1000),
+    },
   };
 }
 

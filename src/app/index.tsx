@@ -1,8 +1,9 @@
-// App Worker entry (end users). Routes and the scheduled handler body are added by later issues.
+// App Worker entry (end users). Routes are added by later issues. `scheduled` runs the daily Cron jobs.
 import { Hono } from 'hono';
 import { raw } from 'hono/html';
 import { NONCE, secureHeaders } from 'hono/secure-headers';
-import { type AppEnvironment, resolveAnalyticsToken, resolveAppEnv, resolveCurrentUser } from './env';
+import { handleScheduled, type ScheduledController } from './scheduled';
+import { type AppEnvironment, type Bindings, resolveAnalyticsToken, resolveAppEnv, resolveCurrentUser } from './env';
 import { requestLogger } from './logger';
 import { t } from './i18n';
 import { ErrorPage } from './views/errors';
@@ -83,5 +84,7 @@ app.onError((error, c) => {
 
 export default {
   fetch: app.fetch,
-  async scheduled(): Promise<void> {},
+  async scheduled(controller: ScheduledController, env: Bindings): Promise<void> {
+    await handleScheduled(controller, env);
+  },
 };

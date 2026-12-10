@@ -1,0 +1,103 @@
+// In-app notifications (requirements 6.2, 4.5, 10, 6.3). A row is a closed kind, the lead it
+// concerns, the recipient and a due date. There is no free text and no personal data (11.4);
+// screen text is rendered from i18n by kind. All reads and writes are scoped to a workspace (2).
+// UNIQUE (lead_id, kind, due_on) makes repeated daily runs idempotent.
+import type { CalendarDate, Instant } from '../../../core/types';
+import { type D1Like, NotInWorkspaceError, assertCalendarDate, assertJstInstant } from './database';
+
+export const NOTIFICATION_KINDS = [
+  'follow_up_due',
+  'diagnosis_expired',
+  'opt_out_received',
+  'meeting_cancel_required',
+] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
+export interface NewNotification {
+  readonly id: string;
+  readonly workspaceId: string;
+  /** Recipient (users.sub). */
+  readonly userSub: string;
+  readonly kind: NotificationKind;
+  readonly leadId: string;
+  readonly dueOn: CalendarDate;
+  readonly createdAt: Instant;
+}
+
+export interface NotificationRecord {
+  readonly id: string;
+  readonly kind: NotificationKind;
+  readonly leadId: string;
+  readonly dueOn: CalendarDate;
+  readonly createdAt: Instant;
+}
+
+interface NotificationRow {
+  id: string;
+  kind: NotificationKind;
+  lead_id: string;
+  due_on: string;
+  created_at: string;
+}
+
+export class D1NotificationRepository {
+  constructor(private readonly db: D1Like) {}
+
+  /**
+   * Creates a notification. Returns false when the same (lead, kind, due date) already exists.
+   * The lead must belong to the workspace; otherwise the write is refused.
+   */
+  async create(input: NewNotification): Promise<boolean> {
+    if (!(NOTIFICATION_KINDS as readonly string[]).includes(input.kind)) {
+      throw new TypeError('unknown_notification_kind');
+    }
+    const dueOn = assertCalendarDate(input.dueOn, 'dueOn');
+    const createdAt = assertJstInstant(input.createdAt, 'createdAt');
+    const lead = await this.db
+      .prepare('SELECT id FROM leads WHERE id = ? AND workspace_id = ?')
+      .bind(input.leadId, input.workspaceId)
+      .first<{ id: string }>();
+    if (lead === null) throw new NotInWorkspaceError('lead', input.leadId);
+    const inserted = await this.db
+      .prepare(
+        `INSERT INTO notifications (id, workspace_id, user_sub, kind, lead_id, due_on, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (lead_id, kind, due_on) DO NOTHING
+         RETURNING id`,
+      )
+      .bind(input.id, input.workspaceId, input.userSub, input.kind, input.leadId, dueOn, createdAt)
+      .first<{ id: string }>();
+    return inserted !== null;
+  }
+
+  async listUnread(workspaceId: string, userSub: string): Promise<NotificationRecord[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT id, kind, lead_id, due_on, created_at FROM notifications
+         WHERE workspace_id = ? AND user_sub = ? AND read_at IS NULL
+         ORDER BY created_at, id`,
+      )
+      .bind(workspaceId, userSub)
+      .all<NotificationRow>();
+    return results.map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      leadId: row.lead_id,
+      dueOn: row.due_on,
+      createdAt: row.created_at,
+    }));
+  }
+
+  /** Marks one unread notification of the user as read. Returns false when nothing matched. */
+  async markRead(workspaceId: string, userSub: string, id: string, readAt: Instant): Promise<boolean> {
+    const updated = await this.db
+      .prepare(
+        `UPDATE notifications SET read_at = ?
+         WHERE id = ? AND workspace_id = ? AND user_sub = ? AND read_at IS NULL
+         RETURNING id`,
+      )
+      .bind(assertJstInstant(readAt, 'readAt'), id, workspaceId, userSub)
+      .first<{ id: string }>();
+    return updated !== null;
+  }
+}
