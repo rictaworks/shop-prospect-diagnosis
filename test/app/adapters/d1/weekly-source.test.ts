@@ -130,7 +130,7 @@ describe('D1WeeklyAggregateSource', () => {
     const result = await source.aggregate('ws-1', 'rep-1', WEEK);
     expect(result.retroactiveRecorded).toBe(0);
     expect(result.aggregates.newLeads).toBe(0);
-    expect(result.aggregates.sentByChannel).toEqual({ email: 0, contact_form: 0, instagram_dm: 0 });
+    expect(result.aggregates.sentByChannel).toEqual({ email: 0, contact_form: 0, instagram_dm: 0, phone_visit: 0 });
   });
 
   it('counts registrations, sends, follow-ups and states of this rep and workspace only', async () => {
@@ -162,7 +162,7 @@ describe('D1WeeklyAggregateSource', () => {
     expect(aggregates.leadsByState.Contacted).toBe(1);
   });
 
-  it('ignores phone visits in the by-channel count and rejects a send without a channel', async () => {
+  it('counts phone visits in the by-channel count and rejects a send without a channel', async () => {
     await addLead('l1');
     await leads.appendContactEvent('ws-1', 'l1', {
       id: 'c1',
@@ -170,7 +170,9 @@ describe('D1WeeklyAggregateSource', () => {
       channel: 'phone_visit',
       occurredOn: '2026-12-08',
     });
-    expect((await source.aggregate('ws-1', 'rep-1', WEEK)).aggregates.sentByChannel.email).toBe(0);
+    const counted = (await source.aggregate('ws-1', 'rep-1', WEEK)).aggregates.sentByChannel;
+    expect(counted.phone_visit).toBe(1);
+    expect(counted.email).toBe(0);
     await leads.appendContactEvent('ws-1', 'l1', {
       id: 'c2',
       kind: 'sent_initial',

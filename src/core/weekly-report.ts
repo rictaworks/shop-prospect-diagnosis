@@ -3,7 +3,7 @@
 // Week = Monday 00:00 to next Monday 00:00 in Asia/Tokyo (exclusive end, i.e. Sunday 24:00).
 import {
   AXES,
-  DRAFT_CHANNELS,
+  CHANNELS,
   ELIGIBILITY_EXCLUSION_REASONS,
   LEAD_STATES,
   LOST_REASONS,
@@ -165,7 +165,7 @@ function createCounts() {
     excludedByReason: zeroed(ELIGIBILITY_EXCLUSION_REASONS),
     hqRoute: 0,
     notFitByReason: zeroed(['minor_issue', 'no_candidate'] as const),
-    sentByChannel: zeroed(DRAFT_CHANNELS),
+    sentByChannel: zeroed(CHANNELS),
     followUps: 0,
     repliesByIntent: zeroed(REPLY_INTENTS),
     meetingsSet: 0,

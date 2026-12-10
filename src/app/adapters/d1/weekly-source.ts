@@ -14,12 +14,12 @@ import { loadRules, type Rules } from '../../../core/config';
 import { decideReplyAction } from '../../../core/reply-policy';
 import {
   AXES,
-  DRAFT_CHANNELS,
+  CHANNELS,
   ELIGIBILITY_EXCLUSION_REASONS,
   OPT_OUT_SOURCES,
   type Axis,
   type CalendarDate,
-  type DraftChannel,
+  type Channel,
   type ExclusionReason,
   type Instant,
   type LeadState,
@@ -52,8 +52,8 @@ function startOfDay(date: CalendarDate): Instant {
   return `${date}T00:00:00+09:00`;
 }
 
-function isDraftChannel(value: string): value is DraftChannel {
-  return (DRAFT_CHANNELS as readonly string[]).includes(value);
+function isChannel(value: string): value is Channel {
+  return (CHANNELS as readonly string[]).includes(value);
 }
 
 function isAxis(value: unknown): value is Axis {
@@ -229,8 +229,7 @@ export class D1WeeklyAggregateSource {
     const out: WeeklyEventRecord[] = [];
     for (const row of results) {
       if (row.channel === null) throw new TypeError(`contact_event_without_channel:${row.id}`);
-      // Phone visits are not a sending channel of the report (requirements 9 counts email, form, DM).
-      if (!isDraftChannel(row.channel)) continue;
+      if (!isChannel(row.channel)) throw new TypeError(`contact_event_unknown_channel:${row.id}`);
       const base = {
         leadId: row.lead_id,
         occurredAt: startOfDay(row.occurred_on),

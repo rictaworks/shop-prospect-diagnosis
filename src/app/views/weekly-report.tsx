@@ -2,7 +2,7 @@ import type { FC } from 'hono/jsx';
 import type { MembershipRole } from '../adapters/d1/workspaces';
 import {
   AXES,
-  DRAFT_CHANNELS,
+  CHANNELS,
   ELIGIBILITY_EXCLUSION_REASONS,
   LEAD_STATES,
   LOST_REASONS,
@@ -278,9 +278,9 @@ export const WeeklyReportPage: FC<{
               caption={t('weekly.section.channel')}
               notRecorded={t('weekly.notRecorded')}
               headers={[t('weekly.col.channel'), t('weekly.col.count')]}
-              rows={DRAFT_CHANNELS.map((channel) => ({
+              rows={CHANNELS.map((channel) => ({
                 label: t(`weekly.channel.${channel}`),
-                count: aggregates.sentByChannel[channel],
+                count: countOrNull(aggregates.sentByChannel[channel]),
               }))}
             />
             <CountTable
