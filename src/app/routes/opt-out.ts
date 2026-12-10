@@ -74,7 +74,8 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
         });
       }
     }
-    return c.html(renderPage({
+    return c.html(
+      renderPage({
         t,
         nonce: c.get('secureHeadersNonce'),
         token,
@@ -102,7 +103,10 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
       const passed = response !== '' && (await verifyTurnstile(input, fetchImpl));
       if (!passed) {
         log.warn('opt_out.turnstile_not_passed');
-        return c.html(renderPage({ t, nonce: c.get("secureHeadersNonce"), token, siteKey, verificationFailed: true, done: false }), 403);
+        return c.html(
+          renderPage({ t, nonce: c.get('secureHeadersNonce'), token, siteKey, verificationFailed: true, done: false }),
+          403,
+        );
       }
     } else if (appEnv === 'development') {
       log.warn('opt_out.turnstile_bypassed_development');

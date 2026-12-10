@@ -45,6 +45,9 @@ a:hover { color: #c25a0a; }
 .card h1 { margin: 0; font-family: Barlow, sans-serif; font-weight: 800; font-size: 28px; line-height: 1.3; }
 .underline { width: 50px; height: 3px; background: #f47c20; }
 .card p { margin: 0; font-size: 15px; line-height: 1.8; }
+.turnstile-slot { display: flex; justify-content: center; }
+.submit { margin-top: 20px; width: 100%; }
+.done { display: flex; flex-direction: column; gap: 16px; align-items: flex-start; }
 .done-icon { font-size: 40px; color: #1d6b3a; }
 .error { margin: 0; font-size: 14px; color: #8a1c1c; }
 .submit { min-height: 52px; border: 0; border-radius: 6px; background: #f47c20; color: #0a1628; font-family: inherit; font-weight: 700; font-size: 16px; cursor: pointer; }
@@ -65,7 +68,7 @@ const StopForm: FC<{ t: Translate; token: string; siteKey: string | undefined; v
     <form method="post" action="/opt-out" class="form">
       <input type="hidden" name="token" value={token} />
       {siteKey !== undefined ? (
-        <section class="turnstile-slot" aria-label={t('optOut.securityCheck')} style="display: flex; justify-content: center">
+        <section class="turnstile-slot" aria-label={t('optOut.securityCheck')}>
           <div class="cf-turnstile" data-sitekey={siteKey}></div>
         </section>
       ) : null}
@@ -74,7 +77,7 @@ const StopForm: FC<{ t: Translate; token: string; siteKey: string | undefined; v
           {t('optOut.error.verification')}
         </p>
       ) : null}
-      <button type="submit" class="submit" style="margin-top: 20px; width: 100%">
+      <button type="submit" class="submit">
         {t('optOut.submit')}
       </button>
     </form>
@@ -95,26 +98,21 @@ export const OptOutPage: FC<OptOutPageProps> = ({ t, nonce, token, siteKey, veri
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
         <link href={FONT_STYLESHEET} rel="stylesheet" />
-        <link
-          rel="stylesheet"
-          href={FONT_AWESOME_URL}
-          integrity={FONT_AWESOME_INTEGRITY}
-          crossorigin="anonymous"
-        />
+        <link rel="stylesheet" href={FONT_AWESOME_URL} integrity={FONT_AWESOME_INTEGRITY} crossorigin="anonymous" />
         <style nonce={nonce} dangerouslySetInnerHTML={{ __html: STYLES }} />
         {done || siteKey === undefined ? null : <script src={TURNSTILE_SCRIPT} async defer></script>}
       </head>
       <body>
         <div class="page">
           <header class="header">
-            <i class={icon("fa-check")} aria-hidden="true"></i>
+            <i class={icon('fa-check')} aria-hidden="true"></i>
             <span class="brand">{t('app.name')}</span>
           </header>
           <main class="main">
             <div class="card">
               {done ? (
-                <div role="status" style="display: flex; flex-direction: column; gap: 16px; align-items: flex-start">
-                  <i class={`${icon("fa-circle-check")} done-icon`} aria-hidden="true"></i>
+                <div role="status" class="done">
+                  <i class={`${icon('fa-circle-check')} done-icon`} aria-hidden="true"></i>
                   <h1>{t('optOut.done.title')}</h1>
                   <p>{t('optOut.done.body')}</p>
                 </div>

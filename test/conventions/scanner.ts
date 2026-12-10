@@ -81,6 +81,17 @@ export function findNativeDialogs(file: string, source: string): Finding[] {
   return findings;
 }
 
+export function findInlineStyleAttributes(file: string, source: string): Finding[] {
+  const findings: Finding[] = [];
+  stripComments(source)
+    .split('\n')
+    .forEach((line, index) => {
+      const match = line.match(/<[A-Za-z][\w.-]*\s[^>]*?\bstyle\s*=/);
+      if (match) findings.push({ file, line: index + 1, rule: 'inline-style', text: match[0] });
+    });
+  return findings;
+}
+
 const EMOJI = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}]/u;
 
 export function findEmoji(file: string, source: string): Finding[] {
