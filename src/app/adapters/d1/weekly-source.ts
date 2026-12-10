@@ -5,8 +5,9 @@
 // record, counted in the following report and never in the confirmed one.
 // Lead states and primary axes are counted for the leads that existed at the end of the report week
 // (leads registered later are left out) and the primary axis is that of the latest diagnosis made by then.
-// D1 keeps no per-lead state history, so a lead's state is its stored state: exact for the week being
-// reported while it is current, and the best stored value for an older week.
+// A lead's state is the latest lead_state_history row before Sunday 24:00 JST of the report week.
+// Weeks reported before migration 0011 use the migration baseline (the state at migration time).
+// A lead with no history row is a thrown error.
 // Failures are thrown; nothing is replaced by zeros.
 import rawRules from '../../../../config/rules.json';
 import { loadRules, type Rules } from '../../../core/config';
