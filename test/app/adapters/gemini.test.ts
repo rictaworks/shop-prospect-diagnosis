@@ -278,6 +278,33 @@ describe('Gemini config loader', () => {
   });
 });
 
+describe('Gemini output and response limits (config)', () => {
+  const SUMMARY_JSON = JSON.stringify({ summary: 'ok' });
+
+  it('sends maxOutputTokens from config in the generation config', async () => {
+    const { calls, fetchImpl } = scriptedFetch([() => geminiOk(SUMMARY_JSON)]);
+    const adapter = createGeminiAdapter({ config: config({ maxOutputTokens: 321 }), fetch: fetchImpl });
+    await adapter.summarize({} as WeeklyAggregates, CREDENTIAL);
+    const body = JSON.parse(String(calls[0]?.init.body)) as { generationConfig: { maxOutputTokens: number } };
+    expect(body.generationConfig.maxOutputTokens).toBe(321);
+  });
+
+  it('refuses a response larger than the configured cap as invalid output, without reading it as a result', async () => {
+    const { fetchImpl } = scriptedFetch([() => geminiOk(`${SUMMARY_JSON}${' '.repeat(200)}`)]);
+    const adapter = createGeminiAdapter({ config: config({ maxResponseBytes: 100 }), fetch: fetchImpl });
+    expect(await adapter.summarize({} as WeeklyAggregates, CREDENTIAL)).toEqual({ ok: false, failure: 'provider_error' });
+  });
+
+  it('parses both limits from config/gemini.json and rejects a missing or non-positive value', () => {
+    const parsed = parseGeminiConfig(rawGemini);
+    expect(parsed.maxOutputTokens).toBeGreaterThan(0);
+    expect(parsed.maxResponseBytes).toBeGreaterThan(0);
+    expect(() => parseGeminiConfig({ ...rawGemini, maxOutputTokens: 0 })).toThrow(ConfigError);
+    const { maxResponseBytes: _omitted, ...without } = rawGemini as Record<string, unknown>;
+    expect(() => parseGeminiConfig(without)).toThrow(ConfigError);
+  });
+});
+
 describe('F4 draft flow (requirements 5.2)', () => {
   function drafterReturning(results: DraftResult[]): MessageDrafter & { requests: DraftAttempt[] } {
     const requests: DraftAttempt[] = [];

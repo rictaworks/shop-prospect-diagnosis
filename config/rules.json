@@ -56,7 +56,8 @@
   },
   "weeklyReport": {
     "summaryMinSentences": 3,
-    "summaryMaxSentences": 5
+    "summaryMaxSentences": 5,
+    "narrativeMaxChars": 1000
   },
   "cron": {
     "batchSize": 100,

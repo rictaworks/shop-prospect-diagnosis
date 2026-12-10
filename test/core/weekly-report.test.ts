@@ -165,6 +165,24 @@ describe('buildWeeklyReport (F9 aggregation)', () => {
     expect(week1.retroactiveRecorded).toBe(0);
   });
 
+  // Recorded two weeks after the occurrence week was confirmed: counted in the week of recording, so the
+  // next week's report (which may be confirmed already) is not rewritten.
+  it('counts a retroactive record in the week it was recorded when that is later than the next week', () => {
+    const late = ev('2026-12-09T10:00:00+09:00', { kind: 'registered' }, '2026-12-22T09:00:00+09:00');
+    const finalized = { [WEEK]: '2026-12-13T18:00:00+09:00' };
+    const at = (weekStart: string) => buildWeeklyReport(input({ weekStart, events: [late], finalizedAt: finalized }));
+    expect(at('2026-12-14').aggregates.newLeads).toBe(0);
+    expect(at('2026-12-21').aggregates.newLeads).toBe(1);
+    expect(at('2026-12-21').retroactiveRecorded).toBe(1);
+  });
+
+  it('counts a record made on the Sunday after confirmation in the next week, never in the confirmed week', () => {
+    const late = ev('2026-12-09T10:00:00+09:00', { kind: 'registered' }, '2026-12-13T20:00:00+09:00');
+    const finalized = { [WEEK]: '2026-12-13T18:00:00+09:00' };
+    expect(buildWeeklyReport(input({ events: [late], finalizedAt: finalized })).aggregates.newLeads).toBe(0);
+    expect(buildWeeklyReport(input({ weekStart: '2026-12-14', events: [late], finalizedAt: finalized })).aggregates.newLeads).toBe(1);
+  });
+
   it('counts an event recorded before the week was finalized normally', () => {
     const early = ev('2026-12-09T10:00:00+09:00', { kind: 'registered' }, '2026-12-13T17:00:00+09:00');
     const report = buildWeeklyReport(input({ events: [early], finalizedAt: { [WEEK]: '2026-12-13T18:00:00+09:00' } }));
@@ -219,5 +237,15 @@ describe('verifyWeeklySummary (F9 numeric check)', () => {
 
   it('checks full-width digits after NFKC normalization', () => {
     expect(verifyWeeklySummary('新規２件。停止１件。候補１件。', aggregates, limits)).toBe(true);
+  });
+
+  // A decimal point inside a number is not a sentence end: "1.0" is one figure, so this text has
+  // 2 sentences (below the minimum of 3) and must be rejected.
+  it('does not split a decimal number into two sentences', () => {
+    expect(verifyWeeklySummary('新規2件でした。停止1.0件でした。', aggregates, limits)).toBe(false);
+  });
+
+  it('still counts a period that ends a sentence after a non-digit', () => {
+    expect(verifyWeeklySummary('新規2件。停止1件。候補1件. 追客0件.', aggregates, limits)).toBe(true);
   });
 });

@@ -21,6 +21,7 @@ export const MIGRATION_FILES = [
   '0004_invitations.sql',
   '0005_notifications_recipient_unique.sql',
   '0006_banned_phrases.sql',
+  '0007_weekly_retroactive.sql',
 ];
 
 export const SESSION_COOKIE = '__Host-sp_session';
@@ -57,7 +58,8 @@ export function d1Over(db: DatabaseSync): D1Like {
           return { results: stmt.all(...bound) as T[] };
         },
         async run() {
-          return stmt.run(...bound);
+          // The D1 result shape: the number of changed rows is in meta.changes.
+          return { success: true, meta: { changes: Number(stmt.run(...bound).changes) } };
         },
       };
       return statement;

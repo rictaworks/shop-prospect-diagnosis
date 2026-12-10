@@ -9,7 +9,7 @@ import type { Diagnosis, ObservationSet } from '../../../../src/core/types';
 
 // Requirements 4 (observations, diagnosis), 5 (drafts), 6 (states), 7 (reply), 8 (meeting),
 // 10 (stop ledger), 9 (weekly report), 11.4 (no reply body, no personal data), 2 (isolation).
-const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql']
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0007_weekly_retroactive.sql']
   .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
   .join('\n');
 
@@ -30,7 +30,7 @@ function d1Over(db: DatabaseSync): D1Like {
           return { results: stmt.all(...bound) as T[] };
         },
         async run() {
-          return stmt.run(...bound);
+          return { success: true, meta: { changes: Number(stmt.run(...bound).changes) } };
         },
       };
       return statement;
@@ -431,6 +431,7 @@ describe('weekly reports', () => {
       aggregates,
       narrative: null,
       status: 'draft',
+      retroactiveRecorded: 0,
     });
     await leads.upsertWeeklyReport('ws-1', {
       id: 'wr-2',
@@ -439,12 +440,14 @@ describe('weekly reports', () => {
       aggregates,
       narrative: 'Summary',
       status: 'confirmed',
+      retroactiveRecorded: 0,
     });
     expect(await leads.getWeeklyReport('ws-1', 'sub-rep', '2026-12-07')).toMatchObject({
       repSub: 'sub-rep',
       weekStart: '2026-12-07',
       narrative: 'Summary',
       status: 'confirmed',
+      retroactiveRecorded: 0,
       aggregates,
     });
     expect(await leads.getWeeklyReport('ws-2', 'sub-rep', '2026-12-07')).toBeNull();

@@ -31,6 +31,10 @@ export interface DraftAttempt extends DraftRequest {
 export interface GeminiConfig {
   readonly endpointBase: string;
   readonly timeoutMs: number;
+  /** Upper bound of generated tokens per call (generationConfig.maxOutputTokens). */
+  readonly maxOutputTokens: number;
+  /** Largest accepted response body in bytes; a larger one is invalid output. */
+  readonly maxResponseBytes: number;
   readonly modelNamePattern: RegExp;
   readonly prompts: { readonly draft: string; readonly retry: string; readonly summary: string };
 }
@@ -178,6 +182,15 @@ export function parseGeminiConfig(raw: unknown): GeminiConfig {
   const timeoutMs = raw.timeoutMs;
   if (typeof timeoutMs !== 'number') throw new ConfigError('type', 'timeoutMs');
   if (!Number.isInteger(timeoutMs) || timeoutMs <= 0) throw new ConfigError('range', 'timeoutMs');
+  const positiveInteger = (key: 'maxOutputTokens' | 'maxResponseBytes'): number => {
+    const value = raw[key];
+    if (value === undefined) throw new ConfigError('missing', key);
+    if (typeof value !== 'number') throw new ConfigError('type', key);
+    if (!Number.isInteger(value) || value <= 0) throw new ConfigError('range', key);
+    return value;
+  };
+  const maxOutputTokens = positiveInteger('maxOutputTokens');
+  const maxResponseBytes = positiveInteger('maxResponseBytes');
   const pattern = raw.modelNamePattern;
   if (typeof pattern !== 'string') throw new ConfigError('type', 'modelNamePattern');
   let modelNamePattern: RegExp;
@@ -197,6 +210,8 @@ export function parseGeminiConfig(raw: unknown): GeminiConfig {
   return {
     endpointBase: endpoint.replace(/\/+$/, ''),
     timeoutMs,
+    maxOutputTokens,
+    maxResponseBytes,
     modelNamePattern,
     prompts: { draft: text('draft'), retry: text('retry'), summary: text('summary') },
   };
@@ -262,7 +277,11 @@ export function createGeminiAdapter(options: GeminiAdapterOptions): GeminiAdapte
         headers: { 'content-type': 'application/json', 'x-goog-api-key': credential.apiKey },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json', responseSchema: schema },
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: schema,
+            maxOutputTokens: config.maxOutputTokens,
+          },
         }),
         signal: AbortSignal.timeout(config.timeoutMs),
       });
@@ -275,8 +294,11 @@ export function createGeminiAdapter(options: GeminiAdapterOptions): GeminiAdapte
 
     let payload: unknown;
     try {
-      payload = await response.json();
+      const bodyText = await response.text();
+      if (new TextEncoder().encode(bodyText).byteLength > config.maxResponseBytes) invalidOutput();
+      payload = JSON.parse(bodyText);
     } catch (error) {
+      if (error instanceof GeminiError) throw error;
       throw new GeminiError(isTimeoutError(error) ? 'timeout' : 'invalid_output');
     }
     return textOf(payload);

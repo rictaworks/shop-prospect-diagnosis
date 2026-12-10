@@ -81,6 +81,8 @@ erDiagram
         text next_due_on
         int dormant_count "0 to 2"
         text optout_token_hash "unique"
+        text recorded_at "UTC instant of registration"
+        text eligibility_at "UTC instant of the last eligibility result; NULL before check"
     }
     observations {
         text id PK
@@ -115,7 +117,8 @@ erDiagram
         text lead_id FK
         text kind "sent_initial, sent_follow_up, reply_recorded"
         text channel "NULL or one of the four channels"
-        text occurred_on
+        text occurred_on "date the rep says it happened (may be in the past)"
+        text recorded_at "UTC instant it was entered; used for retroactive records"
     }
     reply_classifications {
         text id PK
@@ -134,6 +137,8 @@ erDiagram
         text outcome "NULL, won, lost, continued"
         text lost_reason "NULL or one of the six reasons"
         text next_on "NULL or YYYY-MM-DD, set when outcome is continued"
+        text recorded_at "UTC instant the meeting was entered"
+        text outcome_recorded_at "UTC instant the outcome was entered; NULL until then"
     }
     opt_outs {
         text workspace_id PK, FK
@@ -149,6 +154,8 @@ erDiagram
         text aggregates
         text narrative "NULL when no summary"
         text status "draft or confirmed"
+        text confirmed_at "UTC instant of confirmation; set once by a conditional write"
+        int retroactive_recorded "retroactive records counted in this report"
     }
     metric_events {
         text id PK

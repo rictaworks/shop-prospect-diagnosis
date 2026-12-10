@@ -2,12 +2,19 @@
 import { Hono } from 'hono';
 import { raw } from 'hono/html';
 import { NONCE, secureHeaders } from 'hono/secure-headers';
+import geminiJson from '../../config/gemini.json';
+import rulesJson from '../../config/rules.json';
+import { loadRules } from '../core/config';
+import { D1WeeklyAggregateSource } from './adapters/d1/weekly-source';
+import type { D1Like } from './adapters/d1/database';
+import { createGeminiAdapter, parseGeminiConfig } from './adapters/gemini';
 import { handleScheduled, type ScheduledController } from './scheduled';
 import { type AppEnvironment, type Bindings, resolveAnalyticsToken, resolveAppEnv, resolveCurrentUser } from './env';
 import { createAuthRoutes } from './routes/auth';
 import { createInviteRoutes } from './routes/invite';
 import { createOptOutRoutes } from './routes/opt-out';
 import { createSettingsRoutes } from './routes/settings';
+import { createWeeklyReportRoutes } from './routes/weekly-report';
 import { createWorkspaceRoutes } from './routes/workspace';
 import { createLeadRoutes } from './routes/leads';
 import { createDashboardRoutes } from './routes/dashboard';
@@ -29,7 +36,7 @@ app.use(
   secureHeaders({
     contentSecurityPolicy: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", 'https://static.cloudflareinsights.com', 'https://challenges.cloudflare.com'],
+      scriptSrc: ["'self'", NONCE, 'https://static.cloudflareinsights.com', 'https://challenges.cloudflare.com'],
       styleSrc: ["'self'", NONCE, 'https://cdnjs.cloudflare.com', 'https://fonts.googleapis.com'],
       fontSrc: ["'self'", 'https://cdnjs.cloudflare.com', 'https://fonts.gstatic.com'],
       imgSrc: ["'self'", 'data:'],
@@ -63,6 +70,22 @@ app.route('/', createInviteRoutes(authDeps));
 app.route('/', createSettingsRoutes(authDeps));
 app.route('/', createLeadRoutes(authDeps));
 app.route('/', createDashboardRoutes(authDeps));
+
+// Weekly report (F9). Counts come from D1 per request; the summary is written by Gemini with the key the
+// browser sends with the request (BYOK). Limits come from config/rules.json, the Gemini settings from config/gemini.json.
+const rules = loadRules(rulesJson);
+app.route(
+  '/',
+  createWeeklyReportRoutes(
+    authDeps,
+    (db: D1Like) => new D1WeeklyAggregateSource(db),
+    {
+      writer: createGeminiAdapter({ config: parseGeminiConfig(geminiJson), fetch: (input, init) => fetch(input, init) }),
+      limits: rules.weeklyReport,
+      narrativeMaxChars: rules.weeklyReport.narrativeMaxChars,
+    },
+  ),
+);
 
 app.notFound((c) =>
   c.html(

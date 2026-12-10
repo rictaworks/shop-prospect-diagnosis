@@ -83,6 +83,17 @@ export interface MeetingRecord {
   readonly outcome: MeetingOutcome | null;
 }
 
+/** One Rep of a workspace with the weeks (newest first) for which a confirmed report exists. */
+export interface RepConfirmedWeeks {
+  readonly sub: string;
+  readonly displayName: string;
+  readonly confirmedWeeks: readonly CalendarDate[];
+}
+
+export interface ConfirmedReportsOverview {
+  readonly reps: readonly RepConfirmedWeeks[];
+}
+
 export interface WeeklyReportRecord {
   readonly id: string;
   readonly repSub: string;
@@ -90,6 +101,10 @@ export interface WeeklyReportRecord {
   readonly aggregates: WeeklyAggregates;
   readonly narrative: string | null;
   readonly status: WeeklyReportStatus;
+  /** Retroactive records counted in this report (shown as their own row). */
+  readonly retroactiveRecorded: number;
+  /** UTC instant of confirmation, set by the repository; ignored when writing. */
+  readonly confirmedAt?: string | null;
 }
 
 interface StoreRow {
@@ -140,7 +155,7 @@ interface ReplyRow {
   human_confirmed: number;
   classified_at: string;
 }
-interface MeetingRow {
+export interface MeetingRow {
   id: string;
   scheduled_on: string | null;
   outcome: 'won' | 'lost' | 'continued' | null;
@@ -154,6 +169,8 @@ interface WeeklyRow {
   aggregates: string;
   narrative: string | null;
   status: WeeklyReportStatus;
+  confirmed_at: string | null;
+  retroactive_recorded: number;
 }
 interface OptOutRow {
   workspace_id: string;
@@ -210,7 +227,15 @@ export class D1StoreRepository {
 }
 
 export class D1LeadRepository {
-  constructor(private readonly db: D1Like) {}
+  /** `now` is the clock for recorded_at stamps (UTC); tests pass a fixed one. */
+  constructor(
+    private readonly db: D1Like,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  private stamp(): string {
+    return this.now().toISOString();
+  }
 
   private async leadRow(workspaceId: string, leadId: string): Promise<Lead | null> {
     const row = await this.db
@@ -228,9 +253,10 @@ export class D1LeadRepository {
   async createLead(lead: NewLead): Promise<void> {
     await this.db
       .prepare(
-        'INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash) VALUES (?, ?, ?, ?, ?, ?)',
+        `INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash, recorded_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(lead.id, lead.workspaceId, lead.storeUrl, lead.repId, lead.state, lead.optOutTokenHash)
+      .bind(lead.id, lead.workspaceId, lead.storeUrl, lead.repId, lead.state, lead.optOutTokenHash, this.stamp())
       .run();
   }
 
@@ -259,12 +285,15 @@ export class D1LeadRepository {
     await this.requireLead(workspaceId, leadId);
     await this.db
       .prepare(
-        `UPDATE leads SET state = ?, eligibility = COALESCE(?, eligibility), lock_until = ?, next_due_on = ?,
+        `UPDATE leads SET state = ?, eligibility = COALESCE(?, eligibility),
+           eligibility_at = CASE WHEN ? IS NULL THEN eligibility_at ELSE ? END, lock_until = ?, next_due_on = ?,
            dormant_count = ? WHERE id = ? AND workspace_id = ?`,
       )
       .bind(
         patch.state,
         patch.eligibility ?? null,
+        patch.eligibility ?? null,
+        this.stamp(),
         assertOptionalCalendarDate(patch.lockUntil, 'lockUntil'),
         assertOptionalCalendarDate(patch.nextDueOn, 'nextDueOn'),
         patch.dormantCount,
@@ -443,8 +472,10 @@ export class D1LeadRepository {
   ): Promise<void> {
     await this.requireLead(workspaceId, leadId);
     await this.db
-      .prepare('INSERT INTO contact_events (id, lead_id, kind, channel, occurred_on) VALUES (?, ?, ?, ?, ?)')
-      .bind(input.id, leadId, input.kind, input.channel, assertCalendarDate(input.occurredOn, 'occurredOn'))
+      .prepare(
+        'INSERT INTO contact_events (id, lead_id, kind, channel, occurred_on, recorded_at) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+      .bind(input.id, leadId, input.kind, input.channel, assertCalendarDate(input.occurredOn, 'occurredOn'), this.stamp())
       .run();
   }
 
@@ -531,8 +562,8 @@ export class D1LeadRepository {
   ): Promise<void> {
     await this.requireLead(workspaceId, leadId);
     await this.db
-      .prepare('INSERT INTO meetings (id, lead_id, scheduled_on) VALUES (?, ?, ?)')
-      .bind(input.id, leadId, assertOptionalCalendarDate(input.scheduledOn, 'scheduledOn'))
+      .prepare('INSERT INTO meetings (id, lead_id, scheduled_on, recorded_at) VALUES (?, ?, ?, ?)')
+      .bind(input.id, leadId, assertOptionalCalendarDate(input.scheduledOn, 'scheduledOn'), this.stamp())
       .run();
   }
 
@@ -553,8 +584,10 @@ export class D1LeadRepository {
     const nextOn = outcome.result === 'continued' ? assertCalendarDate(outcome.nextOn, 'nextOn') : null;
     const statements: D1Statement[] = [
       this.db
-        .prepare('UPDATE meetings SET outcome = ?, lost_reason = ?, next_on = ? WHERE id = ?')
-        .bind(outcome.result, lostReason, nextOn, meetingId),
+        .prepare(
+          'UPDATE meetings SET outcome = ?, lost_reason = ?, next_on = ?, outcome_recorded_at = ? WHERE id = ?',
+        )
+        .bind(outcome.result, lostReason, nextOn, this.stamp(), meetingId),
     ];
     if (nextOn !== null) {
       statements.push(
@@ -618,13 +651,17 @@ export class D1LeadRepository {
 
   // -- Weekly reports (9). One report per workspace, rep and week. ------------------------------
 
+  /** Saves a draft report. A confirmed report is never overwritten (use confirmWeeklyReport to confirm). */
   async upsertWeeklyReport(workspaceId: string, report: WeeklyReportRecord): Promise<void> {
     await this.db
       .prepare(
-        `INSERT INTO weekly_reports (id, workspace_id, rep_sub, week_start, aggregates, narrative, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO weekly_reports
+           (id, workspace_id, rep_sub, week_start, aggregates, narrative, status, retroactive_recorded, confirmed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (workspace_id, rep_sub, week_start) DO UPDATE SET
-           aggregates = excluded.aggregates, narrative = excluded.narrative, status = excluded.status`,
+           aggregates = excluded.aggregates, narrative = excluded.narrative, status = excluded.status,
+           retroactive_recorded = excluded.retroactive_recorded, confirmed_at = excluded.confirmed_at
+         WHERE weekly_reports.confirmed_at IS NULL`,
       )
       .bind(
         report.id,
@@ -634,8 +671,72 @@ export class D1LeadRepository {
         toJson(report.aggregates),
         report.narrative,
         report.status,
+        report.retroactiveRecorded,
+        report.status === 'confirmed' ? this.stamp() : null,
       )
       .run();
+  }
+
+  /**
+   * Confirms a report with one conditional write: the row is created or a draft is updated only while
+   * confirmed_at IS NULL. Returns false when the report was already confirmed (nothing is changed).
+   */
+  async confirmWeeklyReport(workspaceId: string, report: WeeklyReportRecord): Promise<boolean> {
+    const result = await this.db
+      .prepare(
+        `INSERT INTO weekly_reports
+           (id, workspace_id, rep_sub, week_start, aggregates, narrative, status, retroactive_recorded, confirmed_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'confirmed', ?, ?)
+         ON CONFLICT (workspace_id, rep_sub, week_start) DO UPDATE SET
+           aggregates = excluded.aggregates, narrative = excluded.narrative, status = 'confirmed',
+           retroactive_recorded = excluded.retroactive_recorded, confirmed_at = excluded.confirmed_at
+         WHERE weekly_reports.confirmed_at IS NULL`,
+      )
+      .bind(
+        report.id,
+        workspaceId,
+        report.repSub,
+        assertCalendarDate(report.weekStart, 'weekStart'),
+        toJson(report.aggregates),
+        report.narrative,
+        report.retroactiveRecorded,
+        this.stamp(),
+      )
+      .run();
+    return changesOf(result) === 1;
+  }
+
+  /**
+   * The workspace's Reps (active Reps, plus any rep who still has a confirmed report) and every confirmed
+   * week. Drafts are never read here: this is the Owner's view.
+   */
+  async listConfirmedWeeklyReports(workspaceId: string): Promise<ConfirmedReportsOverview> {
+    const reps = await this.db
+      .prepare(
+        `SELECT u.sub AS sub, u.display_name AS display_name FROM users u
+         WHERE u.sub IN (
+           SELECT user_sub FROM memberships WHERE workspace_id = ? AND role = 'Rep' AND left_at IS NULL
+           UNION
+           SELECT rep_sub FROM weekly_reports WHERE workspace_id = ? AND confirmed_at IS NOT NULL
+         )
+         ORDER BY u.display_name, u.sub`,
+      )
+      .bind(workspaceId, workspaceId)
+      .all<{ sub: string; display_name: string }>();
+    const weeks = await this.db
+      .prepare(
+        `SELECT rep_sub, week_start FROM weekly_reports
+         WHERE workspace_id = ? AND confirmed_at IS NOT NULL ORDER BY week_start DESC`,
+      )
+      .bind(workspaceId)
+      .all<{ rep_sub: string; week_start: string }>();
+    return {
+      reps: reps.results.map((row) => ({
+        sub: row.sub,
+        displayName: row.display_name,
+        confirmedWeeks: weeks.results.filter((week) => week.rep_sub === row.sub).map((week) => week.week_start),
+      })),
+    };
   }
 
   async getWeeklyReport(
@@ -645,8 +746,8 @@ export class D1LeadRepository {
   ): Promise<WeeklyReportRecord | null> {
     const row = await this.db
       .prepare(
-        `SELECT id, rep_sub, week_start, aggregates, narrative, status FROM weekly_reports
-         WHERE workspace_id = ? AND rep_sub = ? AND week_start = ?`,
+        `SELECT id, rep_sub, week_start, aggregates, narrative, status, confirmed_at, retroactive_recorded
+         FROM weekly_reports WHERE workspace_id = ? AND rep_sub = ? AND week_start = ?`,
       )
       .bind(workspaceId, repSub, weekStart)
       .first<WeeklyRow>();
@@ -659,11 +760,20 @@ export class D1LeadRepository {
           aggregates: fromJson<WeeklyAggregates>(row.aggregates),
           narrative: row.narrative,
           status: row.status,
+          retroactiveRecorded: row.retroactive_recorded,
+          confirmedAt: row.confirmed_at,
         };
   }
 }
 
-function toMeetingOutcome(row: MeetingRow): MeetingOutcome | null {
+/** Number of rows a write changed (D1 reports it in meta.changes). Anything else is an explicit error. */
+function changesOf(result: unknown): number {
+  const meta = (result as { meta?: { changes?: unknown } } | null)?.meta;
+  if (typeof meta?.changes !== 'number') throw new TypeError('d1_result_without_changes');
+  return meta.changes;
+}
+
+export function toMeetingOutcome(row: MeetingRow): MeetingOutcome | null {
   if (row.outcome === null) return null;
   if (row.outcome === 'won') return { result: 'won' };
   if (row.outcome === 'lost') return { result: 'lost', reason: lostReasonFromDb(row.lost_reason ?? '') };

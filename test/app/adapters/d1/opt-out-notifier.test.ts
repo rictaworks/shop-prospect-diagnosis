@@ -6,7 +6,7 @@ import { NotInWorkspaceError, type D1Like, type D1Statement } from '../../../../
 import { D1OptOutNotifier } from '../../../../src/app/adapters/d1/opt-out-notifier';
 
 // Requirements 6.2, 4.5, 10 (in-app notifications), 2 (workspace isolation), 11.4 (no free text).
-const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql']
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0007_weekly_retroactive.sql']
   .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
   .join('\n');
 

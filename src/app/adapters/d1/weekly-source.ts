@@ -1,0 +1,305 @@
+// Production source of the weekly report counts (requirements 9), read from D1 and handed to the pure
+// Domain Core (buildWeeklyReport). Events of one rep in one workspace are rebuilt from the tables that
+// hold them; each carries when it happened (occurredAt) and when it was entered (recordedAt, UTC).
+// Core then places each event: an event entered after its own week was confirmed is a retroactive
+// record, counted in the following report and never in the confirmed one.
+// Lead states and primary axes are the leads' current values (the report is frozen at confirmation).
+// Failures are thrown; nothing is replaced by zeros.
+import {
+  DRAFT_CHANNELS,
+  ELIGIBILITY_EXCLUSION_REASONS,
+  type Axis,
+  type CalendarDate,
+  type DraftChannel,
+  type ExclusionReason,
+  type Instant,
+  type LeadState,
+  type ReplyIntent,
+  type WeeklyAggregates,
+} from '../../../core/types';
+import { buildWeeklyReport, type LeadSnapshot, type WeeklyEventRecord } from '../../../core/weekly-report';
+import { type D1Like, axisFromDb } from './database';
+import { type MeetingRow, toMeetingOutcome } from './leads';
+
+export interface WeeklyCounts {
+  readonly aggregates: WeeklyAggregates;
+  /** Retroactive records counted in this week (shown as their own row). */
+  readonly retroactiveRecorded: number;
+}
+
+const HOUR_MS = 3_600_000;
+const JST_HOURS = 9;
+
+/** A stored UTC instant (ISO 8601, Z) as the JST instant that Core expects. */
+export function toJstInstant(utc: string): Instant {
+  const ms = Date.parse(utc);
+  if (Number.isNaN(ms)) throw new TypeError('recorded_at:not_an_instant');
+  return `${new Date(ms + JST_HOURS * HOUR_MS).toISOString().slice(0, 23)}+09:00`;
+}
+
+function startOfDay(date: CalendarDate): Instant {
+  return `${date}T00:00:00+09:00`;
+}
+
+function isDraftChannel(value: string): value is DraftChannel {
+  return (DRAFT_CHANNELS as readonly string[]).includes(value);
+}
+
+function isExclusionReason(value: unknown): value is ExclusionReason {
+  return typeof value === 'string' && (ELIGIBILITY_EXCLUSION_REASONS as readonly string[]).includes(value);
+}
+
+function reasonOf(payload: string): unknown {
+  return (JSON.parse(payload) as { reason?: unknown }).reason;
+}
+
+export class D1WeeklyAggregateSource {
+  constructor(private readonly db: D1Like) {}
+
+  async aggregate(workspaceId: string, repSub: string, weekStart: CalendarDate): Promise<WeeklyCounts> {
+    const events: WeeklyEventRecord[] = [
+      ...(await this.registrations(workspaceId, repSub)),
+      ...(await this.eligibility(workspaceId, repSub)),
+      ...(await this.metricReasons(workspaceId, repSub)),
+      ...(await this.contacts(workspaceId, repSub)),
+      ...(await this.replies(workspaceId, repSub)),
+      ...(await this.meetings(workspaceId, repSub)),
+      ...(await this.stopRequests(workspaceId, repSub)),
+    ];
+    const report = buildWeeklyReport({
+      weekStart,
+      events,
+      leads: await this.snapshots(workspaceId, repSub),
+      finalizedAt: await this.finalizedAt(workspaceId, repSub),
+    });
+    return { aggregates: report.aggregates, retroactiveRecorded: report.retroactiveRecorded };
+  }
+
+  private async finalizedAt(workspaceId: string, repSub: string): Promise<Record<CalendarDate, Instant>> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT week_start, confirmed_at FROM weekly_reports
+         WHERE workspace_id = ? AND rep_sub = ? AND confirmed_at IS NOT NULL`,
+      )
+      .bind(workspaceId, repSub)
+      .all<{ week_start: string; confirmed_at: string }>();
+    const out: Record<CalendarDate, Instant> = {};
+    for (const row of results) out[row.week_start] = toJstInstant(row.confirmed_at);
+    return out;
+  }
+
+  private async snapshots(workspaceId: string, repSub: string): Promise<LeadSnapshot[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT l.id, l.state,
+           (SELECT d.primary_axis FROM diagnoses d WHERE d.lead_id = l.id
+            ORDER BY d.created_at DESC, d.id DESC LIMIT 1) AS primary_axis
+         FROM leads l WHERE l.workspace_id = ? AND l.rep_sub = ?`,
+      )
+      .bind(workspaceId, repSub)
+      .all<{ id: string; state: LeadState; primary_axis: string | null }>();
+    return results.map((row) => ({
+      leadId: row.id,
+      state: row.state,
+      primaryAxis: row.primary_axis === null ? null : (axisFromDb(row.primary_axis) satisfies Axis),
+    }));
+  }
+
+  private async registrations(workspaceId: string, repSub: string): Promise<WeeklyEventRecord[]> {
+    const { results } = await this.db
+      .prepare('SELECT id, recorded_at FROM leads WHERE workspace_id = ? AND rep_sub = ?')
+      .bind(workspaceId, repSub)
+      .all<{ id: string; recorded_at: string }>();
+    return results.map((row) => {
+      const at = toJstInstant(row.recorded_at);
+      return { leadId: row.id, occurredAt: at, recordedAt: at, payload: { kind: 'registered' } };
+    });
+  }
+
+  private async eligibility(workspaceId: string, repSub: string): Promise<WeeklyEventRecord[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT id, eligibility_at FROM leads WHERE workspace_id = ? AND rep_sub = ?
+           AND eligibility = 'hq_route' AND eligibility_at IS NOT NULL`,
+      )
+      .bind(workspaceId, repSub)
+      .all<{ id: string; eligibility_at: string }>();
+    return results.map((row) => {
+      const at = toJstInstant(row.eligibility_at);
+      return {
+        leadId: row.id,
+        occurredAt: at,
+        recordedAt: at,
+        payload: { kind: 'lead', event: { type: 'eligibility_evaluated', result: { status: 'hq_route' } } },
+      };
+    });
+  }
+
+  // Exclusion and not-fit reasons live in the measurement events (system-stamped: occurred = recorded).
+  private async metricReasons(workspaceId: string, repSub: string): Promise<WeeklyEventRecord[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT m.lead_id, m.name, m.payload, m.occurred_at FROM metric_events m JOIN leads l ON l.id = m.lead_id
+         WHERE l.workspace_id = ? AND l.rep_sub = ? AND m.name IN ('excluded', 'not_fit')`,
+      )
+      .bind(workspaceId, repSub)
+      .all<{ lead_id: string; name: string; payload: string; occurred_at: string }>();
+    return results.map((row): WeeklyEventRecord => {
+      const reason = reasonOf(row.payload);
+      const base = { leadId: row.lead_id, occurredAt: row.occurred_at, recordedAt: row.occurred_at };
+      if (row.name === 'excluded') {
+        if (!isExclusionReason(reason)) throw new TypeError('metric_event:invalid_reason');
+        return {
+          ...base,
+          payload: { kind: 'lead', event: { type: 'eligibility_evaluated', result: { status: 'excluded', reason } } },
+        };
+      }
+      if (reason === 'minor_issue') {
+        return {
+          ...base,
+          payload: { kind: 'diagnosed', fit: { status: 'not_fit', reason, primaryAxis: 'discovery' } },
+        };
+      }
+      if (reason === 'no_candidate') {
+        return { ...base, payload: { kind: 'diagnosed', fit: { status: 'not_fit', reason } } };
+      }
+      throw new TypeError('metric_event:invalid_reason');
+    });
+  }
+
+  private async contacts(workspaceId: string, repSub: string): Promise<WeeklyEventRecord[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT c.id, c.lead_id, c.kind, c.channel, c.occurred_on, c.recorded_at,
+           ROW_NUMBER() OVER (PARTITION BY c.lead_id, c.kind ORDER BY c.occurred_on, c.id) AS ordinal
+         FROM contact_events c JOIN leads l ON l.id = c.lead_id
+         WHERE l.workspace_id = ? AND l.rep_sub = ? AND c.kind IN ('sent_initial', 'sent_follow_up')`,
+      )
+      .bind(workspaceId, repSub)
+      .all<{
+        id: string;
+        lead_id: string;
+        kind: 'sent_initial' | 'sent_follow_up';
+        channel: string | null;
+        occurred_on: string;
+        recorded_at: string;
+        ordinal: number;
+      }>();
+    const out: WeeklyEventRecord[] = [];
+    for (const row of results) {
+      if (row.channel === null) throw new TypeError(`contact_event_without_channel:${row.id}`);
+      // Phone visits are not a sending channel of the report (requirements 9 counts email, form, DM).
+      if (!isDraftChannel(row.channel)) continue;
+      const base = {
+        leadId: row.lead_id,
+        occurredAt: startOfDay(row.occurred_on),
+        recordedAt: toJstInstant(row.recorded_at),
+      };
+      if (row.kind === 'sent_initial') {
+        out.push({
+          ...base,
+          payload: { kind: 'lead', event: { type: 'initial_sent', channel: row.channel, sentOn: row.occurred_on } },
+        });
+      } else {
+        const ordinal = row.ordinal >= 2 ? 2 : 1;
+        out.push({
+          ...base,
+          payload: {
+            kind: 'lead',
+            event: { type: 'follow_up_sent', ordinal, channel: row.channel, sentOn: row.occurred_on },
+          },
+        });
+      }
+    }
+    return out;
+  }
+
+  // Only human-confirmed classifications count as replies (requirements 7). The reply text is not stored.
+  private async replies(workspaceId: string, repSub: string): Promise<WeeklyEventRecord[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT r.lead_id, r.intent, r.classified_at FROM reply_classifications r JOIN leads l ON l.id = r.lead_id
+         WHERE l.workspace_id = ? AND l.rep_sub = ? AND r.human_confirmed = 1`,
+      )
+      .bind(workspaceId, repSub)
+      .all<{ lead_id: string; intent: ReplyIntent; classified_at: string }>();
+    return results.flatMap((row): WeeklyEventRecord[] => {
+      const base = { leadId: row.lead_id, occurredAt: row.classified_at, recordedAt: row.classified_at };
+      const confirmed: WeeklyEventRecord = {
+        ...base,
+        payload: { kind: 'lead', event: { type: 'reply_intent_confirmed', intent: row.intent } },
+      };
+      return row.intent === 'decline'
+        ? [confirmed, { ...base, payload: { kind: 'lead', event: { type: 'decline_confirmed' } } }]
+        : [confirmed];
+    });
+  }
+
+  private async meetings(workspaceId: string, repSub: string): Promise<WeeklyEventRecord[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT m.id, m.lead_id, m.scheduled_on, m.outcome, m.lost_reason, m.next_on, m.recorded_at, m.outcome_recorded_at
+         FROM meetings m JOIN leads l ON l.id = m.lead_id WHERE l.workspace_id = ? AND l.rep_sub = ?`,
+      )
+      .bind(workspaceId, repSub)
+      .all<MeetingRow & { lead_id: string; recorded_at: string; outcome_recorded_at: string | null }>();
+    return results.flatMap((row): WeeklyEventRecord[] => {
+      const set = toJstInstant(row.recorded_at);
+      const out: WeeklyEventRecord[] = [
+        {
+          leadId: row.lead_id,
+          occurredAt: set,
+          recordedAt: set,
+          payload: {
+            kind: 'lead',
+            event: { type: 'meeting_scheduled', scheduledOn: row.scheduled_on ?? set.slice(0, 10) },
+          },
+        },
+      ];
+      const outcome = toMeetingOutcome(row);
+      if (outcome !== null) {
+        if (row.outcome_recorded_at === null) throw new TypeError(`meeting_outcome_without_time:${row.id}`);
+        const done = toJstInstant(row.outcome_recorded_at);
+        out.push(
+          {
+            leadId: row.lead_id,
+            occurredAt: done,
+            recordedAt: done,
+            payload: { kind: 'lead', event: { type: 'meeting_held' } },
+          },
+          {
+            leadId: row.lead_id,
+            occurredAt: done,
+            recordedAt: done,
+            payload: { kind: 'lead', event: { type: 'meeting_outcome', outcome } },
+          },
+        );
+      }
+      return out;
+    });
+  }
+
+  // The stop ledger is per store; it counts for each lead of this rep on that store.
+  private async stopRequests(workspaceId: string, repSub: string): Promise<WeeklyEventRecord[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT l.id AS lead_id, o.source, o.created_at FROM opt_outs o
+         JOIN leads l ON l.workspace_id = o.workspace_id AND l.store_url = o.store_url
+         WHERE o.workspace_id = ? AND l.rep_sub = ?`,
+      )
+      .bind(workspaceId, repSub)
+      .all<{ lead_id: string; source: 'opt_out_page' | 'reply'; created_at: string }>();
+    return results.map((row) => ({
+      leadId: row.lead_id,
+      occurredAt: row.created_at,
+      recordedAt: row.created_at,
+      payload: {
+        kind: 'lead',
+        event: {
+          type: 'stop_requested',
+          source: row.source === 'reply' ? 'reply_classification' : 'opt_out_page',
+        },
+      },
+    }));
+  }
+}
