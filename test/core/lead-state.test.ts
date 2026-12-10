@@ -413,8 +413,23 @@ describe('draft validity for sent or validated drafts (4.5, 5.3)', () => {
 });
 
 describe('duplicate lock (6.2)', () => {
-  it('is 30 JST calendar days from registration', () => {
-    expect(registrationLockUntil('2026-01-01', rules)).toBe('2026-01-31');
+  it('covers exactly 30 JST calendar days including the registration day', () => {
+    expect(registrationLockUntil('2026-01-01', rules)).toBe('2026-01-30');
+  });
+
+  it('treats the second Dormant as terminal for the lock, and the first Dormant as locked', () => {
+    expect(isDuplicateLockActive(lead('Dormant', { dormantCount: 1, lockUntil: '2026-01-30' }), '2026-06-01T00:10:00+09:00')).toBe(true);
+    expect(isDuplicateLockActive(lead('Dormant', { dormantCount: 2, lockUntil: '2026-01-30' }), '2026-06-01T00:10:00+09:00')).toBe(false);
+  });
+
+  it('releases lockUntil on entering the second Dormant but not the first', () => {
+    const ctx = context('2026-12-01T00:10:00+09:00');
+    const first = transitionLead(lead('FollowedUp2', { dormantCount: 0, lockUntil: '2026-12-30', nextDueOn: '2026-12-01' }), { type: 'no_reply_timeout' }, ctx);
+    expect(first.lead.dormantCount).toBe(1);
+    expect(first.lead.lockUntil).toBe('2026-12-30');
+    const second = transitionLead(lead('FollowedUp2', { dormantCount: 1, lockUntil: '2026-12-30', nextDueOn: '2026-12-01' }), { type: 'no_reply_timeout' }, ctx);
+    expect(second.lead.dormantCount).toBe(2);
+    expect(second.lead.lockUntil).toBeNull();
   });
 
   it('stays active in pre-contact states until the lock day, then releases', () => {

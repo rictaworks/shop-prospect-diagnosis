@@ -134,13 +134,21 @@ export function isTerminalLeadState(state: LeadState): boolean {
   return (TERMINAL_LEAD_STATES as readonly LeadState[]).includes(state);
 }
 
+/** Terminal for lock purposes: terminal states, plus the second Dormant (6.2). */
+function releasesDuplicateLock(state: LeadState, dormantCount: 0 | 1 | 2): boolean {
+  return isTerminalLeadState(state) || (state === 'Dormant' && dormantCount === 2);
+}
+
 // ---------------------------------------------------------------------------
 // Duplicate lock (6.2)
 // ---------------------------------------------------------------------------
 
-/** Lock expiry for a lead registered on `registeredOn`: 30 JST calendar days later. */
+/**
+ * Last locked day for a lead registered on `registeredOn`. The lock covers `duplicateLockDays`
+ * JST calendar days including the registration day, so the last day is registration + (days - 1).
+ */
 export function registrationLockUntil(registeredOn: CalendarDate, rules: Rules): CalendarDate {
-  return addCalendarDays(registeredOn, rules.duplicateLockDays);
+  return addCalendarDays(registeredOn, rules.duplicateLockDays - 1);
 }
 
 /**
@@ -149,7 +157,7 @@ export function registrationLockUntil(registeredOn: CalendarDate, rules: Rules):
  * before lockUntil in a pre-contact state. Terminal states release the lock.
  */
 export function isDuplicateLockActive(lead: Lead, now: Instant): boolean {
-  if (isTerminalLeadState(lead.state)) return false;
+  if (releasesDuplicateLock(lead.state, lead.dormantCount)) return false;
   if (CONTACTED_OR_LATER.includes(lead.state)) return true;
   if (lead.lockUntil === null) return false;
   const today = toJstCalendarDate(now);
@@ -296,6 +304,8 @@ function stepFor(lead: Lead, event: LeadEvent, context: LeadTransitionContext, t
 
     case 'stop_requested':
       if (event.source === 'opt_out_page') {
+        // Accepted from every non-terminal state (including OnHold, NotFit, MeetingDone), beyond the
+        // section 16 diagram: requirements 6.3 says a stop request moves to Stopped "from any state".
         return { state: 'Stopped', nextDueOn: null, cancelFollowUp: true };
       }
       // Reply classification: halt follow-ups and wait for the rep to confirm (7). Stays in Replied.
@@ -353,13 +363,14 @@ export function transitionLead(
   const step = stepFor(lead, event, context, today);
 
   const state = step.state;
-  const terminal = isTerminalLeadState(state);
+  const dormantCount = step.dormantCount ?? lead.dormantCount;
+  const releasesLock = releasesDuplicateLock(state, dormantCount);
   const next: Lead = {
     ...lead,
     state,
     nextDueOn: step.nextDueOn,
-    dormantCount: step.dormantCount ?? lead.dormantCount,
-    lockUntil: terminal ? null : lead.lockUntil,
+    dormantCount,
+    lockUntil: releasesLock ? null : lead.lockUntil,
   };
 
   const stopping = state === 'Stopped';
