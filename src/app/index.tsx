@@ -27,6 +27,23 @@ import { redactPath, requestLogger } from './logger';
 import { t } from './i18n';
 import { ErrorPage } from './views/errors';
 
+const CODE_PROPERTY = /^[a-z_]{1,64}$/;
+const CODE_MESSAGE = /^[A-Z][A-Z0-9_]{2,63}$/;
+
+/**
+ * Identifying code of an unhandled error, for the 500 log line (requirements 11.1). Only fixed codes are
+ * returned, never the message text: an error's `code` (qualified by its name), else the upper-snake code
+ * that starts its message (for example TURNSTILE_SECRET_KEY_MISSING), else the error name.
+ */
+export function failureCodeOf(error: unknown): string {
+  if (!(error instanceof Error)) return 'unknown';
+  const code = (error as { code?: unknown }).code;
+  if (typeof code === 'string' && CODE_PROPERTY.test(code)) return `${error.name}.${code}`;
+  const head = error.message.split(':', 1)[0] ?? '';
+  if (CODE_MESSAGE.test(head)) return head;
+  return error.name;
+}
+
 export function createApp(): Hono<AppEnvironment> {
   const app = new Hono<AppEnvironment>();
 
@@ -127,6 +144,7 @@ export function createApp(): Hono<AppEnvironment> {
       method: c.req.method,
       path: redactPath(c.req.path),
       errorName: error.name,
+      code: failureCodeOf(error),
     });
     return c.html(
       <>
