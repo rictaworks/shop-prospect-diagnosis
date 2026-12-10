@@ -9,7 +9,7 @@ import type { D1Like } from '../adapters/d1/database';
 import type { AuthEnvironment } from '../auth/bindings';
 import { isSameOriginRequest } from '../auth/csrf';
 import type { WeeklyNarrativeWriter } from '../../core/ports';
-import { type SummaryLimits, jstWeekStart, verifyWeeklySummary } from '../../core/weekly-report';
+import { type SummaryLimits, isWeekEnded, jstWeekStart, verifyWeeklySummary } from '../../core/weekly-report';
 import type { CalendarDate, WeeklyAggregates } from '../../core/types';
 import type { WeeklyCounts } from '../adapters/d1/weekly-source';
 import { summarizeWithVerification } from './ai-summary';
@@ -52,9 +52,14 @@ function addDays(date: CalendarDate, days: number): CalendarDate {
 function errorResponse(
   c: Context<AuthEnvironment>,
   shell: Shell,
-  kind: 'notFound' | 'forbidden' | 'conflict' | 'badRequest',
+  kind: 'notFound' | 'forbidden' | 'conflict' | 'badRequest' | 'weekNotEnded',
 ) {
   const messages = {
+    weekNotEnded: {
+      status: 409,
+      title: t('weekly.error.notEnded.title'),
+      body: t('weekly.error.notEnded.body'),
+    },
     notFound: {
       status: 404,
       title: t('error.notFound.title'),
@@ -159,6 +164,7 @@ export function createWeeklyReportRoutes(
 
     const stored = await leadRepository(c).getWeeklyReport(workspaceId, repSub, weekStart);
     const confirmed = stored?.status === 'confirmed' ? stored : null;
+    const weekEnded = isWeekEnded(weekStart, nowJst(deps));
 
     // A confirmed report shows its stored values as they were. A Rep's draft is counted now. An Owner
     // never sees a draft: without a confirmed report the screen says so and counts nothing.
@@ -183,7 +189,8 @@ export function createWeeklyReportRoutes(
       status: confirmed !== null ? 'confirmed' : aggregates !== null ? 'draft' : null,
       narrative: confirmed?.narrative ?? null,
       retroactiveRecorded,
-      canConfirm: !isOwner && confirmed === null,
+      canConfirm: !isOwner && confirmed === null && weekEnded,
+      weekEnded,
       confirmed: c.req.query('confirmed') === '1',
       summaryDropped: c.req.query('summary') === 'dropped',
     };
@@ -204,6 +211,9 @@ export function createWeeklyReportRoutes(
     const form = await c.req.parseBody();
     const weekStart = typeof form.week === 'string' ? weekStartOfDay(form.week) : null;
     if (weekStart === null) return errorResponse(c, shell, 'badRequest');
+
+    // Only a week that has ended (Sunday 24:00 JST passed) can be confirmed: its totals are then final (requirements 9).
+    if (!isWeekEnded(weekStart, nowJst(deps))) return errorResponse(c, shell, 'weekNotEnded');
 
     const repository = leadRepository(c);
     const existing = await repository.getWeeklyReport(workspaceId, user.sub, weekStart);

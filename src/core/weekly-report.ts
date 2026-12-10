@@ -115,6 +115,16 @@ export function jstWeekStart(instant: Instant): CalendarDate {
 }
 
 /**
+ * True only once the week has ended: at or after its Sunday 24:00 JST, which is the next Monday 00:00 JST.
+ * A week in progress and a future week are not ended, so their report cannot be confirmed yet (requirements 9).
+ */
+export function isWeekEnded(weekStart: CalendarDate, now: Instant): boolean {
+  assertCalendarDate(weekStart);
+  if (weekdayOf(weekStart) !== MONDAY) throw new WeeklyReportError('not_monday');
+  return weekStart < jstWeekStart(now);
+}
+
+/**
  * The week whose report counts this event. An event recorded after its occurrence week was finalized
  * is a retroactive record and is counted in the following week, or in the week it was recorded if later.
  */
@@ -251,11 +261,7 @@ function numbersIn(value: unknown): number[] {
  * True only when the summary sentence count is within `limits` and every number in it (after NFKC normalization)
  * is a value present in the aggregates. Any other summary is false.
  */
-export function verifyWeeklySummary(
-  summary: string,
-  aggregates: WeeklyAggregates,
-  limits: SummaryLimits,
-): boolean {
+export function verifyWeeklySummary(summary: string, aggregates: WeeklyAggregates, limits: SummaryLimits): boolean {
   const text = summary.normalize('NFKC');
   // A '.' with a digit on both sides (e.g. "3.5") is part of a number, not a sentence end.
   const sentences = text
