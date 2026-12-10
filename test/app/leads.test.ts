@@ -186,6 +186,12 @@ describe('lead list: roles and workspace isolation (requirements 2, 11.5)', () =
     expect(html).toContain('Other Rep Store');
   });
 
+  it('links each row to the lead detail page of that lead (issue 16)', async () => {
+    const leadId = seedLead({ storeUrl: 'linked.jp', repSub: REP_A, tradeName: 'Linked Store' });
+    const html = await (await get(LIST_PATH, REP_A)).text();
+    expect(html).toMatch(new RegExp(`<a[^>]*href="${LIST_PATH}/${leadId}"[^>]*>\\s*Linked Store`));
+  });
+
   it('leads of another workspace are never shown', async () => {
     seedLead({ storeUrl: 'elsewhere.jp', workspaceId: W2, repSub: OUTSIDER, tradeName: 'Elsewhere Store' });
     const html = await (await get(LIST_PATH, OWNER)).text();

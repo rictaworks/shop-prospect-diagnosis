@@ -1,0 +1,274 @@
+// Lead detail, upper half (requirements 4.1 to 4.6, 6.1, 6.2, 11.5, 11.6): observation input, eligibility,
+// diagnosis and usable contact channels. Every route checks membership first (non-member: 404). A Rep acts
+// only on own leads; an Owner reads them (any other Rep's lead: 404). Every POST checks the same-origin header.
+import type { Context } from 'hono';
+import { Hono } from 'hono';
+import rawRules from '../../../config/rules.json';
+import { evaluateChannels } from '../../core/channels';
+import { loadRules, type Rules } from '../../core/config';
+import { ownHostOf, type EvidencePolicy, type HostRule } from '../../core/evidence-url';
+import { evaluateLead } from '../../core/lead-evaluation';
+import { toJstCalendarDate } from '../../core/lead-state';
+import {
+  observationSetToInput,
+  parseObservationInput,
+  rawObservationsFromForm,
+  type ObservationInputError,
+  type RawObservationInput,
+} from '../../core/observation-input';
+import type {
+  Industry,
+  Lead,
+  LeadState,
+  ObservationSet,
+  ServiceCatalog,
+  SenderProfile,
+  StoreIdentity,
+} from '../../core/types';
+import { isSameOriginRequest } from '../auth/csrf';
+import type { AuthEnvironment } from '../auth/bindings';
+import { requireSession } from '../auth/session';
+import type { D1Like } from '../adapters/d1/database';
+import { recordMetricEvent } from '../adapters/d1/metrics';
+import { D1LeadRegistry } from '../adapters/d1/lead-registry';
+import { D1LeadRepository, D1StoreRepository } from '../adapters/d1/leads';
+import { D1WorkspaceRepository } from '../adapters/d1/workspaces';
+import { htmlDocument } from '../views/render';
+import { LeadDetailPage } from '../views/lead-detail/page';
+import { errorResponse, LEADS_CONFIG } from './leads';
+import { type AuthDeps, currentUser, nowJst, nowSeconds, repositoryFor, shellOf } from './shared';
+
+const RULES: Rules = loadRules(rawRules);
+/** Only pre-contact leads accept observation changes (6.1: Candidate, OnHold and NotFit). */
+const EDITABLE_STATES: readonly LeadState[] = ['Candidate', 'OnHold', 'NotFit'];
+const WHOLE_NUMBER = /^\d+$/;
+
+interface LeadContext {
+  readonly observations: ObservationSet;
+  readonly storeLeads: readonly Lead[];
+  readonly stopped: boolean;
+  readonly catalog: ServiceCatalog;
+  readonly sender: SenderProfile | null;
+  readonly contactedBefore: boolean;
+}
+
+/** Evidence policy of one store. A store whose identity is a map URL has no own site to match. */
+function evidencePolicyOf(storeUrl: string): EvidencePolicy {
+  const { evidence } = LEADS_CONFIG;
+  const host = ownHostOf(storeUrl);
+  const isMapsIdentity = evidence.maps.some((rule: HostRule) => host === rule.host || host.endsWith(`.${rule.host}`));
+  return {
+    ownHost: isMapsIdentity ? null : host,
+    maxLength: evidence.maxLength,
+    mapsRules: evidence.maps,
+    bookingRules: evidence.booking,
+    snsRules: evidence.sns,
+  };
+}
+
+/** Reads everything the evaluation needs. All reads are scoped to the workspace. */
+async function loadContext(db: D1Like, workspaceId: string, lead: Lead): Promise<LeadContext> {
+  const repo = new D1LeadRepository(db);
+  const observations = await repo.getObservations(workspaceId, lead.id);
+  if (observations === null) throw new Error('LEAD_NOT_IN_WORKSPACE');
+  const workspaces = new D1WorkspaceRepository(db);
+  return {
+    observations,
+    storeLeads: await new D1LeadRegistry(db).leadsForStore(workspaceId, lead.storeUrl),
+    stopped: (await repo.getOptOut(workspaceId, lead.storeUrl)) !== null,
+    catalog: await workspaces.listServiceOfferings(workspaceId),
+    sender: await workspaces.getSenderProfile(workspaceId),
+    contactedBefore: (await repo.listContactEvents(workspaceId, lead.id)).length > 0,
+  };
+}
+
+interface Access {
+  readonly role: 'Owner' | 'Rep';
+  readonly workspace: { readonly id: string; readonly name: string };
+  readonly lead: Lead;
+  readonly store: StoreIdentity;
+}
+
+/** Membership, then the lead's workspace, then the Rep rule. Anything missing is 404 (no existence leak). */
+async function resolveAccess(
+  c: Context<AuthEnvironment>,
+  workspaceId: string,
+  leadId: string,
+  userSub: string,
+): Promise<Access | null> {
+  const repo = repositoryFor(c);
+  const db = c.env.DB as unknown as D1Like;
+  const membership = await repo.getActiveMembership(workspaceId, userSub);
+  if (membership === null) return null;
+  const workspace = await repo.getWorkspace(workspaceId);
+  if (workspace === null) return null;
+  const lead = await new D1LeadRepository(db).getLead(workspaceId, leadId);
+  if (lead === null) return null;
+  if (membership.role === 'Rep' && lead.repId !== userSub) return null;
+  const store = await new D1StoreRepository(db).getStore(lead.storeUrl);
+  if (store === null) return null;
+  return { role: membership.role, workspace: { id: workspace.id, name: workspace.name }, lead, store };
+}
+
+interface PageArgs {
+  readonly access: Access;
+  readonly context: LeadContext;
+  readonly now: string;
+  readonly saved: boolean;
+  readonly values: RawObservationInput;
+  readonly errors: readonly ObservationInputError[];
+  readonly openedAt: number;
+}
+
+/** Renders the detail page for the stored lead state and the given observation values. */
+function renderPage(c: Context<AuthEnvironment>, shell: ReturnType<typeof shellOf>, args: PageArgs) {
+  const { access, context, now, saved, values, errors, openedAt } = args;
+  const { lead, store } = access;
+  const today = toJstCalendarDate(now);
+  const evaluation = evaluateLead({
+    lead,
+    observations: context.observations,
+    industry: store.industry as Industry,
+    catalog: context.catalog,
+    storeLeads: context.storeLeads,
+    stopped: context.stopped,
+    today,
+    now,
+    rules: RULES,
+  });
+  const channels = evaluateChannels({
+    eligibility: evaluation.eligibility,
+    observations: context.observations,
+    sender: context.sender,
+    contactedBefore: context.contactedBefore,
+  });
+  const readOnly = access.role !== 'Rep' || !EDITABLE_STATES.includes(lead.state);
+  return htmlDocument(
+    c,
+    errors.length > 0 ? 400 : 200,
+    LeadDetailPage({
+      shell,
+      workspace: access.workspace,
+      lead: {
+        id: lead.id,
+        state: lead.state,
+        storeName: store.tradeName,
+        industry: store.industry,
+        municipality: store.municipality,
+        storeUrl: store.normalizedUrl,
+      },
+      saved,
+      readOnly,
+      observations: { values, errors, openedAt },
+      eligibility: evaluation.eligibility,
+      diagnosis: evaluation.diagnosis,
+      channels,
+    }),
+  );
+}
+
+export function createLeadDetailRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
+  const router = new Hono<AuthEnvironment>();
+  const session = requireSession(deps);
+
+  router.get('/workspaces/:id/leads/:leadId', session, async (c) => {
+    const user = currentUser(c);
+    const shell = shellOf(c, user);
+    const workspaceId = c.req.param('id');
+    const access = await resolveAccess(c, workspaceId, c.req.param('leadId'), user.sub);
+    if (access === null) return errorResponse(c, shell, 'notFound');
+    const db = c.env.DB as unknown as D1Like;
+    const context = await loadContext(db, workspaceId, access.lead);
+    return renderPage(c, shell, {
+      access,
+      context,
+      now: nowJst(deps),
+      saved: c.req.query('saved') === '1',
+      values: observationSetToInput(context.observations),
+      errors: [],
+      openedAt: nowSeconds(deps),
+    });
+  });
+
+  router.post('/workspaces/:id/leads/:leadId/observations', session, async (c) => {
+    const user = currentUser(c);
+    const shell = shellOf(c, user);
+    if (!isSameOriginRequest(c.req.raw)) return errorResponse(c, shell, 'forbidden');
+    const workspaceId = c.req.param('id');
+    const access = await resolveAccess(c, workspaceId, c.req.param('leadId'), user.sub);
+    if (access === null) return errorResponse(c, shell, 'notFound');
+    if (access.role !== 'Rep') return errorResponse(c, shell, 'forbidden');
+    const { lead, store } = access;
+    if (!EDITABLE_STATES.includes(lead.state)) return errorResponse(c, shell, 'conflict');
+
+    const db = c.env.DB as unknown as D1Like;
+    const form = (await c.req.parseBody()) as Record<string, unknown>;
+    const now = nowJst(deps);
+    const today = toJstCalendarDate(now);
+    const raw = rawObservationsFromForm(form);
+    const parsed = parseObservationInput(raw, {
+      policy: evidencePolicyOf(store.normalizedUrl),
+      today,
+      limits: LEADS_CONFIG.observation,
+    });
+    const context = await loadContext(db, workspaceId, lead);
+    if (!parsed.ok) {
+      return renderPage(c, shell, {
+        access,
+        context,
+        now,
+        saved: false,
+        values: raw,
+        errors: parsed.errors,
+        openedAt: nowSeconds(deps),
+      });
+    }
+
+    // Judge first (pure), then write: observations, the diagnosis when valid, and the lead status.
+    const evaluation = evaluateLead({
+      lead,
+      observations: parsed.set,
+      industry: store.industry as Industry,
+      catalog: context.catalog,
+      storeLeads: context.storeLeads,
+      stopped: context.stopped,
+      today,
+      now,
+      rules: RULES,
+    });
+    const leads = new D1LeadRepository(db);
+    await leads.saveObservations(workspaceId, lead.id, parsed.set);
+    if (evaluation.diagnosis?.status === 'valid') {
+      await leads.saveDiagnosis(workspaceId, lead.id, {
+        id: crypto.randomUUID(),
+        diagnosis: evaluation.diagnosis.diagnosis,
+        createdAt: now,
+      });
+    }
+    await leads.updateLeadStatus(workspaceId, lead.id, {
+      state: evaluation.lead.state,
+      eligibility: evaluation.eligibility.status,
+      lockUntil: evaluation.lead.lockUntil,
+      nextDueOn: evaluation.lead.nextDueOn,
+      dormantCount: evaluation.lead.dormantCount,
+    });
+
+    // 11.6: seconds spent on the form. A missing or out-of-range start time is not recorded; the save still counts.
+    const openedRaw = typeof form.openedAt === 'string' ? form.openedAt : '';
+    if (WHOLE_NUMBER.test(openedRaw)) {
+      const seconds = nowSeconds(deps) - Number(openedRaw);
+      if (seconds >= 0 && seconds <= LEADS_CONFIG.observation.timingMaxSeconds) {
+        await recordMetricEvent(db, {
+          id: crypto.randomUUID(),
+          workspaceId,
+          leadId: lead.id,
+          event: { name: 'observation_time', payload: { seconds } },
+          occurredAt: now,
+        });
+      }
+    }
+    return c.redirect(`/workspaces/${workspaceId}/leads/${lead.id}?saved=1`, 303);
+  });
+
+  return router;
+}

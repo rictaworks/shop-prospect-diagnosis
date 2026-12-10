@@ -14,6 +14,7 @@ import { D1LeadRegistry, type DueFilter, type LeadListFilter } from '../adapters
 import { D1LeadRepository } from '../adapters/d1/leads';
 import { isDuplicateLockActive, registrationLockUntil, toJstCalendarDate, addCalendarDays } from '../../core/lead-state';
 import { resolveStoreUrl, StoreUrlError } from '../../core/url';
+import type { HostRule } from '../../core/evidence-url';
 import { AXES, INDUSTRIES, LEAD_STATES, type Axis, type Industry, type LeadState, type StoreIdentity } from '../../core/types';
 import { htmlDocument } from '../views/render';
 import { LeadsPage, type LeadFilterValues } from '../views/leads';
@@ -32,6 +33,13 @@ export interface LeadsConfig {
     readonly tradeNameMaxLength: number;
     readonly municipalityMaxLength: number;
   };
+  readonly observation: { readonly maxCount: number; readonly comparisonMaxCount: number; readonly timingMaxSeconds: number };
+  readonly evidence: {
+    readonly maxLength: number;
+    readonly maps: readonly HostRule[];
+    readonly booking: readonly HostRule[];
+    readonly sns: readonly HostRule[];
+  };
 }
 
 function positiveInteger(value: unknown, path: string): number {
@@ -41,11 +49,37 @@ function positiveInteger(value: unknown, path: string): number {
   return value;
 }
 
+function hostRules(value: unknown, path: string): HostRule[] {
+  if (!Array.isArray(value) || value.length === 0) throw new TypeError(`leads_config_invalid:${path}`);
+  return value.map((entry, index) => {
+    const rule = entry as Partial<Record<keyof HostRule, unknown>>;
+    const host = rule?.host;
+    const pathPrefix = rule?.pathPrefix;
+    const hostOk = typeof host === 'string' && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host);
+    const pathOk = typeof pathPrefix === 'string' && pathPrefix.startsWith('/');
+    if (!hostOk || !pathOk) throw new TypeError(`leads_config_invalid:${path}[${index}]`);
+    return { host: host as string, pathPrefix: pathPrefix as string };
+  });
+}
+
 export function loadLeadsConfig(raw: unknown): LeadsConfig {
   const root = raw as Record<string, Record<string, unknown>>;
   const list = root?.list ?? {};
   const registration = root?.registration ?? {};
+  const observation = root?.observation ?? {};
+  const evidence = root?.evidence ?? {};
   return {
+    observation: {
+      maxCount: positiveInteger(observation.maxCount, 'observation.maxCount'),
+      comparisonMaxCount: positiveInteger(observation.comparisonMaxCount, 'observation.comparisonMaxCount'),
+      timingMaxSeconds: positiveInteger(observation.timingMaxSeconds, 'observation.timingMaxSeconds'),
+    },
+    evidence: {
+      maxLength: positiveInteger(evidence.maxLength, 'evidence.maxLength'),
+      maps: hostRules(evidence.maps, 'evidence.maps'),
+      booking: hostRules(evidence.booking, 'evidence.booking'),
+      sns: hostRules(evidence.sns, 'evidence.sns'),
+    },
     list: {
       maxRows: positiveInteger(list.maxRows, 'list.maxRows'),
       searchMaxLength: positiveInteger(list.searchMaxLength, 'list.searchMaxLength'),
@@ -59,16 +93,16 @@ export function loadLeadsConfig(raw: unknown): LeadsConfig {
   };
 }
 
-const LEADS_CONFIG = loadLeadsConfig(rawLeadsConfig);
+export const LEADS_CONFIG = loadLeadsConfig(rawLeadsConfig);
 const RULES: Rules = loadRules(rawRules);
 const DUE_FILTERS: readonly DueFilter[] = ['overdue', 'today', 'next7'];
 const LEAD_STATE_SET: readonly string[] = LEAD_STATES;
 const AXIS_SET: readonly string[] = AXES;
 const INDUSTRY_SET: readonly string[] = INDUSTRIES;
 
-type ErrorKind = 'notFound' | 'forbidden' | 'badRequest' | 'conflict';
+export type ErrorKind = 'notFound' | 'forbidden' | 'badRequest' | 'conflict';
 
-function errorResponse(c: Context<AuthEnvironment>, shell: Shell, kind: ErrorKind) {
+export function errorResponse(c: Context<AuthEnvironment>, shell: Shell, kind: ErrorKind) {
   const messages: Record<ErrorKind, { status: 400 | 403 | 404 | 409; title: string; body: string }> = {
     notFound: { status: 404, title: t('error.notFound.title'), body: t('error.notFound.body') },
     forbidden: { status: 403, title: t('status.forbidden.title'), body: t('status.forbidden.body') },

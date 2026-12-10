@@ -18,6 +18,7 @@ import { createWeeklyReportRoutes } from './routes/weekly-report';
 import { createWorkspaceRoutes } from './routes/workspace';
 import { createLeadRoutes } from './routes/leads';
 import { createDashboardRoutes } from './routes/dashboard';
+import { createLeadDetailRoutes } from './routes/lead-detail';
 import { redactPath, requestLogger } from './logger';
 import { t } from './i18n';
 import { ErrorPage } from './views/errors';
@@ -86,6 +87,7 @@ app.route(
     },
   ),
 );
+app.route('/', createLeadDetailRoutes(authDeps));
 
 app.notFound((c) =>
   c.html(

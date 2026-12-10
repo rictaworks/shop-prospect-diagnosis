@@ -8,5 +8,32 @@
     "storeUrlMaxLength": 2048,
     "tradeNameMaxLength": 60,
     "municipalityMaxLength": 60
+  },
+  "observation": {
+    "maxCount": 100000,
+    "comparisonMaxCount": 20,
+    "timingMaxSeconds": 86400
+  },
+  "evidence": {
+    "maxLength": 2048,
+    "maps": [
+      { "host": "maps.google.com", "pathPrefix": "/" },
+      { "host": "google.com", "pathPrefix": "/maps" },
+      { "host": "maps.app.goo.gl", "pathPrefix": "/" },
+      { "host": "goo.gl", "pathPrefix": "/maps" }
+    ],
+    "booking": [
+      { "host": "beauty.hotpepper.jp", "pathPrefix": "/" },
+      { "host": "tabelog.com", "pathPrefix": "/" },
+      { "host": "gnavi.co.jp", "pathPrefix": "/" },
+      { "host": "reserva.be", "pathPrefix": "/" }
+    ],
+    "sns": [
+      { "host": "instagram.com", "pathPrefix": "/" },
+      { "host": "facebook.com", "pathPrefix": "/" },
+      { "host": "x.com", "pathPrefix": "/" },
+      { "host": "twitter.com", "pathPrefix": "/" },
+      { "host": "tiktok.com", "pathPrefix": "/" }
+    ]
   }
 }

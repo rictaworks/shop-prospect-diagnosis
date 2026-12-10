@@ -21,6 +21,7 @@ export const LEADS_STYLES = `
 .lead-table td { padding: 12px; border-bottom: 1px solid #eef1f6; color: #0a1628; vertical-align: middle; }
 .lead-table tbody tr:last-child td { border-bottom: 0; }
 .lead-table th.store-cell { font-weight: 500; text-transform: none; letter-spacing: normal; color: #0a1628; font-size: 14px; }
+.lead-table .store-link { color: #0a1628; text-decoration: underline; text-underline-offset: 2px; }
 .lead-meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: #4a5b78; font-weight: 400; }
 .state-pill { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #e6ecf5; font-size: 12px; font-weight: 500; }
 .issue-severity { color: #4a5b78; font-size: 12px; margin-left: 8px; }
@@ -169,7 +170,9 @@ export const LeadsPage: FC<{
                   {leads.map((lead) => (
                     <tr>
                       <th scope="row" class="store-cell">
-                        {lead.storeName}
+                        <a class="store-link" href={`${listPath}/${lead.id}`}>
+                          {lead.storeName}
+                        </a>
                         <div class="lead-meta">
                           <span>{t(`leads.industry.${lead.industry}`)}</span>
                           <span>{lead.municipality}</span>
