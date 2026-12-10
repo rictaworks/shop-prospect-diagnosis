@@ -11,6 +11,10 @@ describe('isHumanText', () => {
     expect(isHumanText("'<!DOCTYPE html>'")).toBe(false);
   });
 
+  it('still flags other markup that starts with <!', () => {
+    expect(isHumanText("'<!-- Some text -->'")).toBe(true);
+  });
+
   it('allows keys, codes, paths and identifiers', () => {
     expect(isHumanText("'lead.state.contacted'")).toBe(false);
     expect(isHumanText("'/api/leads'")).toBe(false);

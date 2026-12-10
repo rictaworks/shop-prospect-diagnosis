@@ -18,6 +18,8 @@ export type AppVariables = {
   log: Logger;
   appEnv: AppEnv;
   user: CurrentUser | null;
+  // Set by the secureHeaders middleware; used as the nonce of the inline stylesheet.
+  secureHeadersNonce?: string;
 };
 
 export type AppEnvironment = { Bindings: Bindings; Variables: AppVariables };

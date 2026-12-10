@@ -11,6 +11,7 @@ export type ErrorPageProps = {
   user: CurrentUser | null;
   requestId: string;
   analyticsToken?: string | undefined;
+  nonce?: string | undefined;
 };
 
 const ICONS: Record<ErrorKind, string> = {
@@ -19,12 +20,12 @@ const ICONS: Record<ErrorKind, string> = {
 };
 
 // The 500 page shows only fixed copy and the request id. Error messages and stacks are never rendered.
-export const ErrorPage: FC<ErrorPageProps> = ({ kind, t, user, requestId, analyticsToken }) => {
+export const ErrorPage: FC<ErrorPageProps> = ({ kind, t, user, requestId, analyticsToken, nonce }) => {
   const titleKey = kind === 'notFound' ? 'error.notFound.title' : 'error.internal.title';
   const bodyKey = kind === 'notFound' ? 'error.notFound.body' : 'error.internal.body';
   const title = t(titleKey);
   return (
-    <Layout title={title} t={t} user={user} analyticsToken={analyticsToken}>
+    <Layout title={title} t={t} user={user} analyticsToken={analyticsToken} nonce={nonce}>
       <section class="error-page">
         <i class={['fa-solid', ICONS[kind], 'icon'].join(' ')} aria-hidden="true"></i>
         <h1>{title}</h1>

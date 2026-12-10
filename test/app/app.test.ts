@@ -118,3 +118,67 @@ describe('App Worker: Cloudflare Web Analytics', () => {
     expect(html).not.toContain('<script>x</script>');
   });
 });
+
+describe('App Worker: security headers', () => {
+  const EXPECTED_HEADERS = {
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'strict-origin-when-cross-origin',
+  };
+
+  function directives(csp: string | null): Record<string, string> {
+    return Object.fromEntries(
+      (csp ?? '').split(';').map((part) => {
+        const [name = '', ...values] = part.trim().split(/\s+/);
+        return [name, values.join(' ')];
+      }),
+    );
+  }
+
+  function expectSecure(res: Response, html: string) {
+    for (const [name, value] of Object.entries(EXPECTED_HEADERS)) {
+      expect(res.headers.get(name)).toBe(value);
+    }
+    const csp = directives(res.headers.get('content-security-policy'));
+    expect(csp['default-src']).toBe("'self'");
+    expect(csp['frame-ancestors']).toBe("'none'");
+    expect(csp['object-src']).toBe("'none'");
+    expect(csp['base-uri']).toBe("'self'");
+    expect(csp['form-action']).toBe("'self'");
+    expect(csp['script-src']).toContain('https://static.cloudflareinsights.com');
+    expect(csp['script-src']).toContain('https://challenges.cloudflare.com');
+    expect(csp['frame-src']).toContain('https://challenges.cloudflare.com');
+    expect(csp['connect-src']).toContain('https://cloudflareinsights.com');
+    expect(csp['style-src']).toContain('https://cdnjs.cloudflare.com');
+    expect(csp['style-src']).toContain('https://fonts.googleapis.com');
+    expect(csp['font-src']).toContain('https://fonts.gstatic.com');
+    expect(csp['font-src']).toContain('https://cdnjs.cloudflare.com');
+    expect(csp['style-src']).not.toContain('unsafe-inline');
+    const nonce = /'nonce-([^']+)'/.exec(csp['style-src'] ?? '')?.[1];
+    expect(nonce).toBeTruthy();
+    expect(html).toContain(`<style nonce="${nonce}"`);
+  }
+
+  it('sends the headers and a matching style nonce on the 404 page', async () => {
+    const res = await app.request('/no-such-page', {}, DEV_ENV);
+    expect(res.status).toBe(404);
+    expectSecure(res, await res.text());
+  });
+
+  it('sends the headers on the 500 page', async () => {
+    captureLogs();
+    const res = await app.request('/no-such-page', {}, { APP_ENV: 'bogus' });
+    expect(res.status).toBe(500);
+    expectSecure(res, await res.text());
+  });
+
+  it('uses a fresh nonce per request', async () => {
+    const a = (await app.request('/x', {}, DEV_ENV)).headers.get('content-security-policy');
+    const b = (await app.request('/x', {}, DEV_ENV)).headers.get('content-security-policy');
+    expect(a).not.toBe(b);
+  });
+
+  it('pins Font Awesome with an SRI hash and anonymous CORS', async () => {
+    const html = await (await app.request('/x', {}, DEV_ENV)).text();
+    expect(html).toMatch(/font-awesome\/6\.5\.2\/css\/all\.min\.css"[^>]*integrity="sha512-SnH5WK[^"]+"[^>]*crossorigin="anonymous"|integrity="sha512-SnH5WK[^"]+"[^>]*crossorigin="anonymous"[^>]*font-awesome\/6\.5\.2|crossorigin="anonymous"[^>]*integrity="sha512-SnH5WK/);
+  });
+});

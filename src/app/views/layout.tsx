@@ -9,6 +9,7 @@ export type LayoutProps = {
   user: CurrentUser | null;
   activePath?: string | undefined;
   analyticsToken?: string | undefined;
+  nonce?: string | undefined;
 };
 
 type NavItem = { href: string; icon: string; labelKey: string };
@@ -51,6 +52,11 @@ h1 { margin: 0 0 16px; font-family: Barlow, sans-serif; font-weight: 800; font-s
 const FONT_STYLESHEET =
   'https://fonts.googleapis.com/css2?family=Barlow:wght@600;700;800&family=Noto+Sans+JP:wght@400;500;700&display=swap';
 
+// Pinned version with its SRI hash (sha512 from the cdnjs API). Update both together.
+const FONT_AWESOME_URL = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css';
+const FONT_AWESOME_INTEGRITY =
+  'sha512-SnH5WK+bZxgPHs44uWIX+LLJAJ9/2PkPKZ5QiAj6Ta86w+fsb2TkcmfRyVX3pBnMFcV7oQPJkl9QevSCWr3W6A==';
+
 // Cloudflare Web Analytics beacon. The token is validated by resolveAnalyticsToken before it gets here.
 const BeaconScript: FC<{ token: string }> = ({ token }) => (
   <script
@@ -66,6 +72,7 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
   user,
   activePath,
   analyticsToken,
+  nonce,
   children,
 }) => (
   <html lang="en">
@@ -80,10 +87,11 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
       <link href={FONT_STYLESHEET} rel="stylesheet" />
       <link
         rel="stylesheet"
-        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+        href={FONT_AWESOME_URL}
+        integrity={FONT_AWESOME_INTEGRITY}
         crossorigin="anonymous"
       />
-      <style dangerouslySetInnerHTML={{ __html: STYLES }} />
+      <style nonce={nonce} dangerouslySetInnerHTML={{ __html: STYLES }} />
       {analyticsToken !== undefined ? <BeaconScript token={analyticsToken} /> : null}
     </head>
     <body>
