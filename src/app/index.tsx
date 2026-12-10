@@ -6,6 +6,7 @@ import { handleScheduled, type ScheduledController } from './scheduled';
 import { type AppEnvironment, type Bindings, resolveAnalyticsToken, resolveAppEnv, resolveCurrentUser } from './env';
 import { createAuthRoutes } from './routes/auth';
 import { createInviteRoutes } from './routes/invite';
+import { createOptOutRoutes } from './routes/opt-out';
 import { createWorkspaceRoutes } from './routes/workspace';
 import { redactPath, requestLogger } from './logger';
 import { t } from './i18n';
@@ -48,6 +49,9 @@ app.use('*', async (c, next) => {
   c.set('user', resolveCurrentUser(appEnv));
   await next();
 });
+
+// Public stop-contact page (F10). No login; Turnstile is verified server-side and fails closed.
+app.route('/', createOptOutRoutes({}));
 
 // Sign-in, workspaces and invitations. Each router guards its own pages (the dev bypass applies when APP_ENV=development).
 app.route('/', createAuthRoutes(authDeps));

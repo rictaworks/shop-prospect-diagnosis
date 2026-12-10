@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   findEmoji,
+  findInlineStyleAttributes,
   findHardcodedStrings,
   findModuleMutableState,
   findNativeDialogs,
@@ -22,6 +23,10 @@ describe('repository conventions', () => {
 
   it('src does not use native alert / confirm / prompt', () => {
     expect(scan(ROOT, SOURCE_DIRS, SOURCE_EXTENSIONS, findNativeDialogs)).toEqual([]);
+  });
+
+  it('src has no inline style attributes (CSP style-src is nonce-only)', () => {
+    expect(scan(ROOT, SOURCE_DIRS, ['.tsx'], findInlineStyleAttributes)).toEqual([]);
   });
 
   it('src has no module-level mutable state', () => {

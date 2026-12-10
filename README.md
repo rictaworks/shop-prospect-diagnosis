@@ -20,6 +20,7 @@ With `APP_ENV=development` (set in `.dev.vars` for `wrangler dev`) every request
 | Workspace | `/workspaces/:id` | Workspace home |
 | Members | `/workspaces/:id/members` | Owner: create invitation links, remove Reps |
 | Invitation | `/invite/:token` | Accept an invitation (sign-in required, Turnstile) |
+| Stop contact | `/opt-out?token=...` | Public (no sign-in): a shop owner stops contact with one button (Turnstile); `POST /opt-out` records it |
 
 ## API
 

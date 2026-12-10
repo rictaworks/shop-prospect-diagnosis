@@ -1,6 +1,6 @@
 # ER diagram (implemented schema)
 
-Reverse-engineered from `migrations/0001_init.sql`, `migrations/0002_meeting_next_on.sql`, `migrations/0003_notifications.sql` and `migrations/0004_invitations.sql` (D1 / SQLite). The design is in [requirements.md](../requirements.md) section 12.
+Reverse-engineered from `migrations/0001_init.sql`, `migrations/0002_meeting_next_on.sql`, `migrations/0003_notifications.sql`, `migrations/0004_invitations.sql` and `migrations/0005_notifications_recipient_unique.sql` (D1 / SQLite). The design is in [requirements.md](../requirements.md) section 12.
 
 - Timestamps are ISO 8601 text in JST; dates are `YYYY-MM-DD`.
 - No email, phone, reply body or free-text column exists (requirements 11.4). Reply text is classified and discarded.
@@ -160,7 +160,7 @@ erDiagram
         text user_sub FK
         text kind "follow_up_due, diagnosis_expired, opt_out_received or meeting_cancel_required"
         text lead_id FK
-        text due_on "UNIQUE with lead_id and kind"
+        text due_on "UNIQUE with lead_id, kind and user_sub"
         text created_at
         text read_at "NULL while unread"
     }

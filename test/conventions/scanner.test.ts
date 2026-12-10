@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { findEmoji, findHardcodedStrings, findModuleMutableState, findNativeDialogs, isHumanText } from './scanner';
+import {
+  findEmoji,
+  findHardcodedStrings,
+  findInlineStyleAttributes,
+  findModuleMutableState,
+  findNativeDialogs,
+  isHumanText,
+} from './scanner';
 
 describe('isHumanText', () => {
   it('flags sentences and non-ASCII text', () => {
@@ -83,5 +90,16 @@ describe('findModuleMutableState', () => {
 
   it('allows const and indented let', () => {
     expect(findModuleMutableState('a.ts', 'const a = 1;\nfunction f() {\n  let b = 2;\n}')).toEqual([]);
+  });
+});
+
+describe('findInlineStyleAttributes', () => {
+  it('flags JSX style attributes (blocked by the nonce-only CSP)', () => {
+    expect(findInlineStyleAttributes('a.tsx', '<div style="margin: 0">x</div>')).toHaveLength(1);
+    expect(findInlineStyleAttributes('a.tsx', '<div style={{ margin: 0 }}>x</div>')).toHaveLength(1);
+  });
+
+  it('allows style elements and class attributes', () => {
+    expect(findInlineStyleAttributes('a.tsx', '<style nonce={n}></style><div class="a">x</div>')).toEqual([]);
   });
 });

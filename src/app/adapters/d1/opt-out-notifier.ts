@@ -1,0 +1,35 @@
+// Stores the in-app notices planned by the opt-out flow (requirements 6.3, 10) through the D1
+// notifications adapter. Workspace-scoped (the adapter refuses a lead of another workspace) and
+// free of free text: a closed kind, the recipient and a JST date. Idempotent for a repeated call on
+// the same day through UNIQUE (lead_id, kind, due_on).
+import type { OptOutNotice } from '../../../core/opt-out';
+import type { Instant } from '../../../core/types';
+import type { D1Like } from './database';
+import { D1NotificationRepository } from './notifications';
+
+/** JST calendar date of an instant written as YYYY-MM-DDTHH:mm:ss+09:00. */
+function dueOnOf(now: Instant): string {
+  return now.slice(0, 10);
+}
+
+export class D1OptOutNotifier {
+  private readonly notifications: D1NotificationRepository;
+
+  constructor(db: D1Like) {
+    this.notifications = new D1NotificationRepository(db);
+  }
+
+  async notify(workspaceId: string, leadId: string, now: Instant, notices: readonly OptOutNotice[]): Promise<void> {
+    for (const notice of notices) {
+      await this.notifications.create({
+        id: crypto.randomUUID(),
+        workspaceId,
+        userSub: notice.userSub,
+        kind: notice.kind,
+        leadId,
+        dueOn: dueOnOf(now),
+        createdAt: now,
+      });
+    }
+  }
+}
