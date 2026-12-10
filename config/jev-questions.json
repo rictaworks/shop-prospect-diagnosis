@@ -1,0 +1,11 @@
+{
+  "jev.question.intent.instructions": "Which intent does this store reply express toward the sales representative's outreach?",
+  "jev.question.intent.interested": "The store shows interest in the offer or asks to talk further.",
+  "jev.question.intent.question": "The store asks a question about the offer, service or price without refusing.",
+  "jev.question.intent.considering": "The store says it will think about it or consider it later, without refusing.",
+  "jev.question.intent.decline": "The store clearly declines the offer or is not interested.",
+  "jev.question.intent.stop": "The store asks that no further messages be sent.",
+  "jev.question.intent.auto_reply": "The message is an automatic reply, such as an out-of-office or receipt notice.",
+  "jev.question.intent.other": "None of the above fits clearly.",
+  "jev.question.stopRequest.instructions": "Does this reply ask that the sender stop contacting them in the future?"
+}

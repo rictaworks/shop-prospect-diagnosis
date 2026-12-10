@@ -123,6 +123,17 @@ describe('loadRules rejects invalid or missing configuration', () => {
     );
   });
 
+  it('loads the Jev call timeout of 20000 ms from config', () => {
+    expect(loadRules(rawRules).ai).toEqual({ jevTimeoutMs: 20000 });
+  });
+
+  it('requires the AI timeout without a default and bounds it', () => {
+    expectConfigError(() => loadRules(withoutPath(rawRules, ['ai'])), 'missing', 'ai');
+    expectConfigError(() => loadRules(withoutPath(rawRules, ['ai', 'jevTimeoutMs'])), 'missing', 'ai.jevTimeoutMs');
+    expectConfigError(() => loadRules(withPath(rawRules, ['ai', 'jevTimeoutMs'], 0)), 'range', 'ai.jevTimeoutMs');
+    expectConfigError(() => loadRules(withPath(rawRules, ['ai', 'jevTimeoutMs'], 'x')), 'type', 'ai.jevTimeoutMs');
+  });
+
   it('rejects unknown keys so that a typo cannot be ignored', () => {
     expectConfigError(
       () => loadRules(withPath(rawRules, ['diagnosis', 'validityDay'], 30)),

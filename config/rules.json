@@ -51,6 +51,9 @@
   "optOut": {
     "tokenMinBytes": 16
   },
+  "ai": {
+    "jevTimeoutMs": 20000
+  },
   "weeklyReport": {
     "summaryMinSentences": 3,
     "summaryMaxSentences": 5

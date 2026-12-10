@@ -56,6 +56,7 @@ export interface Rules {
     readonly meetingRequest: { readonly minMinutes: number; readonly maxMinutes: number };
   };
   readonly optOut: { readonly tokenMinBytes: number };
+  readonly ai: { readonly jevTimeoutMs: number };
   readonly weeklyReport: { readonly summaryMinSentences: number; readonly summaryMaxSentences: number };
 }
 
@@ -164,6 +165,7 @@ export function loadRules(raw: unknown): Rules {
     'messageLimits',
     'fixedElements',
     'optOut',
+    'ai',
     'weeklyReport',
   ]);
 
@@ -215,6 +217,7 @@ export function loadRules(raw: unknown): Rules {
   const fixed = root.section('fixedElements', ['addresseeFormat', 'meetingRequest']);
   const meeting = fixed.section('meetingRequest', ['minMinutes', 'maxMinutes']);
   const optOut = root.section('optOut', ['tokenMinBytes']);
+  const ai = root.section('ai', ['jevTimeoutMs']);
   const weekly = root.section('weeklyReport', ['summaryMinSentences', 'summaryMaxSentences']);
   const summaryMinSentences = weekly.integer('summaryMinSentences', 1, 100);
   const summaryMaxSentences = weekly.integer('summaryMaxSentences', 1, 100);
@@ -263,6 +266,7 @@ export function loadRules(raw: unknown): Rules {
       meetingRequest: { minMinutes, maxMinutes },
     },
     optOut: { tokenMinBytes: optOut.integer('tokenMinBytes', 16, 1024) },
+    ai: { jevTimeoutMs: ai.integer('jevTimeoutMs', 1000, 120000) },
     weeklyReport: { summaryMinSentences, summaryMaxSentences },
   };
 }
