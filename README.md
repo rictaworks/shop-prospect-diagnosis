@@ -24,6 +24,8 @@ With `APP_ENV=development` (set in `.dev.vars` for `wrangler dev`) every request
 | Settings | `/settings` | Opens the first workspace's settings |
 | Workspace settings | `/workspaces/:id/settings` | Owner: service definition (`POST .../settings/service`), sender profile (`POST .../settings/sender`), banned phrases (`POST .../settings/banned-phrases`), member list. Everyone: personal AI keys, stored only in the browser |
 | Personal AI keys script | `/assets/byok-client.js` | Browser script for the AI keys; makes no network call |
+| Leads | `/workspaces/:id/leads` | Lead list with filters (state, primary issue, due date, store name); a Rep sees own leads, an Owner sees all |
+| New lead | `/workspaces/:id/leads/new` | Rep only: register a store from its own-site or Google Maps URL (`POST` creates a Candidate lead) |
 
 ## API
 

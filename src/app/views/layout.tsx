@@ -8,19 +8,27 @@ export type LayoutProps = {
   t: Translate;
   user: CurrentUser | null;
   activePath?: string | undefined;
+  workspaceId?: string | undefined;
   analyticsToken?: string | undefined;
   nonce?: string | undefined;
 };
 
-type NavItem = { href: string; icon: string; labelKey: string };
+type NavItem = { href: string; icon: string; labelKey: string; workspaceScoped?: boolean };
 
 // Same order and icons as app-ui/Main.dc.html. Page routes are added by later issues.
 const NAV_ITEMS: readonly NavItem[] = [
   { href: '/dashboard', icon: 'fa-table-cells-large', labelKey: 'nav.dashboard' },
-  { href: '/leads', icon: 'fa-list-check', labelKey: 'nav.leads' },
+  { href: '/leads', icon: 'fa-list-check', labelKey: 'nav.leads', workspaceScoped: true },
   { href: '/weekly-report', icon: 'fa-chart-column', labelKey: 'nav.weeklyReport' },
   { href: '/settings', icon: 'fa-gear', labelKey: 'nav.settings' },
 ];
+
+// Leads live under a workspace. Inside one, the link goes to its list; elsewhere it goes to the
+// workspace chooser, because there is no page at a bare /leads.
+function navHref(item: NavItem, workspaceId: string | undefined): string {
+  if (item.workspaceScoped !== true) return item.href;
+  return workspaceId === undefined ? '/workspaces' : `/workspaces/${encodeURIComponent(workspaceId)}${item.href}`;
+}
 
 // Tokens from app-ui/README.md. Font names are escaped (Noto\ Sans\ JP) so the
 // stylesheet has no multi-word text, which keeps it clear of the hardcoded-text convention.
@@ -73,6 +81,7 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
   t,
   user,
   activePath,
+  workspaceId,
   analyticsToken,
   nonce,
   children,
@@ -101,7 +110,7 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
         <nav aria-label={t('nav.label')} class="sidebar">
           <div class="brand">{t('app.name')}</div>
           {NAV_ITEMS.map((item) => (
-            <a href={item.href} class="nav-link" aria-current={item.href === activePath ? 'page' : undefined}>
+            <a href={navHref(item, workspaceId)} class="nav-link" aria-current={item.href === activePath ? 'page' : undefined}>
               <i class={['fa-solid', item.icon].join(' ')} aria-hidden="true"></i>
               {t(item.labelKey)}
             </a>

@@ -133,13 +133,14 @@ export function createSettingsRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
     }));
     await settings.replaceServiceDefinition(workspaceId, enabled, parsed.value.disabled);
 
-    // 4.5: every lead's fit is recalculated with the new catalog, and unsent drafts are voided.
+    // 4.5: unsent drafts are voided first, so a failure in the recalculation cannot leave stale drafts active;
+    // then every lead's fit is recalculated with the new catalog.
+    await settings.voidUnsentDrafts(workspaceId);
     const catalog = await workspaces.listServiceOfferings(workspaceId);
     await recalculateServiceFit(
       { leads: new D1LeadRepository(db), stores: new D1StoreRepository(db) },
       { workspaceId, catalog, rules, createdAt: nowJst(deps) as Instant, newId: () => crypto.randomUUID() },
     );
-    await settings.voidUnsentDrafts(workspaceId);
     return c.redirect(`/workspaces/${workspaceId}/settings?saved=service`, 303);
   });
 

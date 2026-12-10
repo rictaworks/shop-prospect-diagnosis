@@ -1,0 +1,12 @@
+{
+  "list": {
+    "maxRows": 200,
+    "searchMaxLength": 60,
+    "dueWindowDays": 7
+  },
+  "registration": {
+    "storeUrlMaxLength": 2048,
+    "tradeNameMaxLength": 60,
+    "municipalityMaxLength": 60
+  }
+}

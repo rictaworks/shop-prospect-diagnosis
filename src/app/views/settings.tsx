@@ -369,7 +369,7 @@ export const SettingsPage: FC<SettingsPageProps> = ({
 }) => {
   const t = shell.t;
   return (
-    <AppPage title={t('settings.title')} shell={shell} activePath="/settings">
+    <AppPage title={t('settings.title')} shell={shell} activePath="/settings" workspaceId={workspace.id}>
       <style nonce={shell.nonce} dangerouslySetInnerHTML={{ __html: SETTINGS_STYLES }} />
       <h1>{t('settings.heading')}</h1>
       <div class="underline"></div>

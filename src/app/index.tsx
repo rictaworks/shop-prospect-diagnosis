@@ -9,6 +9,7 @@ import { createInviteRoutes } from './routes/invite';
 import { createOptOutRoutes } from './routes/opt-out';
 import { createSettingsRoutes } from './routes/settings';
 import { createWorkspaceRoutes } from './routes/workspace';
+import { createLeadRoutes } from './routes/leads';
 import { redactPath, requestLogger } from './logger';
 import { t } from './i18n';
 import { ErrorPage } from './views/errors';
@@ -59,6 +60,7 @@ app.route('/', createAuthRoutes(authDeps));
 app.route('/', createWorkspaceRoutes(authDeps));
 app.route('/', createInviteRoutes(authDeps));
 app.route('/', createSettingsRoutes(authDeps));
+app.route('/', createLeadRoutes(authDeps));
 
 app.notFound((c) =>
   c.html(

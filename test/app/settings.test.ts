@@ -260,6 +260,19 @@ describe('service definition change recalculates fit (4.5)', () => {
       { id: 'draft-unsent', status: 'voided' },
     ]);
   });
+
+  it('voids unsent drafts before recalculating, so a failure in the recalculation leaves no stale active draft', async () => {
+    const { owner, ws } = await setupTeam();
+    seedLead(ws);
+    // Break the recalculation step only: the diagnoses table is gone, so it must fail after the definition is saved.
+    db.exec('DROP TABLE diagnoses');
+
+    const res = await postForm(app(), env, `${settingsPath(ws)}/service`, { enabled_action: 'on', priority_action: '1' }, { cookie: owner });
+    expect(res.status).toBeGreaterThanOrEqual(500);
+
+    const draft = db.prepare("SELECT status FROM drafts WHERE id = 'draft-unsent'").get();
+    expect(draft).toEqual({ status: 'voided' });
+  });
 });
 
 describe('sender profile (Owner)', () => {
