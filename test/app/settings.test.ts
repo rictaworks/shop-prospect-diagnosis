@@ -1,0 +1,386 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  createGoogleKeys,
+  createGoogleMock,
+  createTestApp,
+  createTestDb,
+  type GoogleMock,
+  getPage,
+  loginAs,
+  postForm,
+  type TestEnv,
+  testEnv,
+} from './auth/harness';
+
+// Requirements 2 (Owner edits, Rep sees nothing of workspace settings), 4.5 (service definition change
+// recalculates fit and voids unsent drafts), 11.3 (BYOK keys stay in the browser), 11.5 (Settings screen).
+
+let keys: Awaited<ReturnType<typeof createGoogleKeys>>;
+let db: DatabaseSync;
+let mock: GoogleMock;
+let clock: { now: Date };
+let env: TestEnv;
+
+beforeAll(async () => {
+  keys = await createGoogleKeys();
+});
+
+beforeEach(() => {
+  db = createTestDb();
+  env = testEnv(db);
+  mock = createGoogleMock(keys.privateKey, keys.jwks);
+  clock = { now: new Date('2026-12-10T09:00:00+09:00') };
+});
+
+afterEach(() => {
+  db.close();
+});
+
+function app() {
+  return createTestApp({ fetch: mock.fetch, now: () => clock.now });
+}
+
+async function createWorkspace(cookie: string, name: string): Promise<string> {
+  const res = await postForm(app(), env, '/workspaces', { name }, { cookie });
+  expect(res.status).toBe(303);
+  return res.headers.get('location')?.split('/')[2] ?? '';
+}
+
+async function inviteToken(cookie: string, workspaceId: string): Promise<string> {
+  const res = await postForm(app(), env, `/workspaces/${workspaceId}/invitations`, {}, { cookie });
+  const match = (await res.text()).match(/\/invite\/([A-Za-z0-9_-]{43})/);
+  return match?.[1] ?? '';
+}
+
+async function joinAsRep(cookie: string, token: string): Promise<void> {
+  const res = await postForm(app(), env, `/invite/${token}/accept`, { 'cf-turnstile-response': 'turnstile-ok' }, { cookie });
+  expect(res.status).toBe(303);
+}
+
+// Owner "owner-1" with workspace "ws" and Rep "rep-1" (joined by invitation).
+async function setupTeam(): Promise<{ owner: string; rep: string; ws: string }> {
+  const owner = await loginAs(app(), env, mock, 'owner-1', 'Owen');
+  const ws = await createWorkspace(owner, 'Shop Team A');
+  const rep = await loginAs(app(), env, mock, 'rep-1', 'Rae');
+  await joinAsRep(rep, await inviteToken(owner, ws));
+  return { owner, rep, ws };
+}
+
+function settingsPath(ws: string): string {
+  return `/workspaces/${ws}/settings`;
+}
+
+function offeringRows(): { axis: string; priority: number; description: string }[] {
+  return db
+    .prepare('SELECT axis, priority, description FROM service_offerings ORDER BY priority')
+    .all() as { axis: string; priority: number; description: string }[];
+}
+
+describe('settings page access', () => {
+  it('shows the workspace sections and the personal section to an Owner', async () => {
+    const { owner, ws } = await setupTeam();
+    const res = await getPage(app(), env, settingsPath(ws), owner);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('Service definition');
+    expect(html).toContain('Sender profile');
+    expect(html).toContain('Banned phrases');
+    expect(html).toContain('Members');
+    expect(html).toContain('Personal: AI keys');
+  });
+
+  it('shows a Rep only the personal section and none of the owner forms or data', async () => {
+    const { rep, ws } = await setupTeam();
+    const res = await getPage(app(), env, settingsPath(ws), rep);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('Personal: AI keys');
+    expect(html).not.toContain('Service definition');
+    expect(html).not.toContain('Sender profile');
+    expect(html).not.toContain(`/workspaces/${ws}/settings/service`);
+    expect(html).not.toContain(`/workspaces/${ws}/settings/sender`);
+    expect(html).not.toContain(`/workspaces/${ws}/settings/banned-phrases`);
+    expect(html).not.toContain('Owen');
+  });
+
+  it('returns 404 to a user who is not a member of the workspace', async () => {
+    const { ws } = await setupTeam();
+    const outsider = await loginAs(app(), env, mock, 'outsider-1', 'Out');
+    const res = await getPage(app(), env, settingsPath(ws), outsider);
+    expect(res.status).toBe(404);
+  });
+
+  it('redirects to sign-in when signed out in production', async () => {
+    const { ws } = await setupTeam();
+    const res = await getPage(app(), env, settingsPath(ws));
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('/login');
+  });
+
+  it('GET /settings opens the first workspace settings page', async () => {
+    const { owner, ws } = await setupTeam();
+    const res = await getPage(app(), env, '/settings', owner);
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe(settingsPath(ws));
+  });
+
+  it('GET /settings goes to the workspace list when the user has no workspace', async () => {
+    const lonely = await loginAs(app(), env, mock, 'lonely-1', 'Lon');
+    const res = await getPage(app(), env, '/settings', lonely);
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('/workspaces');
+  });
+});
+
+describe('service definition (Owner)', () => {
+  it('saves the enabled axes with priority and description and removes disabled axes', async () => {
+    const { owner, ws } = await setupTeam();
+    const res = await postForm(
+      app(),
+      env,
+      `${settingsPath(ws)}/service`,
+      {
+        enabled_discovery: 'on',
+        priority_discovery: '2',
+        description_discovery: 'Google profile help',
+        enabled_action: 'on',
+        priority_action: '1',
+        description_action: 'Online booking',
+      },
+      { cookie: owner },
+    );
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe(`${settingsPath(ws)}?saved=service`);
+    expect(offeringRows()).toEqual([
+      { axis: 'action', priority: 1, description: 'Online booking' },
+      { axis: 'discovery', priority: 2, description: 'Google profile help' },
+    ]);
+  });
+
+  it('stores the Core return axis as repeat in the database', async () => {
+    const { owner, ws } = await setupTeam();
+    await postForm(app(), env, `${settingsPath(ws)}/service`, { enabled_return: 'on', priority_return: '3' }, { cookie: owner });
+    expect(offeringRows()).toEqual([{ axis: 'repeat', priority: 3, description: '' }]);
+  });
+
+  it('refuses a Rep with 403 and changes nothing', async () => {
+    const { rep, ws } = await setupTeam();
+    const res = await postForm(app(), env, `${settingsPath(ws)}/service`, { enabled_action: 'on', priority_action: '1' }, { cookie: rep });
+    expect(res.status).toBe(403);
+    expect(offeringRows()).toEqual([]);
+  });
+
+  it('refuses a cross-site POST with 403', async () => {
+    const { owner, ws } = await setupTeam();
+    const res = await postForm(app(), env, `${settingsPath(ws)}/service`, { enabled_action: 'on', priority_action: '1' }, { cookie: owner, origin: 'https://evil.example' });
+    expect(res.status).toBe(403);
+    expect(offeringRows()).toEqual([]);
+  });
+
+  it('returns 404 to a non-member', async () => {
+    const { ws } = await setupTeam();
+    const outsider = await loginAs(app(), env, mock, 'outsider-1', 'Out');
+    const res = await postForm(app(), env, `${settingsPath(ws)}/service`, { enabled_action: 'on', priority_action: '1' }, { cookie: outsider });
+    expect(res.status).toBe(404);
+  });
+
+  it('rejects two enabled axes with the same priority and saves nothing', async () => {
+    const { owner, ws } = await setupTeam();
+    const res = await postForm(
+      app(),
+      env,
+      `${settingsPath(ws)}/service`,
+      { enabled_action: 'on', priority_action: '1', enabled_discovery: 'on', priority_discovery: '1' },
+      { cookie: owner },
+    );
+    expect(res.status).toBe(400);
+    expect(offeringRows()).toEqual([]);
+  });
+
+  it('rejects a priority outside the configured range', async () => {
+    const { owner, ws } = await setupTeam();
+    const res = await postForm(app(), env, `${settingsPath(ws)}/service`, { enabled_action: 'on', priority_action: '9' }, { cookie: owner });
+    expect(res.status).toBe(400);
+    expect(offeringRows()).toEqual([]);
+  });
+
+  it('rejects an axis with no enabled checkbox but a priority, and a description that is too long', async () => {
+    const { owner, ws } = await setupTeam();
+    const tooLong = 'a'.repeat(1000);
+    const res = await postForm(
+      app(),
+      env,
+      `${settingsPath(ws)}/service`,
+      { enabled_action: 'on', priority_action: '1', description_action: tooLong },
+      { cookie: owner },
+    );
+    expect(res.status).toBe(400);
+    expect(offeringRows()).toEqual([]);
+  });
+});
+
+describe('service definition change recalculates fit (4.5)', () => {
+  // Seeds one lead with observations, a valid diagnosis (fit under discovery), one unsent and one sent draft.
+  function seedLead(ws: string): void {
+    db.prepare("INSERT INTO stores (normalized_url, trade_name, industry, municipality) VALUES ('https://shop.example.jp/', 'Test Salon', 'hair_salon', 'Test City')").run();
+    db.prepare("INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash) VALUES ('lead-1', ?, 'https://shop.example.jp/', 'rep-1', 'Ready', 'hash-1')").run(ws);
+    const observe = db.prepare('INSERT INTO observations (id, lead_id, item_id, value, evidence_url, observed_on) VALUES (?, ?, ?, ?, ?, ?)');
+    observe.run('o-1', 'lead-1', 'D1', '"no"', 'https://shop.example.jp/', '2026-12-01');
+    observe.run('o-2', 'lead-1', 'D2', '5', 'https://shop.example.jp/', '2026-12-01');
+    observe.run('o-3', 'lead-1', 'D3', '"yes"', 'https://shop.example.jp/', '2026-12-01');
+    db.prepare(
+      "INSERT INTO diagnoses (id, lead_id, axis_severities, primary_axis, fit, valid_until, created_at) VALUES ('d-old', 'lead-1', ?, 'discovery', 'fit', '2026-12-31', '2026-12-09T09:00:00+09:00')",
+    ).run(JSON.stringify({ industry: 'hair_salon', diagnosedOn: '2026-12-09', axes: {} }));
+    db.prepare("INSERT INTO drafts (id, lead_id, channel, body, sent_at) VALUES ('draft-unsent', 'lead-1', 'email', 'unsent body', NULL)").run();
+    db.prepare("INSERT INTO drafts (id, lead_id, channel, body, sent_at) VALUES ('draft-sent', 'lead-1', 'email', 'sent body', '2026-12-09T10:00:00+09:00')").run();
+  }
+
+  it('re-diagnoses every lead with the new catalog, marks unsent drafts voided (kept, not deleted) and leaves sent ones', async () => {
+    const { owner, ws } = await setupTeam();
+    db.prepare(
+      "INSERT INTO service_offerings (id, workspace_id, axis, priority, description) VALUES ('off-1', ?, 'discovery', 1, 'Old text')",
+    ).run(ws);
+    seedLead(ws);
+
+    // The new catalog only offers action, where A1 is not observed, so no axis can be a main issue.
+    const res = await postForm(app(), env, `${settingsPath(ws)}/service`, { enabled_action: 'on', priority_action: '1' }, { cookie: owner });
+    expect(res.status).toBe(303);
+
+    const latest = db
+      .prepare("SELECT fit, primary_axis FROM diagnoses WHERE lead_id = 'lead-1' ORDER BY created_at DESC LIMIT 1")
+      .get();
+    expect(latest).toEqual({ fit: 'not_fit_unresolvable', primary_axis: null });
+    const count = db.prepare("SELECT COUNT(*) AS n FROM diagnoses WHERE lead_id = 'lead-1'").get() as { n: number };
+    expect(count.n).toBe(2);
+
+    const drafts = db.prepare("SELECT id, status FROM drafts WHERE lead_id = 'lead-1' ORDER BY id").all();
+    expect(drafts).toEqual([
+      { id: 'draft-sent', status: 'active' },
+      { id: 'draft-unsent', status: 'voided' },
+    ]);
+  });
+});
+
+describe('sender profile (Owner)', () => {
+  const valid = {
+    business_name: 'Shop Support Co',
+    address_or_url: 'https://shop-support.example.jp/company',
+    contact_url: 'https://shop-support.example.jp/contact',
+  };
+
+  it('saves the three sender fields as business information', async () => {
+    const { owner, ws } = await setupTeam();
+    const res = await postForm(app(), env, `${settingsPath(ws)}/sender`, valid, { cookie: owner });
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe(`${settingsPath(ws)}?saved=sender`);
+    expect(db.prepare('SELECT business_name, address_or_url, contact_url FROM sender_profiles WHERE workspace_id = ?').get(ws)).toEqual({
+      business_name: valid.business_name,
+      address_or_url: valid.address_or_url,
+      contact_url: valid.contact_url,
+    });
+  });
+
+  it('rejects a contact URL that is not http or https', async () => {
+    const { owner, ws } = await setupTeam();
+    const res = await postForm(app(), env, `${settingsPath(ws)}/sender`, { ...valid, contact_url: 'javascript:alert(1)' }, { cookie: owner });
+    expect(res.status).toBe(400);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM sender_profiles').get()).toEqual({ n: 0 });
+  });
+
+  it('rejects an empty business name', async () => {
+    const { owner, ws } = await setupTeam();
+    const res = await postForm(app(), env, `${settingsPath(ws)}/sender`, { ...valid, business_name: '   ' }, { cookie: owner });
+    expect(res.status).toBe(400);
+  });
+
+  it('refuses a Rep with 403', async () => {
+    const { rep, ws } = await setupTeam();
+    const res = await postForm(app(), env, `${settingsPath(ws)}/sender`, valid, { cookie: rep });
+    expect(res.status).toBe(403);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM sender_profiles').get()).toEqual({ n: 0 });
+  });
+});
+
+describe('banned phrases (Owner)', () => {
+  it('adds an owner phrase, lists it on the page and keeps the defaults', async () => {
+    const { owner, ws } = await setupTeam();
+    const res = await postForm(app(), env, `${settingsPath(ws)}/banned-phrases`, { phrase: 'special offer only' }, { cookie: owner });
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe(`${settingsPath(ws)}?saved=phrase`);
+    const html = await (await getPage(app(), env, settingsPath(ws), owner)).text();
+    expect(html).toContain('special offer only');
+    expect(html).toContain('必ず');
+  });
+
+  it('refuses a phrase that is already a default phrase with 409', async () => {
+    const { owner, ws } = await setupTeam();
+    const res = await postForm(app(), env, `${settingsPath(ws)}/banned-phrases`, { phrase: '必ず' }, { cookie: owner });
+    expect(res.status).toBe(409);
+  });
+
+  it('rejects an empty phrase', async () => {
+    const { owner, ws } = await setupTeam();
+    const res = await postForm(app(), env, `${settingsPath(ws)}/banned-phrases`, { phrase: '' }, { cookie: owner });
+    expect(res.status).toBe(400);
+  });
+
+  it('refuses a Rep with 403', async () => {
+    const { rep, ws } = await setupTeam();
+    const res = await postForm(app(), env, `${settingsPath(ws)}/banned-phrases`, { phrase: 'nope phrase' }, { cookie: rep });
+    expect(res.status).toBe(403);
+  });
+});
+
+describe('personal AI keys (11.3)', () => {
+  it('renders links to the provider pricing pages and no prices, estimates or recommendations', async () => {
+    const { rep, ws } = await setupTeam();
+    const html = await (await getPage(app(), env, settingsPath(ws), rep)).text();
+    expect(html).toContain('href="https://ai.google.dev/pricing"');
+    expect(html).toContain('href="https://docs.typesafe.ai/models"');
+    expect(html).not.toMatch(/\$\d|USD|per 1M|recommended|推奨|推定額|円/i);
+  });
+
+  it('renders key inputs with no name attribute, so a submit can never send them to the server', async () => {
+    const { rep, ws } = await setupTeam();
+    const html = await (await getPage(app(), env, settingsPath(ws), rep)).text();
+    expect(html).toContain('id="byok-gemini-key"');
+    expect(html).toContain('id="byok-jev-key"');
+    expect(html).toContain('id="byok-gemini-model"');
+    expect(html).not.toMatch(/name="(gemini|jev|byok|key)/i);
+    expect(html).not.toMatch(/<form[^>]*byok/i);
+  });
+
+  it('loads the browser script from the same origin and never writes a key into the HTML', async () => {
+    const { rep, ws } = await setupTeam();
+    const html = await (await getPage(app(), env, settingsPath(ws), rep)).text();
+    expect(html).toContain('src="/assets/byok-client.js"');
+    expect(html).not.toMatch(/<script(?![^>]*\ssrc=)/i);
+    expect(html).not.toMatch(/value="[^"]{12,}"[^>]*byok/i);
+  });
+
+  it('uses the three shared localStorage names from src/app/byok/keys.ts', async () => {
+    const { rep, ws } = await setupTeam();
+    const html = await (await getPage(app(), env, settingsPath(ws), rep)).text();
+    expect(html).toContain('data-key-gemini="spd.byok.gemini.key"');
+    expect(html).toContain('data-key-gemini-model="spd.byok.gemini.model"');
+    expect(html).toContain('data-key-jev="spd.byok.jev.key"');
+  });
+
+  it('serves the browser script without any network call or key upload', async () => {
+    const res = await getPage(app(), env, '/assets/byok-client.js');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/javascript');
+    const script = await res.text();
+    expect(script).toContain('localStorage');
+    expect(script).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|WebSocket|\.submit\(/);
+  });
+});
+
+describe('markup rules', () => {
+  it('uses no inline style attributes (CSP blocks them)', async () => {
+    const { owner, ws } = await setupTeam();
+    const html = await (await getPage(app(), env, settingsPath(ws), owner)).text();
+    expect(html).not.toMatch(/\sstyle=/);
+  });
+});

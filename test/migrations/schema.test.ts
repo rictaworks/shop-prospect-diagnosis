@@ -13,6 +13,7 @@ const MIGRATION = [
   '0003_notifications.sql',
   '0004_invitations.sql',
   '0005_notifications_recipient_unique.sql',
+  '0006_banned_phrases.sql',
 ]
   .map((name) => readFileSync(resolve(ROOT, 'migrations', name), 'utf8'))
   .join('\n');
@@ -36,6 +37,7 @@ const TABLES = [
   'metric_events',
   'notifications',
   'invitations',
+  'workspace_banned_phrases',
 ] as const;
 
 const LEAD_STATES = [

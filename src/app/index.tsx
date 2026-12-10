@@ -7,6 +7,7 @@ import { type AppEnvironment, type Bindings, resolveAnalyticsToken, resolveAppEn
 import { createAuthRoutes } from './routes/auth';
 import { createInviteRoutes } from './routes/invite';
 import { createOptOutRoutes } from './routes/opt-out';
+import { createSettingsRoutes } from './routes/settings';
 import { createWorkspaceRoutes } from './routes/workspace';
 import { redactPath, requestLogger } from './logger';
 import { t } from './i18n';
@@ -57,6 +58,7 @@ app.route('/', createOptOutRoutes({}));
 app.route('/', createAuthRoutes(authDeps));
 app.route('/', createWorkspaceRoutes(authDeps));
 app.route('/', createInviteRoutes(authDeps));
+app.route('/', createSettingsRoutes(authDeps));
 
 app.notFound((c) =>
   c.html(
