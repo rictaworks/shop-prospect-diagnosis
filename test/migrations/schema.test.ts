@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // The D1 migration is plain SQLite SQL, so it is applied to an in-memory SQLite DB here.
 const ROOT = resolve(__dirname, '../..');
 // Migrations are applied in order, as D1 does.
-const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql']
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0004_invitations.sql']
   .map((name) => readFileSync(resolve(ROOT, 'migrations', name), 'utf8'))
   .join('\n');
 
@@ -29,6 +29,7 @@ const TABLES = [
   'weekly_reports',
   'metric_events',
   'notifications',
+  'invitations',
 ] as const;
 
 const LEAD_STATES = [

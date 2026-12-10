@@ -34,6 +34,15 @@ function maskText(value: string): string {
   return value.replace(EMAIL, '[redacted]').replace(PHONE, '[redacted]');
 }
 
+const INVITE_SEGMENT = /^(\/invite\/)[^/?#]+/;
+const TOKEN_PARAM = /([?&]token=)[^&#]*/gi;
+const REDACTED = '[redacted]';
+
+// Request paths can carry secrets: the /invite/<token> segment and any ?token= query value.
+export function redactPath(path: string): string {
+  return path.replace(INVITE_SEGMENT, `$1${REDACTED}`).replace(TOKEN_PARAM, `$1${REDACTED}`);
+}
+
 export function redactFields(fields: LogFields): LogFields {
   const out: LogFields = {};
   for (const [key, value] of Object.entries(fields)) {
@@ -84,7 +93,7 @@ export function requestLogger(): MiddlewareHandler<AppEnvironment> {
     c.res.headers.set('X-Request-Id', requestId);
     log.info('request.completed', {
       method: c.req.method,
-      path: c.req.path,
+      path: redactPath(`${c.req.path}${new URL(c.req.url).search}`),
       status: c.res.status,
       durationMs: Math.round(performance.now() - started),
     });
