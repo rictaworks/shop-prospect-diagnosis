@@ -1,16 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import {
-  findEmoji,
-  findHardcodedStrings,
-  findModuleMutableState,
-  findNativeDialogs,
-  isHumanText,
-} from './scanner';
+import { findEmoji, findHardcodedStrings, findModuleMutableState, findNativeDialogs, isHumanText } from './scanner';
 
 describe('isHumanText', () => {
   it('flags sentences and non-ASCII text', () => {
     expect(isHumanText("'Stop request received'")).toBe(true);
     expect(isHumanText("'停止を受け付けました'")).toBe(true);
+  });
+
+  it('allows markup declarations', () => {
+    expect(isHumanText("'<!DOCTYPE html>'")).toBe(false);
+  });
+
+  it('still flags other markup that starts with <!', () => {
+    expect(isHumanText("'<!-- Some text -->'")).toBe(true);
+  });
+
+  it('allows SQL statements that start with an uppercase keyword', () => {
+    expect(isHumanText("'SELECT id, name FROM leads WHERE id = ?'")).toBe(false);
+    expect(isHumanText('`  INSERT INTO leads (id) VALUES (?)`')).toBe(false);
+    expect(isHumanText("'WITH t AS (SELECT 1) SELECT * FROM t'")).toBe(false);
+  });
+
+  it('still flags mixed-case and ordinary sentences', () => {
+    expect(isHumanText("'Select your lead'")).toBe(true);
+    expect(isHumanText("'Update your settings now'")).toBe(true);
+    expect(isHumanText("'Please select a lead'")).toBe(true);
   });
 
   it('allows keys, codes, paths and identifiers', () => {
@@ -42,7 +56,7 @@ describe('findHardcodedStrings', () => {
 
 describe('findNativeDialogs', () => {
   it('reports alert, confirm and prompt calls', () => {
-    const src = "alert(msg);\nwindow.confirm(x);\nprompt(y);";
+    const src = 'alert(msg);\nwindow.confirm(x);\nprompt(y);';
     expect(findNativeDialogs('a.ts', src)).toHaveLength(3);
   });
 

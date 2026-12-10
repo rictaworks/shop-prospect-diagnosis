@@ -1,7 +1,87 @@
-// App Worker entry. Routes, views and the scheduled handler are added by later issues.
+// App Worker entry (end users). Routes and the scheduled handler body are added by later issues.
+import { Hono } from 'hono';
+import { raw } from 'hono/html';
+import { NONCE, secureHeaders } from 'hono/secure-headers';
+import { type AppEnvironment, resolveAnalyticsToken, resolveAppEnv, resolveCurrentUser } from './env';
+import { requestLogger } from './logger';
+import { t } from './i18n';
+import { ErrorPage } from './views/errors';
+
+const app = new Hono<AppEnvironment>();
+
+app.use('*', requestLogger());
+
+// Same-origin only, plus the third-party hosts the layout loads: Font Awesome (cdnjs), Google Fonts,
+// Cloudflare Web Analytics and Turnstile. The inline stylesheet is allowed by a per-request nonce.
+app.use(
+  '*',
+  secureHeaders({
+    contentSecurityPolicy: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", 'https://static.cloudflareinsights.com', 'https://challenges.cloudflare.com'],
+      styleSrc: ["'self'", NONCE, 'https://cdnjs.cloudflare.com', 'https://fonts.googleapis.com'],
+      fontSrc: ["'self'", 'https://cdnjs.cloudflare.com', 'https://fonts.gstatic.com'],
+      imgSrc: ["'self'", 'data:'],
+      connectSrc: ["'self'", 'https://cloudflareinsights.com'],
+      frameSrc: ['https://challenges.cloudflare.com'],
+      frameAncestors: ["'none'"],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+    },
+    xContentTypeOptions: 'nosniff',
+    referrerPolicy: 'strict-origin-when-cross-origin',
+  }),
+);
+
+// Resolves APP_ENV for every request. An invalid value throws and is rendered as the 500 page.
+app.use('*', async (c, next) => {
+  const appEnv = resolveAppEnv(c.env.APP_ENV);
+  c.set('appEnv', appEnv);
+  c.set('user', resolveCurrentUser(appEnv));
+  await next();
+});
+
+app.notFound((c) =>
+  c.html(
+    <>
+      {raw('<!DOCTYPE html>')}
+      <ErrorPage
+        kind="notFound"
+        t={t}
+        user={c.get('user') ?? null}
+        requestId={c.get('requestId')}
+        nonce={c.get('secureHeadersNonce')}
+        analyticsToken={resolveAnalyticsToken(c.env.WEB_ANALYTICS_TOKEN)}
+      />
+    </>,
+    404,
+  ),
+);
+
+app.onError((error, c) => {
+  c.get('log').error('request.failed', {
+    method: c.req.method,
+    path: c.req.path,
+    errorName: error.name,
+  });
+  return c.html(
+    <>
+      {raw('<!DOCTYPE html>')}
+      <ErrorPage
+        kind="internal"
+        t={t}
+        user={c.get('user') ?? null}
+        requestId={c.get('requestId')}
+        nonce={c.get('secureHeadersNonce')}
+        analyticsToken={resolveAnalyticsToken(c.env?.WEB_ANALYTICS_TOKEN)}
+      />
+    </>,
+    500,
+  );
+});
+
 export default {
-  async fetch(): Promise<Response> {
-    return new Response(null, { status: 404 });
-  },
+  fetch: app.fetch,
   async scheduled(): Promise<void> {},
 };
