@@ -33,7 +33,7 @@ export function currentUser(c: Context<AuthEnvironment>): CurrentUser {
 
 // Development users are stored with the translated display name, so the dev bypass can create workspaces.
 export async function ensureDevelopmentUser(repo: AuthRepository, user: CurrentUser): Promise<void> {
-  if (user.isDevelopment) await repo.upsertUser(user.sub, t('user.development'));
+  if (user.isDevelopment && user.displayNameKey !== undefined) await repo.upsertUser(user.sub, t(user.displayNameKey));
 }
 
 export function shellOf(c: Context<AuthEnvironment>, user: CurrentUser | null): Shell {

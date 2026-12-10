@@ -9,6 +9,7 @@
     "lint": "biome lint .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "dev:seed": "wrangler d1 execute shop-prospect-diagnosis --local --file scripts/dev-seed.sql",
     "format": "biome format --write src test",
     "build": "wrangler deploy --dry-run --outdir dist/app --config wrangler.toml && wrangler deploy --dry-run --outdir dist/admin --config wrangler.admin.toml"
   },

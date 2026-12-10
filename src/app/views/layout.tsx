@@ -116,7 +116,7 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
             </a>
           ))}
           <div class="sidebar-footer">
-            {user?.isDevelopment === true ? <div>{t('user.development')}</div> : null}
+            {user?.isDevelopment === true && user.displayNameKey !== undefined ? <div>{t(user.displayNameKey)}</div> : null}
             {user !== null ? (
               <form method="post" action="/logout" class="signout-form">
                 <button type="submit" class={['nav-link', 'signout-button'].join(' ')}>

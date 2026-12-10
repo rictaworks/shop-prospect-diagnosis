@@ -1,3 +1,4 @@
+import authConfig from '../../config/auth.json';
 import type { Logger } from './logger';
 
 // APP_ENV is set in wrangler.toml ([vars]) and overridden by .dev.vars in local development.
@@ -9,9 +10,12 @@ export type Bindings = {
   APP_ENV: string;
   // Cloudflare Web Analytics token (public beacon token). Optional; no snippet when absent.
   WEB_ANALYTICS_TOKEN?: string;
+  // Development only (owner | rep): which fixed development user is signed in. Ignored unless APP_ENV=development.
+  DEV_AUTH_AS?: string;
 };
 
-export type CurrentUser = { sub: string; isDevelopment: boolean };
+// displayNameKey is an i18n key and is set only for the fixed development users.
+export type CurrentUser = { sub: string; isDevelopment: boolean; displayNameKey?: string };
 
 export type AppVariables = {
   requestId: string;
@@ -33,13 +37,25 @@ export function resolveAppEnv(raw: string | undefined): AppEnv {
   return found;
 }
 
-// Development is authenticated as a fixed local user so pages can be tested.
-// Production has no user until sign-in is implemented, and no developer shortcut exists there.
-export function resolveCurrentUser(appEnv: AppEnv): CurrentUser | null {
-  if (appEnv === 'development') {
-    return { sub: 'development-user', isDevelopment: true };
+export const DEV_AUTH_ROLES = ['owner', 'rep'] as const;
+export type DevAuthRole = (typeof DEV_AUTH_ROLES)[number];
+
+// The only place DEV_AUTH_AS is read and validated. Unset or empty means owner; an unknown value fails explicitly.
+export function resolveDevAuthAs(raw: string | undefined): DevAuthRole {
+  if (raw === undefined || raw === '') return 'owner';
+  const found = DEV_AUTH_ROLES.find((value) => value === raw);
+  if (found === undefined) {
+    throw new Error(`DEV_AUTH_AS_INVALID:${DEV_AUTH_ROLES.join('|')}`);
   }
-  return null;
+  return found;
+}
+
+// Development is authenticated as one of two fixed local users (owner by default, rep via DEV_AUTH_AS) so pages can be tested.
+// Production has no user until sign-in is implemented, and DEV_AUTH_AS is never read there.
+export function resolveCurrentUser(appEnv: AppEnv, devAuthAs?: string): CurrentUser | null {
+  if (appEnv !== 'development') return null;
+  const fixed = authConfig.devUsers[resolveDevAuthAs(devAuthAs)];
+  return { sub: fixed.sub, isDevelopment: true, displayNameKey: fixed.nameKey };
 }
 
 const ANALYTICS_TOKEN = /^[0-9a-f]{32}$/;
