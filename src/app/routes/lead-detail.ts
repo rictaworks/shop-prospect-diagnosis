@@ -9,8 +9,9 @@ import { evaluateChannels } from '../../core/channels';
 import { loadRules, type Rules } from '../../core/config';
 import { ownHostOf, type EvidencePolicy, type HostRule } from '../../core/evidence-url';
 import { diagnose, type DiagnoseOutcome } from '../../core/diagnose';
-import { evaluateLead } from '../../core/lead-evaluation';
+import { evaluateLead, type LeadEvaluation } from '../../core/lead-evaluation';
 import { toJstCalendarDate } from '../../core/lead-state';
+import { buildMeetingBrief, MeetingBriefError } from '../../core/meeting-brief';
 import {
   observationSetToInput,
   parseObservationInput,
@@ -30,7 +31,7 @@ import type {
 import { isSameOriginRequest } from '../auth/csrf';
 import type { AuthEnvironment } from '../auth/bindings';
 import type { D1Like } from '../adapters/d1/database';
-import { recordMetricEvent } from '../adapters/d1/metrics';
+import { recordMetricEvent, type MetricEvent } from '../adapters/d1/metrics';
 import { D1LeadRegistry } from '../adapters/d1/lead-registry';
 import { D1LeadRepository, D1StoreRepository } from '../adapters/d1/leads';
 import { D1WorkspaceRepository } from '../adapters/d1/workspaces';
@@ -141,7 +142,11 @@ interface PageArgs {
  * contacted lead keeps the diagnosis as it stood on the day its first message was sent. A re-engaged lead
  * has been re-observed before its new first message, so the newest first message is the reference.
  */
-function diagnosisForContactRound(access: Access, context: LeadContext, current: DiagnoseOutcome | null): DiagnoseOutcome | null {
+function diagnosisForContactRound(
+  access: Access,
+  context: LeadContext,
+  current: DiagnoseOutcome | null,
+): DiagnoseOutcome | null {
   const followUpState = access.lead.state === 'Contacted' || access.lead.state === 'FollowedUp1';
   if (!followUpState || current?.status !== 'expired' || context.initialSentOn === null) return current;
   return diagnose({
@@ -176,6 +181,32 @@ export function evaluateStored(access: Access, context: LeadContext, now: string
     contactedBefore: context.contactedBefore,
   });
   return { evaluation: { ...evaluation, diagnosis }, channels };
+}
+
+/**
+ * True when a phone or visit contact can be recorded now (4.6): the channel is usable (E1 is no, so the store is
+ * eligible), the diagnosis is valid and a fit (the brief is the only material for this contact, so it must build).
+ * The record route enforces the same rule.
+ */
+export function phoneVisitUsable(access: Access, context: LeadContext, now: string): boolean {
+  const { evaluation, channels } = evaluateStored(access, context, now);
+  const channelUsable = channels.channels.some((entry) => entry.channel === 'phone_visit' && entry.available);
+  if (!channelUsable || evaluation.diagnosis === null || evaluation.diagnosis.status !== 'valid') return false;
+  const { diagnosis } = evaluation.diagnosis;
+  if (diagnosis.fit.status !== 'fit') return false;
+  try {
+    buildMeetingBrief({
+      diagnosis,
+      services: context.catalog,
+      observations: context.observations,
+      municipality: access.store.municipality,
+    });
+    return true;
+  } catch (error) {
+    // A diagnosis with unconfirmed evidence has no brief, so there is nothing to contact the store with.
+    if (error instanceof MeetingBriefError) return false;
+    throw error;
+  }
 }
 
 /** Renders the detail page for the stored lead state and the given observation values. */
@@ -233,6 +264,68 @@ function draftNoticeOf(raw: string | undefined): DraftNotice | null {
   return DRAFT_NOTICES.find((notice) => notice === raw) ?? null;
 }
 
+type JudgementEvent = Extract<MetricEvent, { name: 'excluded' | 'eligible' | 'fit' | 'not_fit' }>;
+
+/** The newest stored event of a lead among the given names, or null. Payload is the stored JSON text. */
+async function latestJudgement(
+  db: D1Like,
+  leadId: string,
+  names: readonly string[],
+): Promise<{ name: string; payload: string } | null> {
+  const marks = names.map(() => '?').join(', ');
+  return db
+    .prepare(
+      `SELECT name, payload FROM metric_events WHERE lead_id = ? AND name IN (${marks})
+       ORDER BY occurred_at DESC, rowid DESC LIMIT 1`,
+    )
+    .bind(leadId, ...names)
+    .first<{ name: string; payload: string }>();
+}
+
+function sameJudgement(stored: { name: string; payload: string } | null, event: JudgementEvent): boolean {
+  if (stored === null || stored.name !== event.name) return false;
+  const a = JSON.parse(stored.payload) as Record<string, unknown>;
+  const b = event.payload as Record<string, unknown>;
+  const keys = Object.keys(b);
+  return Object.keys(a).length === keys.length && keys.every((key) => a[key] === b[key]);
+}
+
+/**
+ * 11.6: one measurement event per judgement that an observation save makes. An exclusion and a not-fit diagnosis
+ * carry their reason (a minor-issue one also its primary axis); a fit diagnosis carries its primary axis. Held and
+ * HQ-routed results record nothing here. A judgement is recorded only when it differs from the newest one stored
+ * for that lead, so saving the same observations again does not count twice in the funnel or the weekly report.
+ */
+async function recordJudgements(
+  db: D1Like,
+  workspaceId: string,
+  leadId: string,
+  evaluation: LeadEvaluation,
+  now: string,
+): Promise<void> {
+  const record = async (event: JudgementEvent, group: readonly string[]) => {
+    if (sameJudgement(await latestJudgement(db, leadId, group), event)) return;
+    await recordMetricEvent(db, { id: crypto.randomUUID(), workspaceId, leadId, event, occurredAt: now });
+  };
+  const { eligibility, diagnosis } = evaluation;
+  const eligibilityGroup = ['excluded', 'eligible'];
+  const fitGroup = ['fit', 'not_fit'];
+  if (eligibility.status === 'excluded') {
+    await record({ name: 'excluded', payload: { reason: eligibility.reason } }, eligibilityGroup);
+  } else if (eligibility.status === 'eligible') {
+    await record({ name: 'eligible', payload: {} }, eligibilityGroup);
+  }
+  if (diagnosis?.status !== 'valid') return;
+  const { fit } = diagnosis.diagnosis;
+  if (fit.status === 'fit') {
+    await record({ name: 'fit', payload: { primaryAxis: fit.primaryAxis } }, fitGroup);
+  } else if (fit.reason === 'minor_issue') {
+    await record({ name: 'not_fit', payload: { reason: fit.reason, primaryAxis: fit.primaryAxis } }, fitGroup);
+  } else {
+    await record({ name: 'not_fit', payload: { reason: fit.reason } }, fitGroup);
+  }
+}
+
 export function createLeadDetailRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
   const router = new Hono<AuthEnvironment>();
   const session = sessionWithSidebar(deps);
@@ -260,6 +353,7 @@ export function createLeadDetailRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
         observations: context.observations,
         catalog: context.catalog,
         today: toJstCalendarDate(nowJst(deps)),
+        phoneVisitUsable: phoneVisitUsable(access, context, nowJst(deps)),
         notice: c.req.query('notice'),
       }),
       draftNotice: draftNoticeOf(c.req.query('draft')),
@@ -304,6 +398,7 @@ export function createLeadDetailRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
           observations: context.observations,
           catalog: context.catalog,
           today,
+          phoneVisitUsable: phoneVisitUsable(access, context, now),
           notice: undefined,
         }),
       });
@@ -338,6 +433,7 @@ export function createLeadDetailRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
       dormantCount: evaluation.lead.dormantCount,
     });
 
+    await recordJudgements(db, workspaceId, lead.id, evaluation, now);
     // 11.6: seconds spent on the form. A missing or out-of-range start time is not recorded; the save still counts.
     const openedRaw = typeof form.openedAt === 'string' ? form.openedAt : '';
     if (WHOLE_NUMBER.test(openedRaw)) {

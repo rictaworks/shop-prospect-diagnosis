@@ -669,6 +669,53 @@ export class D1LeadRepository {
 
   // -- Contact events (5.4). ---------------------------------------------------------------------
 
+  /**
+   * Records a first contact made by phone or visit (4.6): the lead moves and the contact event is appended as ONE
+   * D1 batch. The lead UPDATE is the claim (it matches only while the lead is still in `expectedState`); when it
+   * does not match, the event is not written and this returns false. The event kind is `sent_initial` because the
+   * contact opens the contact round; it has no draft and no sent text.
+   */
+  async recordPhoneVisitContact(
+    workspaceId: string,
+    leadId: string,
+    input: {
+      readonly expectedState: LeadState;
+      readonly eventId: string;
+      readonly occurredOn: CalendarDate;
+      readonly status: LeadStatusPatch;
+    },
+  ): Promise<boolean> {
+    const results = await this.db.batch([
+      this.db
+        .prepare(
+          `UPDATE leads SET state = ?, eligibility = COALESCE(?, eligibility),
+             eligibility_at = CASE WHEN ? IS NULL THEN eligibility_at ELSE ? END, lock_until = ?, next_due_on = ?,
+             dormant_count = ? WHERE id = ? AND workspace_id = ? AND state = ?`,
+        )
+        .bind(
+          input.status.state,
+          input.status.eligibility ?? null,
+          input.status.eligibility ?? null,
+          this.stamp(),
+          assertOptionalCalendarDate(input.status.lockUntil, 'lockUntil'),
+          assertOptionalCalendarDate(input.status.nextDueOn, 'nextDueOn'),
+          input.status.dormantCount,
+          leadId,
+          workspaceId,
+          input.expectedState,
+        ),
+      this.db
+        .prepare(
+          `INSERT INTO contact_events (id, lead_id, kind, channel, occurred_on, recorded_at)
+           SELECT ?, ?, 'sent_initial', 'phone_visit', ?, ? WHERE changes() = 1`,
+        )
+        .bind(input.eventId, leadId, assertCalendarDate(input.occurredOn, 'occurredOn'), this.stamp()),
+    ]);
+    const claimed = changesOf(results[0]) === 1;
+    if (claimed && changesOf(results[1]) !== 1) throw new NotInWorkspaceError('lead', leadId);
+    return claimed;
+  }
+
   async appendContactEvent(
     workspaceId: string,
     leadId: string,
