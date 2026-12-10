@@ -385,8 +385,8 @@ export type LeadEvent =
   | { readonly type: 'eligibility_evaluated'; readonly result: EligibilityResult }
   | { readonly type: 'diagnosed'; readonly fitStatus: 'fit' | 'not_fit' }
   | { readonly type: 'draft_validated' }
-  | { readonly type: 'initial_sent'; readonly channel: DraftChannel; readonly sentOn: CalendarDate }
-  | { readonly type: 'follow_up_sent'; readonly ordinal: 1 | 2; readonly channel: DraftChannel; readonly sentOn: CalendarDate }
+  | { readonly type: 'initial_sent'; readonly channel: Channel; readonly sentOn: CalendarDate }
+  | { readonly type: 'follow_up_sent'; readonly ordinal: 1 | 2; readonly channel: Channel; readonly sentOn: CalendarDate }
   | { readonly type: 'no_follow_up_possible' }
   | { readonly type: 'no_reply_timeout' }
   | { readonly type: 'reply_recorded'; readonly recordedOn: CalendarDate }
@@ -484,7 +484,8 @@ export interface WeeklyAggregates {
   readonly excludedByReason: Readonly<Record<ExclusionReason, number>>;
   readonly hqRoute: number;
   readonly notFitByReason: Readonly<Record<'minor_issue' | 'no_candidate', number>>;
-  readonly sentByChannel: Readonly<Record<DraftChannel, number>>;
+  /** Sends per channel, phone and visit included (requirements 9, 4.6). */
+  readonly sentByChannel: Readonly<Record<Channel, number>>;
   readonly followUps: number;
   readonly repliesByIntent: Readonly<Record<ReplyIntent, number>>;
   readonly meetingsSet: number;

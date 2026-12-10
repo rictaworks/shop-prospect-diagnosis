@@ -17,7 +17,7 @@ import type { AiResult, ByokCredential, WeeklyNarrativeWriter } from '../../src/
 import { buildWeeklyReport } from '../../src/core/weekly-report';
 import {
   AXES,
-  DRAFT_CHANNELS,
+  CHANNELS,
   ELIGIBILITY_EXCLUSION_REASONS,
   LEAD_STATES,
   LOST_REASONS,
@@ -89,7 +89,7 @@ beforeEach(() => {
   figures = {
     value: withFigures(zeroAggregates(WEEK), {
       newLeads: 5,
-      sentByChannel: { email: 2, contact_form: 1, instagram_dm: 0 },
+      sentByChannel: { email: 2, contact_form: 1, instagram_dm: 0, phone_visit: 0 },
     }),
     retroactive: 0,
   };
@@ -520,7 +520,7 @@ describe('labels for every aggregate key exist in en.json', () => {
     const expected = [
       ...ELIGIBILITY_EXCLUSION_REASONS.map((r) => `weekly.excluded.${r}`),
       ...['minor_issue', 'no_candidate'].map((r) => `weekly.notFit.${r}`),
-      ...DRAFT_CHANNELS.map((c) => `weekly.channel.${c}`),
+      ...CHANNELS.map((c) => `weekly.channel.${c}`),
       ...REPLY_INTENTS.map((i) => `weekly.intent.${i}`),
       ...LOST_REASONS.map((r) => `weekly.lost.${r}`),
       ...AXES.map((a) => `weekly.axis.${a}`),
@@ -554,7 +554,9 @@ describe('confirmed report stored before Eligible and Fit were counted', () => {
   it('shows a not-recorded display for those rows, never undefined, and keeps the other counts', async () => {
     const { owner, rep, workspaceId } = await setUp();
     await postForm(app(), env, `/workspaces/${workspaceId}/weekly-report/confirm`, { week: WEEK }, { cookie: rep });
-    db.prepare("UPDATE weekly_reports SET aggregates = json_remove(aggregates, '$.eligible', '$.fit')").run();
+    db.prepare(
+      "UPDATE weekly_reports SET aggregates = json_remove(aggregates, '$.eligible', '$.fit', '$.sentByChannel.phone_visit')",
+    ).run();
     const res = await getPage(app(), env, reportPath(workspaceId, `?week=${WEEK}&rep=rep-sub`), owner);
     expect(res.status).toBe(200);
     const html = await res.text();
@@ -562,6 +564,7 @@ describe('confirmed report stored before Eligible and Fit were counted', () => {
     expect(html).not.toContain('NaN');
     expect(countOf(html, en['weekly.row.eligible'])).toBe(en['weekly.notRecorded']);
     expect(countOf(html, en['weekly.row.fit'])).toBe(en['weekly.notRecorded']);
+    expect(countOf(html, en['weekly.channel.phone_visit'])).toBe(en['weekly.notRecorded']);
     expect(countOf(html, en['weekly.row.newLeads'])).toBe('5');
   });
 });

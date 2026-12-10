@@ -132,12 +132,28 @@ describe('buildWeeklyReport (F9 aggregation)', () => {
       ev('2026-12-10T09:02:00+09:00', { kind: 'lead', event: { type: 'decline_confirmed' } }),
     ];
     const a = aggregatesOf(events);
-    expect(a.sentByChannel).toEqual({ email: 1, contact_form: 0, instagram_dm: 1 });
+    expect(a.sentByChannel).toEqual({ email: 1, contact_form: 0, instagram_dm: 1, phone_visit: 0 });
     expect(a.followUps).toBe(1);
     expect(a.repliesByIntent.interested).toBe(1);
     expect(a.repliesByIntent.auto_reply).toBe(1);
     expect(a.repliesByIntent.stop).toBe(0);
     expect(a.declines).toBe(1);
+  });
+
+  it('counts phone and visit contacts in sentByChannel and in follow-ups (requirements 9, 4.6)', () => {
+    const events = [
+      ev('2026-12-08T09:00:00+09:00', {
+        kind: 'lead',
+        event: { type: 'initial_sent', channel: 'phone_visit', sentOn: '2026-12-08' },
+      }),
+      ev('2026-12-09T09:00:00+09:00', {
+        kind: 'lead',
+        event: { type: 'follow_up_sent', ordinal: 1, channel: 'phone_visit', sentOn: '2026-12-09' },
+      }),
+    ];
+    const a = aggregatesOf(events);
+    expect(a.sentByChannel).toEqual({ email: 0, contact_form: 0, instagram_dm: 0, phone_visit: 1 });
+    expect(a.followUps).toBe(1);
   });
 
   it('counts meetings, outcomes and lost reasons (meeting lost and no-progress lost)', () => {
