@@ -24,7 +24,7 @@ import {
   type SettingsLimits,
 } from '../settings/validate';
 import { htmlDocument } from '../views/render';
-import { type SettingsFlash, SettingsPage } from '../views/settings';
+import { AiTermsPage, type AiTermsProvider, type SettingsFlash, SettingsPage } from '../views/settings';
 import type { Shell } from '../views/render';
 import { type AuthDeps, currentUser, nowJst, repositoryFor, shellOf } from './shared';
 import { errorResponse, type ErrorKind } from './workspace';
@@ -33,6 +33,7 @@ const rules: Rules = loadRules(rawRules);
 const DEFAULT_PHRASES: readonly string[] = Object.values(loadBannedPhrases(rawBannedPhrases)).flat();
 const LIMITS: SettingsLimits = SETTINGS_CONFIG;
 const FLASHES: readonly SettingsFlash[] = ['service', 'sender', 'phrase'];
+const AI_TERMS_PROVIDERS: readonly AiTermsProvider[] = ['gemini', 'jev'];
 
 function flashFrom(value: string | undefined): SettingsFlash | undefined {
   return FLASHES.find((flash) => flash === value);
@@ -69,6 +70,15 @@ export function createSettingsRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
       'cache-control': 'public, max-age=3600',
     }),
   );
+
+  // Provider data-use pages (11.3). Any signed-in user may read them; an unknown provider is a 404.
+  router.get('/settings/ai-terms/:provider', session, async (c) => {
+    const user = currentUser(c);
+    const shell = shellOf(c, user);
+    const provider = AI_TERMS_PROVIDERS.find((name) => name === c.req.param('provider'));
+    if (provider === undefined) return await refused(c, shell, 'notFound');
+    return htmlDocument(c, 200, AiTermsPage({ shell, provider }));
+  });
 
   // Opens the first workspace; a user without one goes to the workspace list.
   router.get('/settings', session, async (c) => {
