@@ -8,11 +8,12 @@ import type { Shell } from './render';
 
 const RULES: Rules = loadRules(rawRules);
 
-export type ReplyReason = 'possible_stop_request' | 'low_confidence' | 'unclassified' | 'decline';
+export type ReplyReason = 'possible_stop_request' | 'low_confidence' | 'unclassified' | 'decline' | 'other';
 
 /**
  * Why a reply waits for a person (requirements 7). The stop check comes first, as in decideReplyAction, so a
- * possible stop request is never shown as merely low confidence. A reply with no usable classification is unclassified.
+ * possible stop request is never shown as merely low confidence. A reply classified as other (by Jev or by hand) fits no
+ * category and is classified by hand; a reply with no usable classification is unclassified.
  */
 export function replyReasonOf(reply: DashboardReplyClassification | null, thresholds: Rules['reply'] = RULES.reply): ReplyReason {
   if (reply === null) return 'unclassified';
@@ -22,6 +23,7 @@ export function replyReasonOf(reply: DashboardReplyClassification | null, thresh
   // A manual classification has no confidence: its intent alone decides, so a manual decline is still a decline.
   if (reply.confidence !== null && reply.confidence < thresholds.confidenceThreshold) return 'low_confidence';
   if (reply.intent === 'decline') return 'decline';
+  if (reply.intent === 'other') return 'other';
   return 'unclassified';
 }
 

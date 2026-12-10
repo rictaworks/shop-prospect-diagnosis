@@ -3,7 +3,12 @@ import { resolve } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NotInWorkspaceError, type D1Like, type D1Statement } from '../../../../src/app/adapters/d1/database';
-import { METRIC_EVENT_NAMES, recordMetricEvent, type MetricEvent } from '../../../../src/app/adapters/d1/metrics';
+import {
+  METRIC_EVENT_NAMES,
+  latestSentPrimaryAxis,
+  recordMetricEvent,
+  type MetricEvent,
+} from '../../../../src/app/adapters/d1/metrics';
 import { D1LeadRepository, D1StoreRepository } from '../../../../src/app/adapters/d1/leads';
 import { D1WorkspaceRepository } from '../../../../src/app/adapters/d1/workspaces';
 
@@ -99,6 +104,7 @@ const SAMPLES: readonly MetricEvent[] = [
   { name: 'observation_time', payload: { seconds: 180 } },
   { name: 'opt_out_page_viewed', payload: {} },
   { name: 'opt_out_stopped', payload: { source: 'opt_out_page' } },
+  { name: 'no_progress_lost', payload: { reason: 'timing' } },
 ];
 
 describe('recordMetricEvent', () => {
@@ -121,6 +127,7 @@ describe('recordMetricEvent', () => {
         'observation_time',
         'opt_out_page_viewed',
         'opt_out_stopped',
+        'no_progress_lost',
       ].sort(),
     );
     expect(SAMPLES.map((s) => s.name).sort()).toEqual([...METRIC_EVENT_NAMES].sort());
@@ -171,6 +178,7 @@ describe('recordMetricEvent', () => {
       { name: 'unknown_event', payload: {} },
       { name: 'not_fit', payload: { reason: 'minor_issue' } },
       { name: 'not_fit', payload: { reason: 'minor_issue', primaryAxis: 'nowhere' } },
+      { name: 'no_progress_lost', payload: { reason: 'weather' } },
     ];
     for (const event of bad) {
       await expect(
@@ -251,5 +259,37 @@ describe('recordMetricEvent', () => {
         occurredAt: JST,
       }),
     ).rejects.toThrow('D1 unavailable');
+  });
+});
+
+describe('phone or visit sends and replies (issue 75)', () => {
+  it('accepts the phone/visit channel for sent and replied', async () => {
+    for (const name of ['sent', 'replied'] as const) {
+      await recordMetricEvent(handle, {
+        id: `me-${name}`,
+        workspaceId: 'ws-1',
+        leadId: 'lead-1',
+        event: { name, payload: { channel: 'phone_visit', primaryAxis: 'discovery' } },
+        occurredAt: JST,
+      });
+    }
+    expect(storedRows().map((row) => row.payload)).toEqual([
+      '{"channel":"phone_visit","primaryAxis":"discovery"}',
+      '{"channel":"phone_visit","primaryAxis":"discovery"}',
+    ]);
+  });
+
+  it('reads the primary axis of the newest sent measurement of a lead, or null when there is none', async () => {
+    expect(await latestSentPrimaryAxis(handle, 'ws-1', 'lead-1')).toBeNull();
+    await recordMetricEvent(handle, {
+      id: 'me-sent-1',
+      workspaceId: 'ws-1',
+      leadId: 'lead-1',
+      event: { name: 'sent', payload: { channel: 'email', primaryAxis: 'selection' } },
+      occurredAt: JST,
+    });
+    expect(await latestSentPrimaryAxis(handle, 'ws-1', 'lead-1')).toBe('selection');
+    await new D1WorkspaceRepository(handle).createWorkspace({ id: 'ws-2', name: 'Two', createdAt: JST });
+    await expect(latestSentPrimaryAxis(handle, 'ws-2', 'lead-1')).rejects.toThrow(NotInWorkspaceError);
   });
 });

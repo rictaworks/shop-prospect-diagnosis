@@ -14,9 +14,9 @@ import { processOptOut } from '../../core/opt-out';
 import type { AiFailureKind, ReplyClassifier } from '../../core/ports';
 import { decideReplyAction } from '../../core/reply-policy';
 import {
-  DRAFT_CHANNELS,
+  CHANNELS,
   type Axis,
-  type DraftChannel,
+  type Channel,
   type Lead,
   type OptOutEntry,
   type ReplyAction,
@@ -25,7 +25,7 @@ import {
 import { JEV_MODEL } from '../adapters/jev';
 import type { D1Like } from '../adapters/d1/database';
 import { D1LeadRepository } from '../adapters/d1/leads';
-import { recordMetricEvent } from '../adapters/d1/metrics';
+import { latestSentPrimaryAxis, recordMetricEvent } from '../adapters/d1/metrics';
 import { D1OptOutNotifier } from '../adapters/d1/opt-out-notifier';
 import { D1WorkspaceRepository } from '../adapters/d1/workspaces';
 import type { AuthEnvironment } from '../auth/bindings';
@@ -81,25 +81,27 @@ const CHOICE_INTENT: Readonly<Record<ReplyChoice, ReplyIntent>> = {
 
 /**
  * 11.6: the contact channel and the primary axis a reply is counted under. The channel is that of the newest first
- * or follow-up message sent to the store, and the axis that of the lead's stored diagnosis. A reply without either
- * is an inconsistent lead and is refused with an explicit error, never recorded with a guessed value.
+ * or follow-up contact with the store (a message, or a phone or visit contact), and the axis that of the lead's 'sent'
+ * measurement, so sends and replies stay on the same axis even after a service change re-diagnosed the lead (4.5).
+ * A reply without either is an inconsistent lead and is refused with an explicit error, never recorded with a guessed
+ * value.
  */
 async function replyMeasurement(
+  db: D1Like,
   repo: D1LeadRepository,
   workspaceId: string,
   leadId: string,
-): Promise<{ channel: DraftChannel; primaryAxis: Axis }> {
+): Promise<{ channel: Channel; primaryAxis: Axis }> {
   const events = await repo.listContactEvents(workspaceId, leadId);
   const channel = events
     .filter((event) => event.kind === 'sent_initial' || event.kind === 'sent_follow_up')
     .map((event) => event.channel)
-    .filter((value): value is DraftChannel => value !== null && (DRAFT_CHANNELS as readonly string[]).includes(value))
+    .filter((value): value is Channel => value !== null && (CHANNELS as readonly string[]).includes(value))
     .at(-1);
   if (channel === undefined) throw new TypeError('replied_without_sent_channel');
-  const diagnosis = await repo.latestDiagnosis(workspaceId, leadId);
-  if (diagnosis === null) throw new TypeError('replied_without_diagnosis');
-  if (!('primaryAxis' in diagnosis.fit)) throw new TypeError('replied_without_primary_axis');
-  return { channel, primaryAxis: diagnosis.fit.primaryAxis };
+  const primaryAxis = await latestSentPrimaryAxis(db, workspaceId, leadId);
+  if (primaryAxis === null) throw new TypeError('replied_without_sent_measurement');
+  return { channel, primaryAxis };
 }
 
 /** 11.6: a reply the system settles by itself (no human step) is reply_reviewed with humanConfirmed false. */
@@ -249,7 +251,7 @@ export function createLeadReplyRoutes(deps: AuthDeps, classifier: ReplyClassifie
 
     const db = c.env.DB as unknown as D1Like;
     const repo = new D1LeadRepository(db);
-    const replied = recordReply ? await replyMeasurement(repo, workspaceId, lead.id) : null;
+    const replied = recordReply ? await replyMeasurement(db, repo, workspaceId, lead.id) : null;
     await repo.saveReplyClassification(workspaceId, lead.id, crypto.randomUUID(), {
       intent: output.intent,
       confidence: output.confidence,
@@ -343,7 +345,7 @@ export function createLeadReplyRoutes(deps: AuthDeps, classifier: ReplyClassifie
       return transitionFailure(error, failure);
     }
 
-    const replied = recordReply ? await replyMeasurement(repo, workspaceId, lead.id) : null;
+    const replied = recordReply ? await replyMeasurement(db, repo, workspaceId, lead.id) : null;
     if (recordReply) {
       await repo.appendContactEvent(workspaceId, lead.id, {
         id: crypto.randomUUID(),

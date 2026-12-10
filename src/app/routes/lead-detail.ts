@@ -31,7 +31,7 @@ import type {
 import { isSameOriginRequest } from '../auth/csrf';
 import type { AuthEnvironment } from '../auth/bindings';
 import type { D1Like } from '../adapters/d1/database';
-import { recordMetricEvent, type MetricEvent } from '../adapters/d1/metrics';
+import { recordFitJudgement, recordJudgement, recordMetricEvent } from '../adapters/d1/metrics';
 import { D1LeadRegistry } from '../adapters/d1/lead-registry';
 import { D1LeadRepository, D1StoreRepository } from '../adapters/d1/leads';
 import { D1WorkspaceRepository } from '../adapters/d1/workspaces';
@@ -276,32 +276,6 @@ function draftNoticeOf(raw: string | undefined): DraftNotice | null {
   return DRAFT_NOTICES.find((notice) => notice === raw) ?? null;
 }
 
-type JudgementEvent = Extract<MetricEvent, { name: 'excluded' | 'eligible' | 'fit' | 'not_fit' }>;
-
-/** The newest stored event of a lead among the given names, or null. Payload is the stored JSON text. */
-async function latestJudgement(
-  db: D1Like,
-  leadId: string,
-  names: readonly string[],
-): Promise<{ name: string; payload: string } | null> {
-  const marks = names.map(() => '?').join(', ');
-  return db
-    .prepare(
-      `SELECT name, payload FROM metric_events WHERE lead_id = ? AND name IN (${marks})
-       ORDER BY occurred_at DESC, rowid DESC LIMIT 1`,
-    )
-    .bind(leadId, ...names)
-    .first<{ name: string; payload: string }>();
-}
-
-function sameJudgement(stored: { name: string; payload: string } | null, event: JudgementEvent): boolean {
-  if (stored === null || stored.name !== event.name) return false;
-  const a = JSON.parse(stored.payload) as Record<string, unknown>;
-  const b = event.payload as Record<string, unknown>;
-  const keys = Object.keys(b);
-  return Object.keys(a).length === keys.length && keys.every((key) => a[key] === b[key]);
-}
-
 /**
  * 11.6: one measurement event per judgement that an observation save makes. An exclusion and a not-fit diagnosis
  * carry their reason (a minor-issue one also its primary axis); a fit diagnosis carries its primary axis. Held and
@@ -315,27 +289,15 @@ async function recordJudgements(
   evaluation: LeadEvaluation,
   now: string,
 ): Promise<void> {
-  const record = async (event: JudgementEvent, group: readonly string[]) => {
-    if (sameJudgement(await latestJudgement(db, leadId, group), event)) return;
-    await recordMetricEvent(db, { id: crypto.randomUUID(), workspaceId, leadId, event, occurredAt: now });
-  };
   const { eligibility, diagnosis } = evaluation;
-  const eligibilityGroup = ['excluded', 'eligible'];
-  const fitGroup = ['fit', 'not_fit'];
+  const judgement = { workspaceId, leadId, group: ['excluded', 'eligible'], occurredAt: now };
   if (eligibility.status === 'excluded') {
-    await record({ name: 'excluded', payload: { reason: eligibility.reason } }, eligibilityGroup);
+    await recordJudgement(db, { ...judgement, event: { name: 'excluded', payload: { reason: eligibility.reason } } });
   } else if (eligibility.status === 'eligible') {
-    await record({ name: 'eligible', payload: {} }, eligibilityGroup);
+    await recordJudgement(db, { ...judgement, event: { name: 'eligible', payload: {} } });
   }
   if (diagnosis?.status !== 'valid') return;
-  const { fit } = diagnosis.diagnosis;
-  if (fit.status === 'fit') {
-    await record({ name: 'fit', payload: { primaryAxis: fit.primaryAxis } }, fitGroup);
-  } else if (fit.reason === 'minor_issue') {
-    await record({ name: 'not_fit', payload: { reason: fit.reason, primaryAxis: fit.primaryAxis } }, fitGroup);
-  } else {
-    await record({ name: 'not_fit', payload: { reason: fit.reason } }, fitGroup);
-  }
+  await recordFitJudgement(db, { workspaceId, leadId, fit: diagnosis.diagnosis.fit, occurredAt: now });
 }
 
 export function createLeadDetailRoutes(deps: AuthDeps): Hono<AuthEnvironment> {

@@ -523,14 +523,23 @@ describe('dashboard: reason for a reply waiting for confirmation (requirements 7
     expect(item).toContain(en['dashboard.replies.next.low_confidence']);
   });
 
-  it('a reply with no classification, or an other intent, is unclassified', async () => {
+  it('a reply with no classification is unclassified', async () => {
     seedLead({ storeUrl: 'none.jp', state: 'Replied', tradeName: 'Unclassified Cafe' });
+    const html = await (await get(DASHBOARD_PATH, OWNER)).text();
+    expect(replyItemOf(html, 'Unclassified Cafe')).toContain('data-reply-reason="unclassified"');
+    expect(replyItemOf(html, 'Unclassified Cafe')).toContain(en['dashboard.replies.reason.unclassified']);
+  });
+
+  // Issue 75: a reply classified as other has a classification; it is not shown as "not classified yet".
+  it('a reply Jev confidently classified as other shows the other reason, not unclassified', async () => {
     const other = seedLead({ storeUrl: 'other.jp', state: 'Replied', tradeName: 'Other Intent Cafe' });
     seedClassification(other, { intent: 'other', confidence: 0.9, stopProbability: 0.05 });
     const html = await (await get(DASHBOARD_PATH, OWNER)).text();
-    expect(replyItemOf(html, 'Unclassified Cafe')).toContain('data-reply-reason="unclassified"');
-    expect(replyItemOf(html, 'Other Intent Cafe')).toContain('data-reply-reason="unclassified"');
-    expect(replyItemOf(html, 'Unclassified Cafe')).toContain(en['dashboard.replies.reason.unclassified']);
+    const item = replyItemOf(html, 'Other Intent Cafe');
+    expect(item).toContain('data-reply-reason="other"');
+    expect(item).toContain(en['dashboard.replies.reason.other']);
+    expect(item).toContain(en['dashboard.replies.next.other']);
+    expect(item).not.toContain(en['dashboard.replies.reason.unclassified']);
   });
 
   it('a confident decline waiting for confirmation shows the decline reason', async () => {
@@ -547,11 +556,11 @@ describe('dashboard: reason for a reply waiting for confirmation (requirements 7
     expect(replyItemOf(html, 'Manual Decline Cafe')).toContain('data-reply-reason="decline"');
   });
 
-  it('a manual other (no confidence) is unclassified', async () => {
+  it('a manual other (no confidence) is other, since it is classified (issue 75)', async () => {
     const id = seedLead({ storeUrl: 'manother.jp', state: 'Replied', tradeName: 'Manual Other Cafe' });
     seedClassification(id, { intent: 'other', confidence: null, stopProbability: null, model: 'manual' });
     const html = await (await get(DASHBOARD_PATH, OWNER)).text();
-    expect(replyItemOf(html, 'Manual Other Cafe')).toContain('data-reply-reason="unclassified"');
+    expect(replyItemOf(html, 'Manual Other Cafe')).toContain('data-reply-reason="other"');
   });
 
   it('uses the latest classification of the lead', async () => {
@@ -582,8 +591,13 @@ describe('replyReasonOf (pure, injected thresholds)', () => {
   it('manual classifications (null confidence) decide on intent', () => {
     expect(reason('decline', null, null)).toBe('decline');
     expect(reason('stop', null, null)).toBe('possible_stop_request');
-    expect(reason('other', null, null)).toBe('unclassified');
+    expect(reason('other', null, null)).toBe('other');
     expect(reason('interested', null, null)).toBe('unclassified');
+  });
+  it('an other intent is other, after the stop and confidence checks (issue 75)', () => {
+    expect(reason('other', 0.9, 0.05)).toBe('other');
+    expect(reason('other', 0.9, 0.5)).toBe('possible_stop_request');
+    expect(reason('other', 0.6, 0.05)).toBe('low_confidence');
   });
 });
 

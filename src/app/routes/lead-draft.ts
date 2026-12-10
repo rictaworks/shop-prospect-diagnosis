@@ -27,13 +27,19 @@ import { generateOptOutToken, hashOptOutToken } from '../../core/opt-out';
 import type { AiFailureKind, ByokCredential, MessageDrafter } from '../../core/ports';
 import {
   DRAFT_CHANNELS,
+  OBSERVATION_ITEM_CATEGORY,
+  OBSERVATION_ITEM_IDS,
+  type Axis,
   type BannedPhraseCategory,
   type CalendarDate,
   type Claim,
   type DraftChannel,
+  type ObservationItemId,
+  type ObservationSet,
   type ValidationResult,
   type Violation,
 } from '../../core/types';
+import { calculatedFiguresOf } from '../../core/validate';
 import type { DraftAttempt } from '../adapters/gemini';
 import type { D1Like } from '../adapters/d1/database';
 import { type ContactEventRecord, D1LeadRepository, type StoredDraft } from '../adapters/d1/leads';
@@ -319,6 +325,7 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
       sender,
       charLimit: Math.max(1, RULES.messageLimits[channel] - reserved),
       addresseeLine: p.addressee,
+      calculatedFigures: calculatedFiguresOfAxis(p.context.observations, p.assessment.primaryAxis),
     };
     const credential: ByokCredential = {
       provider: 'gemini',
@@ -608,6 +615,8 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
     const context = await loadContext(db, workspaceId, access.lead);
     const { evaluation } = evaluateStored(access, context, now);
     if (!phoneVisitUsable(access, context, now) || evaluation.diagnosis?.status !== 'valid') return failure('conflict');
+    const { fit } = evaluation.diagnosis.diagnosis;
+    if (fit.status !== 'fit') return failure('conflict');
 
     let result: ReturnType<typeof transitionLead>;
     try {
@@ -636,6 +645,15 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
       },
     });
     if (!recorded) return failure('conflict');
+    // 11.6: the phone or visit contact is the lead's first contact, so it enters the funnel as one 'sent' event under
+    // the primary axis of the diagnosis it was made with (only Candidate and Ready, never contacted before, get here).
+    await recordMetricEvent(db, {
+      id: crypto.randomUUID(),
+      workspaceId,
+      leadId: access.lead.id,
+      event: { name: 'sent', payload: { channel: 'phone_visit', primaryAxis: fit.primaryAxis } },
+      occurredAt: now,
+    });
     return c.redirect(`/workspaces/${workspaceId}/leads/${access.lead.id}#meeting-heading`, 303);
   });
 
@@ -652,4 +670,18 @@ function parseCalendarDay(value: unknown): CalendarDate | null {
   } catch {
     return null;
   }
+}
+
+/** The calculated values (5.3) of the primary-axis observations that have one, for the draft request (5.2). */
+function calculatedFiguresOfAxis(
+  observations: ObservationSet,
+  primaryAxis: Axis,
+): Partial<Record<ObservationItemId, readonly number[]>> {
+  const out: Partial<Record<ObservationItemId, readonly number[]>> = {};
+  for (const itemId of OBSERVATION_ITEM_IDS) {
+    if (OBSERVATION_ITEM_CATEGORY[itemId] !== primaryAxis) continue;
+    const figures = calculatedFiguresOf(itemId, observations, RULES);
+    if (figures.length > 0) out[itemId] = figures;
+  }
+  return out;
 }

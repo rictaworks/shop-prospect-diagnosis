@@ -141,13 +141,20 @@ export function createFixture(): Fixture {
         `hash-${id}`,
       );
       // A lead past Candidate has been contacted and diagnosed (requirements 6.2, 11.6). The reply measurement
-      // reads the channel of that first message and the primary axis of that diagnosis, so both are stored.
+      // reads the channel of that first message and the primary axis of its sent measurement, so both are stored.
       if ((options.state ?? 'Contacted') !== 'Candidate') {
         db.prepare(
           `INSERT INTO contact_events (id, lead_id, kind, channel, occurred_on, recorded_at)
            VALUES (?, ?, 'sent_initial', 'email', '2026-12-08', ?)`,
         ).run(`ce-${id}`, id, NOW_JST);
-        if (options.diagnosed !== false) storeDiagnosis(db, id);
+        if (options.diagnosed !== false) {
+          storeDiagnosis(db, id);
+          // The first send is measured with the primary axis it was sent under (11.6); replies are counted under it.
+          db.prepare(
+            `INSERT INTO metric_events (id, lead_id, name, payload, occurred_at)
+             VALUES (?, ?, 'sent', '{"channel":"email","primaryAxis":"discovery"}', '2026-12-08T09:00:00+09:00')`,
+          ).run(`me-sent-${id}`, id);
+        }
       }
       return id;
     },

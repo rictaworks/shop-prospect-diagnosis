@@ -23,9 +23,14 @@ import {
   type WeeklyAggregates,
 } from '../../core/types';
 
-/** A draft call. Carries the addressee line from config/rules.json and, on the retry only, the F5 violations. */
+/**
+ * A draft call. Carries the addressee line from config/rules.json, the values code calculates from the observations
+ * (comparison median, ratio, days since the last post; core calculatedFiguresOf) and, on the retry only, the F5
+ * violations.
+ */
 export interface DraftAttempt extends DraftRequest {
   readonly addresseeLine: string;
+  readonly calculatedFigures: Partial<Record<ObservationItemId, readonly number[]>>;
   readonly previousViolations?: readonly Violation[];
 }
 
@@ -245,7 +250,16 @@ function draftPrompt(request: DraftAttempt, config: GeminiConfig): string {
     observations: OBSERVATION_ITEM_IDS.flatMap((itemId) => {
       const observation = request.observations[itemId];
       if (OBSERVATION_ITEM_CATEGORY[itemId] !== request.primaryAxis) return [];
-      return observation.status === 'confirmed' ? [{ itemId, value: observation.value }] : [];
+      if (observation.status !== 'confirmed') return [];
+      // The prompt allows observed dates and calculated values only, so both are given here.
+      return [
+        {
+          itemId,
+          value: observation.value,
+          observedOn: observation.observedOn,
+          calculated: request.calculatedFigures[itemId] ?? [],
+        },
+      ];
     }),
     services: request.services
       .filter((service) => service.axis === request.primaryAxis)

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import rawBannedPhrases from '../../config/banned-phrases.json';
 import rawRules from '../../config/rules.json';
 import { type BannedPhraseConfig, loadBannedPhrases, loadRules, type Rules } from '../../src/core/config';
-import { validateMessage, type ValidationContext } from '../../src/core/validate';
+import { calculatedFiguresOf, validateMessage, type ValidationContext } from '../../src/core/validate';
 import type {
   Claim,
   DraftChannel,
@@ -144,6 +144,15 @@ describe('validateMessage: evidence (5.3 根拠の対応)', () => {
       rule: 'evidence',
       claimIndex: 1,
     });
+  });
+
+  it('reports an unconfirmed observation without the sentence_missing reason (issue 75)', () => {
+    const result = run(
+      draft(VALID_BODY, [VALID_CLAIMS[0] as Claim, { ...(VALID_CLAIMS[1] as Claim), itemId: 'C3', figure: null }]),
+      { observations: observations({ C3: UNCONFIRMED }) },
+    );
+    const evidence = violationsOf(result).filter((violation) => violation.rule === 'evidence');
+    expect(evidence).toEqual([{ rule: 'evidence', claimIndex: 1 }]);
   });
 
   it('flags a claim whose item id is not an observation item', () => {
@@ -568,6 +577,7 @@ describe('validateMessage: claims bound to the text (5.3 根拠の対応・数�
     expect(violationsOf(result)).toContainEqual({
       rule: 'evidence',
       claimIndex: 0,
+      reason: 'sentence_missing',
     });
   });
 
@@ -577,6 +587,7 @@ describe('validateMessage: claims bound to the text (5.3 根拠の対応・数�
     expect(violationsOf(result)).toContainEqual({
       rule: 'evidence',
       claimIndex: 0,
+      reason: 'sentence_missing',
     });
   });
 
@@ -585,6 +596,7 @@ describe('validateMessage: claims bound to the text (5.3 根拠の対応・数�
     expect(violationsOf(result)).toContainEqual({
       rule: 'evidence',
       claimIndex: 0,
+      reason: 'sentence_missing',
     });
   });
 
@@ -799,4 +811,26 @@ describe('validateMessage: calculated figures and dates (5.3 数値の一致・�
       expect(violationsOf(onlyClaim(sentence, 'D4', null, DISCOVERY_RUN))).toContainEqual({ rule: 'figures' });
     },
   );
+});
+
+// Issue 75: the values the draft prompt may state come from the same helper as the F5 check, so they never disagree.
+describe('calculatedFiguresOf (5.2, 5.3)', () => {
+  it('gives the comparison median, the rounded ratio and the days since the last post', () => {
+    expect(calculatedFiguresOf('C3', observations(), RULES)).toEqual([25]);
+    expect(calculatedFiguresOf('C1', observations(), RULES)).toEqual([140]);
+    expect(calculatedFiguresOf('D4', observations(), RULES)).toEqual([11]);
+  });
+
+  it('gives nothing for an item without a calculated value or an unconfirmed input', () => {
+    expect(calculatedFiguresOf('D2', observations(), RULES)).toEqual([]);
+    expect(calculatedFiguresOf('D4', observations({ D4: UNCONFIRMED }), RULES)).toEqual([]);
+  });
+
+  it('a claim stating the helper value passes the figures check', () => {
+    const [days] = calculatedFiguresOf('D4', observations(), RULES);
+    const sentence = `Instagramの最終投稿から${days}日が経過しています。`;
+    const body = [ADDRESSEE, INTRO, sentence, REPLY_OPTIONAL, `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const claims: Claim[] = [{ sentence, itemId: 'D4', figure: days ?? null }];
+    expect(run(draft(body, claims), { channel: 'instagram_dm', primaryAxis: 'discovery' })).toEqual({ sendable: true });
+  });
 });

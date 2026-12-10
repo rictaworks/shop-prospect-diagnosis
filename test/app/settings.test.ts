@@ -3,8 +3,10 @@ import rawRules from '../../config/rules.json';
 import { loadRules } from '../../src/core/config';
 import { SETTINGS_CONFIG } from '../../src/app/settings/config';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { D1WeeklyAggregateSource } from '../../src/app/adapters/d1/weekly-source';
 import {
   createGoogleKeys,
+  d1Over,
   createGoogleMock,
   createTestApp,
   createTestDb,
@@ -423,6 +425,47 @@ describe('service definition change moves NotFit and Candidate leads (4.5, 6.1)'
     );
     expect(res.status).toBe(303);
     expect(leadState()).toBe('NotFit');
+  });
+
+  // Issue 75: a fit change made by a service definition change is a fit judgement, measured once per change (9, 11.6).
+  const judgementRows = (): { name: string; payload: string; occurred_at: string }[] =>
+    db
+      .prepare("SELECT name, payload, occurred_at FROM metric_events WHERE lead_id = 'lead-1' AND name IN ('fit', 'not_fit') ORDER BY rowid")
+      .all() as never;
+
+  it('records the fit judgement a definition change makes, once per change', async () => {
+    const { owner, ws } = await setupTeam();
+    seedStateLead(ws, 'Candidate');
+    db.prepare(
+      "INSERT INTO metric_events (id, lead_id, name, payload, occurred_at) VALUES ('me-fit', 'lead-1', 'fit', '{\"primaryAxis\":\"discovery\"}', '2026-12-09T09:00:00+09:00')",
+    ).run();
+    const post = (form: Record<string, string>) => postForm(app(), env, `${settingsPath(ws)}/service`, form, { cookie: owner });
+
+    expect((await post({ enabled_action: 'on', priority_action: '1' })).status).toBe(303);
+    expect(leadState()).toBe('NotFit');
+    expect(judgementRows().slice(1)).toEqual([
+      { name: 'not_fit', payload: '{"reason":"minor_issue","primaryAxis":"action"}', occurred_at: '2026-12-10T09:00:00+09:00' },
+    ]);
+
+    expect((await post({ enabled_discovery: 'on', priority_discovery: '1' })).status).toBe(303);
+    expect(leadState()).toBe('Candidate');
+    expect(judgementRows().slice(2)).toEqual([
+      { name: 'fit', payload: '{"primaryAxis":"discovery"}', occurred_at: '2026-12-10T09:00:00+09:00' },
+    ]);
+
+    expect((await post({ enabled_discovery: 'on', priority_discovery: '1' })).status).toBe(303);
+    expect(judgementRows()).toHaveLength(3);
+  });
+
+  it('counts the not-fit judgement of a definition change in that week\'s report', async () => {
+    const { owner, ws } = await setupTeam();
+    seedStateLead(ws, 'Candidate');
+    db.prepare(
+      "INSERT INTO lead_state_history (id, lead_id, state, changed_at) VALUES ('h-1', 'lead-1', 'Candidate', '2026-12-08T00:00:00.000Z')",
+    ).run();
+    await postForm(app(), env, `${settingsPath(ws)}/service`, { enabled_action: 'on', priority_action: '1' }, { cookie: owner });
+    const { aggregates } = await new D1WeeklyAggregateSource(d1Over(db)).aggregate(ws, 'rep-1', '2026-12-07');
+    expect(aggregates.notFitByReason.minor_issue).toBe(1);
   });
 
   it('keeps a Ready lead in Ready when the definition changes', async () => {

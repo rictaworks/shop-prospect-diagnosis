@@ -570,6 +570,33 @@ describe('atomic multi-write operations (guard failure aborts everything)', () =
     ]);
   });
 
+  // Issue 75: a phone or visit first contact closes the first-message round, like a sent draft (5.4, 6.2).
+  it('recordPhoneVisitContact voids the unsent active drafts in the same batch, keeping their rows', async () => {
+    await leads.createDraft('ws-1', 'lead-1', draft);
+    const ok = await leads.recordPhoneVisitContact('ws-1', 'lead-1', {
+      expectedState: 'Candidate',
+      eventId: 'ce-pv',
+      occurredOn: '2026-12-10',
+      status: contacted,
+    });
+    expect(ok).toBe(true);
+    expect(db.prepare('SELECT id, status, sent_at FROM drafts').all()).toEqual([{ id: 'dr-1', status: 'voided', sent_at: null }]);
+    expect(await leads.latestActiveDraft('ws-1', 'lead-1')).toBeNull();
+  });
+
+  it('recordPhoneVisitContact with a stale state writes nothing and leaves the draft active', async () => {
+    await leads.createDraft('ws-1', 'lead-1', draft);
+    const ok = await leads.recordPhoneVisitContact('ws-1', 'lead-1', {
+      expectedState: 'Ready',
+      eventId: 'ce-pv',
+      occurredOn: '2026-12-10',
+      status: contacted,
+    });
+    expect(ok).toBe(false);
+    expect(count('contact_events')).toBe(0);
+    expect(db.prepare('SELECT id, status FROM drafts').all()).toEqual([{ id: 'dr-1', status: 'active' }]);
+  });
+
   const done = { state: 'Won' as const, lockUntil: null, nextDueOn: null, dormantCount: 0 as const };
 
   it('recordMeetingOutcome sets the outcome, creates the next meeting and moves the lead together', async () => {

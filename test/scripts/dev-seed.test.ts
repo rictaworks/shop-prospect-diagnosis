@@ -55,6 +55,26 @@ describe('scripts/dev-seed.sql', () => {
     expect(after).toEqual(before);
   });
 
+  // Issue 75: the weekly report reads a lead's state from its newest history row, so a re-run must reset the history
+  // as well as leads.state, or the report and the lead screen disagree.
+  it('re-running resets the seeded leads\' state history to the baseline, matching leads.state', () => {
+    const db = createTestDb();
+    db.exec(SEED);
+    db.prepare(
+      "INSERT INTO lead_state_history (id, lead_id, state, changed_at) VALUES ('x-later', 'dev-lead-flow', 'Replied', '2026-12-11T00:00:00.000Z')",
+    ).run();
+    db.prepare("UPDATE leads SET state = 'Replied' WHERE id = 'dev-lead-flow'").run();
+    db.exec(SEED);
+    for (const leadId of ['dev-lead-flow', 'dev-lead-stop']) {
+      const lead = db.prepare('SELECT state FROM leads WHERE id = ?').get(leadId) as { state: string };
+      const latest = db
+        .prepare('SELECT state FROM lead_state_history WHERE lead_id = ? ORDER BY changed_at DESC, rowid DESC LIMIT 1')
+        .get(leadId) as { state: string };
+      expect(latest.state).toBe(lead.state);
+      expect(db.prepare('SELECT COUNT(*) AS n FROM lead_state_history WHERE lead_id = ?').get(leadId)).toEqual({ n: 1 });
+    }
+  });
+
   it('never leaves src/ and is wired to an npm script on the local D1 only', () => {
     const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
     expect(pkg.scripts['dev:seed']).toContain('d1 execute');

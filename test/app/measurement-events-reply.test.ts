@@ -46,8 +46,11 @@ function classify(leadId: string, intent: string, confidence: number, stop: numb
   );
 }
 
+/** The measurements written by the reply routes (the harness seeds the lead's first 'sent' event beforehand). */
 function metrics(leadId: string): { name: string; payload: string }[] {
-  return fx.db.prepare('SELECT name, payload FROM metric_events WHERE lead_id = ? ORDER BY rowid').all(leadId) as {
+  return fx.db
+    .prepare("SELECT name, payload FROM metric_events WHERE lead_id = ? AND name <> 'sent' ORDER BY rowid")
+    .all(leadId) as {
     name: string;
     payload: string;
   }[];
@@ -87,5 +90,50 @@ describe('reply measurement (requirements 11.6)', () => {
     await classify(leadId, 'other', 0.95, 0.01);
     await classify(leadId, 'other', 0.95, 0.01);
     expect(metrics(leadId).filter((m) => m.name === 'replied')).toHaveLength(1);
+  });
+});
+
+// Issue 75: a service catalog change re-diagnoses contacted leads too (4.5). The reply is counted under the primary
+// axis the lead was sent under (its 'sent' measurement), not under the newest diagnosis, which may have no axis.
+describe('reply axis after the diagnosis changed (issue 75)', () => {
+  function rediagnose(leadId: string, fit: 'not_fit_unresolvable' | 'fit', primaryAxis: string | null): void {
+    fx.db.prepare('UPDATE diagnoses SET fit = ?, primary_axis = ? WHERE lead_id = ?').run(fit, primaryAxis, leadId);
+  }
+
+  it('a resolved reply is recorded when the newest diagnosis has no primary axis, under the sent axis', async () => {
+    const leadId = fx.seedLead({ state: 'Contacted', nextDueOn: '2026-12-14' });
+    rediagnose(leadId, 'not_fit_unresolvable', null);
+    const res = await postFormAs(fx, `${detailPath(leadId)}/reply/resolve`, REP_A, { choice: 'interested' });
+    expect(res.status).toBe(303);
+    expect(fx.db.prepare('SELECT state FROM leads WHERE id = ?').get(leadId)).toEqual({ state: 'Engaged' });
+    expect(
+      fx.db.prepare("SELECT COUNT(*) AS n FROM contact_events WHERE lead_id = ? AND kind = 'reply_recorded'").get(leadId),
+    ).toEqual({ n: 1 });
+    expect(metrics(leadId)[0]).toEqual({ name: 'replied', payload: '{"channel":"email","primaryAxis":"discovery"}' });
+  });
+
+  it('a classified reply is recorded when the newest diagnosis has no primary axis, under the sent axis', async () => {
+    const leadId = fx.seedLead({ state: 'Contacted', nextDueOn: '2026-12-14' });
+    rediagnose(leadId, 'not_fit_unresolvable', null);
+    const res = await classify(leadId, 'interested', 0.9, 0.01);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: 'ok', action: 'mark_engaged' });
+    expect(metrics(leadId)[0]).toEqual({ name: 'replied', payload: '{"channel":"email","primaryAxis":"discovery"}' });
+  });
+
+  it('a reply stays on the sent axis when the newest diagnosis moved to another axis', async () => {
+    const leadId = fx.seedLead({ state: 'Contacted', nextDueOn: '2026-12-14' });
+    rediagnose(leadId, 'fit', 'selection');
+    await classify(leadId, 'interested', 0.9, 0.01);
+    expect(metrics(leadId)[0]).toEqual({ name: 'replied', payload: '{"channel":"email","primaryAxis":"discovery"}' });
+  });
+
+  it('a reply on a lead with no sent measurement is refused with an explicit error, and nothing is written', async () => {
+    const leadId = fx.seedLead({ state: 'Contacted', nextDueOn: '2026-12-14' });
+    fx.db.prepare("DELETE FROM metric_events WHERE lead_id = ? AND name = 'sent'").run(leadId);
+    const res = await postFormAs(fx, `${detailPath(leadId)}/reply/resolve`, REP_A, { choice: 'interested' });
+    expect(res.status).toBe(500);
+    expect(fx.db.prepare('SELECT state FROM leads WHERE id = ?').get(leadId)).toEqual({ state: 'Contacted' });
+    expect(metrics(leadId)).toEqual([]);
   });
 });

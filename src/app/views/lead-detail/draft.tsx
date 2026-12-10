@@ -63,6 +63,8 @@ export interface ViolationView {
   /** Index of the claim the violation concerns, shown as a number starting at 1. */
   readonly claimNumber?: number | undefined;
   readonly claimSentence?: string | undefined;
+  /** Set when the claim's sentence is not in the text (an evidence violation not about the observation). */
+  readonly reason?: 'sentence_missing' | undefined;
 }
 
 export interface ClaimView {
@@ -109,9 +111,12 @@ const Where: FC<{ shell: Shell; violation: ViolationView }> = ({ shell, violatio
   const t = shell.t;
   if (violation.claimNumber !== undefined) {
     return (
-      <p class="check-detail">
-        {t('leads.draft.where.claim')} {violation.claimNumber}: {violation.claimSentence ?? ''}
-      </p>
+      <>
+        <p class="check-detail">
+          {t('leads.draft.where.claim')} {violation.claimNumber}: {violation.claimSentence ?? ''}
+        </p>
+        {violation.reason === 'sentence_missing' ? <p class="check-detail">{t('leads.draft.where.sentenceMissing')}</p> : null}
+      </>
     );
   }
   if (violation.bannedCategory !== undefined) {

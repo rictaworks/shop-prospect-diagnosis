@@ -105,6 +105,7 @@ function draftRequest(): DraftAttempt {
     channel: CHANNEL,
     sender: SENDER,
     charLimit: RULES.messageLimits[CHANNEL],
+    calculatedFigures: {},
   };
 }
 
@@ -346,12 +347,28 @@ describe('F4 draft structure (requirements 5.1)', () => {
     const { calls, fetchImpl } = scriptedFetch([() => geminiOk(DRAFT_JSON)]);
     const observed = {
       ...observations(),
-      D1: { status: 'confirmed', value: 3 },
-      C1: { status: 'confirmed', value: 2 },
+      D1: { status: 'confirmed', value: 3, observedOn: '2026-12-01' },
+      C1: { status: 'confirmed', value: 2, observedOn: '2026-12-01' },
     } as unknown as ObservationSet;
     const request: DraftAttempt = { ...draftRequest(), observations: observed };
     await createGeminiAdapter({ config: config(), fetch: fetchImpl }).draft(request, CREDENTIAL);
-    expect(sentDraft(calls).payload.observations).toEqual([{ itemId: 'D1', value: 3 }]);
+    expect(sentDraft(calls).payload.observations).toEqual([
+      { itemId: 'D1', value: 3, observedOn: '2026-12-01', calculated: [] },
+    ]);
+  });
+
+  // Issue 75: the prompt allows calculated values and observed dates, so the payload carries them.
+  it('sends the observation date and the calculated values of each primary-axis observation', async () => {
+    const { calls, fetchImpl } = scriptedFetch([() => geminiOk(DRAFT_JSON)]);
+    const observed = {
+      ...observations(),
+      D4: { status: 'confirmed', value: '2026-11-01', observedOn: '2026-12-01' },
+    } as unknown as ObservationSet;
+    const request: DraftAttempt = { ...draftRequest(), observations: observed, calculatedFigures: { D4: [30] } };
+    await createGeminiAdapter({ config: config(), fetch: fetchImpl }).draft(request, CREDENTIAL);
+    expect(sentDraft(calls).payload.observations).toEqual([
+      { itemId: 'D4', value: '2026-11-01', observedOn: '2026-12-01', calculated: [30] },
+    ]);
   });
 
   it('constrains the claim list to one or two observation points in the output schema', async () => {
