@@ -1,0 +1,391 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+// Requirements 12 (ER), 6.1 (lead states), 11.4 (personal data).
+// The D1 migration is plain SQLite SQL, so it is applied to an in-memory SQLite DB here.
+const ROOT = resolve(__dirname, '../..');
+const MIGRATION = readFileSync(resolve(ROOT, 'migrations/0001_init.sql'), 'utf8');
+
+const TABLES = [
+  'users',
+  'workspaces',
+  'memberships',
+  'service_offerings',
+  'sender_profiles',
+  'stores',
+  'leads',
+  'observations',
+  'diagnoses',
+  'drafts',
+  'contact_events',
+  'reply_classifications',
+  'meetings',
+  'opt_outs',
+  'weekly_reports',
+  'metric_events',
+] as const;
+
+const LEAD_STATES = [
+  'Candidate',
+  'OnHold',
+  'Excluded',
+  'HQRoute',
+  'NotFit',
+  'Ready',
+  'Contacted',
+  'FollowedUp1',
+  'FollowedUp2',
+  'Dormant',
+  'Replied',
+  'Engaged',
+  'MeetingSet',
+  'MeetingDone',
+  'Won',
+  'Lost',
+  'Declined',
+  'Stopped',
+];
+
+const AXES = ['discovery', 'selection', 'action', 'repeat'];
+const CHANNELS = ['email', 'contact_form', 'instagram_dm', 'phone_visit'];
+const ROLES = ['Owner', 'Rep'];
+const OBSERVATION_ITEMS = [
+  'E1',
+  'E2',
+  'E3',
+  'M1',
+  'M2',
+  'M3',
+  'D1',
+  'D2',
+  'D3',
+  'D4',
+  'C1',
+  'C2',
+  'C3',
+  'A1',
+  'A2',
+  'A3',
+  'R1',
+];
+const REPLY_INTENTS = ['interested', 'question', 'considering', 'decline', 'stop', 'auto_reply', 'other'];
+
+let db: DatabaseSync;
+
+function columnsOf(table: string): string[] {
+  return (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+}
+
+function expectRejected(sql: string, params: (string | number | null)[] = []): void {
+  expect(() => db.prepare(sql).run(...params)).toThrow();
+}
+
+// Seeds the parent rows needed by leads and returns the workspace and lead ids.
+function seedLead(overrides: { state?: string; token?: string } = {}): { ws: string; lead: string } {
+  db.prepare('INSERT INTO users (sub, display_name) VALUES (?, ?)').run('sub-owner', 'Owner');
+  db.prepare('INSERT INTO users (sub, display_name) VALUES (?, ?)').run('sub-rep', 'Rep');
+  db.prepare('INSERT INTO workspaces (id, name, created_at) VALUES (?, ?, ?)').run(
+    'ws1',
+    'WS',
+    '2026-12-10T09:00:00+09:00',
+  );
+  db.prepare('INSERT INTO stores (normalized_url, trade_name, industry, municipality) VALUES (?, ?, ?, ?)').run(
+    'https://shop.example.jp/',
+    'Shop',
+    'cafe',
+    'Shibuya',
+  );
+  db.prepare(
+    `INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(
+    'lead1',
+    'ws1',
+    'https://shop.example.jp/',
+    'sub-rep',
+    overrides.state ?? 'Candidate',
+    overrides.token ?? 'hash-1',
+  );
+  return { ws: 'ws1', lead: 'lead1' };
+}
+
+beforeEach(() => {
+  db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  db.exec(MIGRATION);
+});
+
+afterEach(() => {
+  db.close();
+});
+
+describe('migrations/0001_init.sql: tables and columns (ER 12)', () => {
+  it('creates every table in the ER diagram', () => {
+    const names = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(
+      (r) => r.name,
+    );
+    for (const table of TABLES) expect(names).toContain(table);
+  });
+
+  it('defines the ER columns for the core tables', () => {
+    expect(columnsOf('users')).toEqual(expect.arrayContaining(['sub', 'display_name']));
+    expect(columnsOf('workspaces')).toEqual(expect.arrayContaining(['id', 'name', 'created_at']));
+    expect(columnsOf('memberships')).toEqual(
+      expect.arrayContaining(['workspace_id', 'user_sub', 'role', 'joined_at', 'left_at']),
+    );
+    expect(columnsOf('service_offerings')).toEqual(
+      expect.arrayContaining(['id', 'workspace_id', 'axis', 'priority', 'description']),
+    );
+    expect(columnsOf('sender_profiles')).toEqual(
+      expect.arrayContaining(['workspace_id', 'business_name', 'address_or_url', 'contact_url']),
+    );
+    expect(columnsOf('stores')).toEqual(
+      expect.arrayContaining(['normalized_url', 'trade_name', 'industry', 'municipality']),
+    );
+    expect(columnsOf('leads')).toEqual(
+      expect.arrayContaining([
+        'id',
+        'workspace_id',
+        'store_url',
+        'rep_sub',
+        'state',
+        'eligibility',
+        'lock_until',
+        'next_due_on',
+        'dormant_count',
+        'optout_token_hash',
+      ]),
+    );
+  });
+
+  it('defines the ER columns for the event and record tables', () => {
+    expect(columnsOf('observations')).toEqual(
+      expect.arrayContaining(['id', 'lead_id', 'item_id', 'value', 'evidence_url', 'observed_on']),
+    );
+    expect(columnsOf('diagnoses')).toEqual(
+      expect.arrayContaining(['id', 'lead_id', 'axis_severities', 'primary_axis', 'fit', 'valid_until', 'created_at']),
+    );
+    expect(columnsOf('drafts')).toEqual(
+      expect.arrayContaining(['id', 'lead_id', 'channel', 'body', 'claims', 'validation', 'edit_ratio', 'sent_at']),
+    );
+    expect(columnsOf('contact_events')).toEqual(
+      expect.arrayContaining(['id', 'lead_id', 'kind', 'channel', 'occurred_on']),
+    );
+    expect(columnsOf('reply_classifications')).toEqual(
+      expect.arrayContaining([
+        'id',
+        'lead_id',
+        'intent',
+        'confidence',
+        'stop_probability',
+        'model',
+        'human_confirmed',
+        'classified_at',
+      ]),
+    );
+    expect(columnsOf('meetings')).toEqual(
+      expect.arrayContaining(['id', 'lead_id', 'scheduled_on', 'outcome', 'lost_reason']),
+    );
+    expect(columnsOf('opt_outs')).toEqual(
+      expect.arrayContaining(['workspace_id', 'store_url', 'source', 'created_at']),
+    );
+    expect(columnsOf('weekly_reports')).toEqual(
+      expect.arrayContaining(['id', 'workspace_id', 'rep_sub', 'week_start', 'aggregates', 'narrative', 'status']),
+    );
+    expect(columnsOf('metric_events')).toEqual(
+      expect.arrayContaining(['id', 'lead_id', 'name', 'payload', 'occurred_at']),
+    );
+  });
+});
+
+describe('migrations/0001_init.sql: enumerations as CHECK constraints', () => {
+  it('accepts all 18 lead states of 6.1 and rejects any other value', () => {
+    const { ws } = seedLead();
+    LEAD_STATES.forEach((state, i) => {
+      db.prepare(
+        'INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash) VALUES (?, ?, ?, ?, ?, ?)',
+      ).run(`s${i}`, ws, 'https://shop.example.jp/', 'sub-rep', state, `h${i}`);
+    });
+    expect(LEAD_STATES).toHaveLength(18);
+    expectRejected(
+      'INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash) VALUES (?, ?, ?, ?, ?, ?)',
+      ['bad', ws, 'https://shop.example.jp/', 'sub-rep', 'Archived', 'hx'],
+    );
+  });
+
+  it('restricts memberships.role to Owner and Rep', () => {
+    seedLead();
+    const insert = 'INSERT INTO memberships (id, workspace_id, user_sub, role, joined_at) VALUES (?, ?, ?, ?, ?)';
+    db.prepare(insert).run('m-owner', 'ws1', 'sub-owner', 'Owner', '2026-12-10T09:00:00+09:00');
+    db.prepare(insert).run('m-rep', 'ws1', 'sub-rep', 'Rep', '2026-12-10T09:00:00+09:00');
+    expect(ROLES).toEqual(['Owner', 'Rep']);
+    expectRejected(insert, ['m-bad', 'ws1', 'sub-owner', 'Admin', '2026-12-10T09:00:00+09:00']);
+  });
+
+  it('restricts axes to the four 4.3 axes (discovery, selection, action, repeat)', () => {
+    seedLead();
+    const insert =
+      'INSERT INTO service_offerings (id, workspace_id, axis, priority, description) VALUES (?, ?, ?, ?, ?)';
+    for (const [i, axis] of AXES.entries()) db.prepare(insert).run(`so${i}`, 'ws1', axis, i, 'desc');
+    expectRejected(insert, ['so-bad', 'ws1', 'price', 9, 'desc']);
+  });
+
+  it('restricts draft and opt-out channels to the four 4.6 channels', () => {
+    const { lead } = seedLead();
+    const insert = 'INSERT INTO drafts (id, lead_id, channel, body) VALUES (?, ?, ?, ?)';
+    for (const channel of CHANNELS) db.prepare(insert).run(`d-${channel}`, lead, channel, 'text');
+    expectRejected(insert, ['d-bad', lead, 'sms', 'text']);
+  });
+
+  it('restricts observation item IDs to the 4.1 items', () => {
+    const { lead } = seedLead();
+    const insert = 'INSERT INTO observations (id, lead_id, item_id, value, observed_on) VALUES (?, ?, ?, ?, ?)';
+    for (const [i, item] of OBSERVATION_ITEMS.entries()) {
+      db.prepare(insert).run(`o${i}`, lead, item, 'yes', '2026-12-10');
+    }
+    expectRejected(insert, ['o-bad', lead, 'Z9', 'yes', '2026-12-10']);
+  });
+
+  it('restricts reply intents to the 7 intents of section 7', () => {
+    const { lead } = seedLead();
+    const insert = `INSERT INTO reply_classifications
+      (id, lead_id, intent, confidence, stop_probability, model, human_confirmed, classified_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`;
+    for (const [i, intent] of REPLY_INTENTS.entries()) {
+      db.prepare(insert).run(`r${i}`, lead, intent, 0.9, 0.1, 'jev-1.13.0', 0, '2026-12-10T10:00:00+09:00');
+    }
+    expectRejected(insert, ['r-bad', lead, 'angry', 0.9, 0.1, 'jev-1.13.0', 0, '2026-12-10T10:00:00+09:00']);
+  });
+
+  it('restricts weekly report status and meeting outcome / lost reason to their lists', () => {
+    seedLead();
+    const report =
+      'INSERT INTO weekly_reports (id, workspace_id, rep_sub, week_start, aggregates, status) VALUES (?, ?, ?, ?, ?, ?)';
+    db.prepare(report).run('wr1', 'ws1', 'sub-rep', '2026-12-07', '{}', 'draft');
+    db.prepare(report).run('wr2', 'ws1', 'sub-rep', '2026-12-14', '{}', 'confirmed');
+    expectRejected(report, ['wr3', 'ws1', 'sub-rep', '2026-12-21', '{}', 'published']);
+
+    const meeting = 'INSERT INTO meetings (id, lead_id, scheduled_on, outcome, lost_reason) VALUES (?, ?, ?, ?, ?)';
+    db.prepare('INSERT INTO meetings (id, lead_id, scheduled_on) VALUES (?, ?, ?)').run('mt0', 'lead1', '2026-12-15');
+    db.prepare(meeting).run('mt1', 'lead1', '2026-12-15', 'lost', 'budget');
+    expectRejected(meeting, ['mt2', 'lead1', '2026-12-15', 'maybe', null]);
+    expectRejected(meeting, ['mt3', 'lead1', '2026-12-15', 'lost', 'because']);
+  });
+
+  it('restricts diagnosis fit and primary axis to their allowed values', () => {
+    const { lead } = seedLead();
+    const insert = `INSERT INTO diagnoses (id, lead_id, axis_severities, primary_axis, fit, valid_until, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`;
+    db.prepare(insert).run('dg1', lead, '{}', 'discovery', 'fit', '2027-01-09', '2026-12-10T10:00:00+09:00');
+    expectRejected(insert, ['dg2', lead, '{}', 'discovery', 'maybe', '2027-01-09', '2026-12-10T10:00:00+09:00']);
+    expectRejected(insert, ['dg3', lead, '{}', 'price', 'fit', '2027-01-09', '2026-12-10T10:00:00+09:00']);
+  });
+});
+
+describe('migrations/0001_init.sql: keys and uniqueness (issue #2 acceptance)', () => {
+  it('keeps one observation per lead and item (lead_id + item_id)', () => {
+    const { lead } = seedLead();
+    const insert = 'INSERT INTO observations (id, lead_id, item_id, value, observed_on) VALUES (?, ?, ?, ?, ?)';
+    db.prepare(insert).run('o1', lead, 'D2', '12', '2026-12-10');
+    expectRejected(insert, ['o2', lead, 'D2', '13', '2026-12-10']);
+    db.prepare(insert).run('o3', lead, 'D3', 'yes', '2026-12-10');
+  });
+
+  it('rejects a duplicate stop ledger entry (workspace_id + store_url)', () => {
+    seedLead();
+    const insert = 'INSERT INTO opt_outs (workspace_id, store_url, source, created_at) VALUES (?, ?, ?, ?)';
+    db.prepare(insert).run('ws1', 'https://shop.example.jp/', 'opt_out_page', '2026-12-10T10:00:00+09:00');
+    expectRejected(insert, ['ws1', 'https://shop.example.jp/', 'reply', '2026-12-11T10:00:00+09:00']);
+  });
+
+  it('requires a unique opt-out token hash per lead', () => {
+    const { ws } = seedLead({ token: 'same-hash' });
+    expectRejected(
+      'INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash) VALUES (?, ?, ?, ?, ?, ?)',
+      ['lead2', ws, 'https://shop.example.jp/', 'sub-rep', 'Candidate', 'same-hash'],
+    );
+  });
+
+  it('rejects a lead that points at a missing workspace, store or rep (FK)', () => {
+    seedLead();
+    const insert =
+      'INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash) VALUES (?, ?, ?, ?, ?, ?)';
+    expectRejected(insert, ['x1', 'no-ws', 'https://shop.example.jp/', 'sub-rep', 'Candidate', 'h-a']);
+    expectRejected(insert, ['x2', 'ws1', 'https://none.example.jp/', 'sub-rep', 'Candidate', 'h-b']);
+    expectRejected(insert, ['x3', 'ws1', 'https://shop.example.jp/', 'no-sub', 'Candidate', 'h-c']);
+  });
+
+  it('rejects a child row whose lead does not exist (FK)', () => {
+    seedLead();
+    expectRejected('INSERT INTO contact_events (id, lead_id, kind, occurred_on) VALUES (?, ?, ?, ?)', [
+      'ce1',
+      'missing-lead',
+      'sent_initial',
+      '2026-12-10',
+    ]);
+  });
+
+  it('defines the primary keys of the ER diagram', () => {
+    const pk = (table: string): string[] =>
+      (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string; pk: number }[])
+        .filter((c) => c.pk > 0)
+        .map((c) => c.name);
+    expect(pk('users')).toEqual(['sub']);
+    expect(pk('stores')).toEqual(['normalized_url']);
+    expect(pk('leads')).toEqual(['id']);
+    expect(pk('sender_profiles')).toEqual(['workspace_id']);
+    expect(pk('opt_outs').sort()).toEqual(['store_url', 'workspace_id']);
+  });
+});
+
+describe('migrations/0001_init.sql: personal data (requirements 11.4)', () => {
+  it('has no column for email address, phone number, free text or reply body', () => {
+    const forbidden = /email|mail|phone|tel|reply_body|reply_text|message_body|memo|free_text|comment/i;
+    for (const table of TABLES) {
+      const offending = columnsOf(table).filter((c) => forbidden.test(c));
+      expect(offending, `${table}`).toEqual([]);
+    }
+  });
+
+  it('keeps reply_classifications to classification results only (no body column)', () => {
+    const allowed = [
+      'id',
+      'lead_id',
+      'intent',
+      'confidence',
+      'stop_probability',
+      'model',
+      'human_confirmed',
+      'classified_at',
+    ];
+    expect(columnsOf('reply_classifications').sort()).toEqual([...allowed].sort());
+  });
+
+  it('keeps users to the Google sub and display name only', () => {
+    expect(columnsOf('users').sort()).toEqual(['display_name', 'sub']);
+  });
+});
+
+describe('SPEC/er.md (implemented schema)', () => {
+  const spec = readFileSync(resolve(ROOT, 'SPEC/er.md'), 'utf8');
+  const diagram = spec.match(/```mermaid\n(erDiagram[\s\S]*?)```/)?.[1] ?? '';
+
+  it('contains a Mermaid erDiagram', () => {
+    expect(diagram.length).toBeGreaterThan(0);
+  });
+
+  it('documents exactly the tables created by the migration', () => {
+    const documented = [...diagram.matchAll(/^ {4}(\w+) \{$/gm)].map((m) => m[1]).sort();
+    expect(documented).toEqual([...TABLES].sort());
+  });
+
+  it('documents every column the migration creates', () => {
+    for (const table of TABLES) {
+      const block = diagram.match(new RegExp(`^ {4}${table} \\{\\n([\\s\\S]*?)^ {4}\\}`, 'm'))?.[1] ?? '';
+      const documented = [...block.matchAll(/^ {8}\w+ (\w+)/gm)].map((m) => m[1]);
+      expect(documented.sort(), table).toEqual(columnsOf(table).sort());
+    }
+  });
+});
