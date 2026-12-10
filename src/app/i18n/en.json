@@ -649,6 +649,8 @@
   "leads.draft.claims.item": "Item",
   "leads.draft.claims.value": "Value",
   "leads.draft.claims.none": "No claims are listed.",
+  "leads.draft.claims.edit": "Claims for this text",
+  "leads.draft.claims.editHint": "Enter one row per observation sentence in the text: the exact sentence, its observation item and the figure it states. Blank rows are ignored.",
   "leads.draft.blocked.state": "A first message can be written only before first contact.",
   "leads.draft.blocked.not_eligible": "A message can be written only for an eligible Store.",
   "leads.draft.blocked.diagnosis_expired": "The Diagnosis has expired. Observe the Store again before writing a message.",

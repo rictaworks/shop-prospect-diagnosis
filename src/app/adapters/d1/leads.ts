@@ -4,6 +4,7 @@
 import type {
   CalendarDate,
   Channel,
+  Claim,
   Diagnosis,
   DraftResult,
   EligibilityResult,
@@ -187,7 +188,8 @@ interface OptOutRow {
   created_at: string;
 }
 
-const DRAFT_COLUMNS = 'd.id, d.lead_id, d.channel, d.body, d.claims, d.validation, d.edit_ratio, d.sent_at, d.status, d.ai_body';
+const DRAFT_COLUMNS =
+  'd.id, d.lead_id, d.channel, d.body, d.claims, d.validation, d.edit_ratio, d.sent_at, d.status, d.ai_body';
 const LEAD_COLUMNS = 'id, workspace_id, store_url, rep_sub, state, lock_until, next_due_on, dormant_count';
 
 function toLead(row: LeadRow): Lead {
@@ -358,7 +360,12 @@ export class D1LeadRepository {
   }
 
   /** The lead status UPDATE as a statement (not run). `extraWhere` is a fixed SQL fragment, never user input. */
-  private statusStatement(workspaceId: string, leadId: string, patch: LeadStatusPatch, extraWhere: string): D1Statement {
+  private statusStatement(
+    workspaceId: string,
+    leadId: string,
+    patch: LeadStatusPatch,
+    extraWhere: string,
+  ): D1Statement {
     return this.db
       .prepare(
         `UPDATE leads SET state = ?, eligibility = COALESCE(?, eligibility),
@@ -550,7 +557,9 @@ export class D1LeadRepository {
         ? []
         : [
             this.db
-              .prepare("UPDATE drafts SET status = 'voided' WHERE lead_id = ? AND sent_at IS NULL AND status = 'active'")
+              .prepare(
+                "UPDATE drafts SET status = 'voided' WHERE lead_id = ? AND sent_at IS NULL AND status = 'active'",
+              )
               .bind(leadId),
           ];
     await this.db.batch([...voidEarlier, this.insertDraft(leadId, input), ...hashUpdate]);
@@ -621,14 +630,21 @@ export class D1LeadRepository {
   async updateUnsentDraft(
     workspaceId: string,
     draftId: string,
-    input: { readonly body: string; readonly validation: ValidationResult },
+    input: { readonly body: string; readonly claims?: readonly Claim[]; readonly validation: ValidationResult },
   ): Promise<boolean> {
+    // The claims are replaced only when given: an edit that re-enters them stores them with the text.
     const result = await this.db
       .prepare(
-        `UPDATE drafts SET body = ?, validation = ? WHERE id = ? AND sent_at IS NULL AND status = 'active'
+        `UPDATE drafts SET body = ?, claims = COALESCE(?, claims), validation = ? WHERE id = ? AND sent_at IS NULL AND status = 'active'
            AND lead_id IN (SELECT id FROM leads WHERE workspace_id = ?)`,
       )
-      .bind(input.body, toJson(input.validation), draftId, workspaceId)
+      .bind(
+        input.body,
+        input.claims === undefined ? null : toJson(input.claims),
+        toJson(input.validation),
+        draftId,
+        workspaceId,
+      )
       .run();
     return changesOf(result) === 1;
   }
@@ -666,7 +682,12 @@ export class D1LeadRepository {
       readonly expectedState: LeadState;
       readonly sentAt: Instant;
       readonly editRatio: number | null;
-      readonly event: { readonly id: string; readonly kind: ContactKind; readonly channel: Channel | null; readonly occurredOn: CalendarDate };
+      readonly event: {
+        readonly id: string;
+        readonly kind: ContactKind;
+        readonly channel: Channel | null;
+        readonly occurredOn: CalendarDate;
+      };
       readonly status: LeadStatusPatch;
     },
   ): Promise<boolean> {
@@ -676,13 +697,27 @@ export class D1LeadRepository {
           `UPDATE drafts SET sent_at = ?, edit_ratio = ? WHERE id = ? AND lead_id = ? AND sent_at IS NULL AND status = 'active'
              AND lead_id IN (SELECT id FROM leads WHERE workspace_id = ? AND state = ?)`,
         )
-        .bind(assertJstInstant(input.sentAt, 'sentAt'), input.editRatio, draftId, leadId, workspaceId, input.expectedState),
+        .bind(
+          assertJstInstant(input.sentAt, 'sentAt'),
+          input.editRatio,
+          draftId,
+          leadId,
+          workspaceId,
+          input.expectedState,
+        ),
       this.db
         .prepare(
           `INSERT INTO contact_events (id, lead_id, kind, channel, occurred_on, recorded_at)
            SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1`,
         )
-        .bind(input.event.id, leadId, input.event.kind, input.event.channel, assertCalendarDate(input.event.occurredOn, 'occurredOn'), this.stamp()),
+        .bind(
+          input.event.id,
+          leadId,
+          input.event.kind,
+          input.event.channel,
+          assertCalendarDate(input.event.occurredOn, 'occurredOn'),
+          this.stamp(),
+        ),
       this.statusStatement(workspaceId, leadId, input.status, GATE_ON_PREVIOUS_WRITE),
       // Other unsent drafts of this contact round must not be sent afterwards (as a stray duplicate or follow-up).
       this.db
@@ -762,7 +797,14 @@ export class D1LeadRepository {
       .prepare(
         'INSERT INTO contact_events (id, lead_id, kind, channel, occurred_on, recorded_at) VALUES (?, ?, ?, ?, ?, ?)',
       )
-      .bind(input.id, leadId, input.kind, input.channel, assertCalendarDate(input.occurredOn, 'occurredOn'), this.stamp())
+      .bind(
+        input.id,
+        leadId,
+        input.kind,
+        input.channel,
+        assertCalendarDate(input.occurredOn, 'occurredOn'),
+        this.stamp(),
+      )
       .run();
   }
 
@@ -893,9 +935,7 @@ export class D1LeadRepository {
     const nextOn = outcome.result === 'continued' ? assertCalendarDate(outcome.nextOn, 'nextOn') : null;
     const statements: D1Statement[] = [
       this.db
-        .prepare(
-          'UPDATE meetings SET outcome = ?, lost_reason = ?, next_on = ?, outcome_recorded_at = ? WHERE id = ?',
-        )
+        .prepare('UPDATE meetings SET outcome = ?, lost_reason = ?, next_on = ?, outcome_recorded_at = ? WHERE id = ?')
         .bind(outcome.result, lostReason, nextOn, this.stamp(), meetingId),
     ];
     if (nextOn !== null) {
@@ -935,7 +975,17 @@ export class D1LeadRepository {
             WHERE id = ? AND lead_id = ? AND outcome IS NULL
               AND EXISTS (SELECT 1 FROM leads WHERE id = ? AND workspace_id = ? AND state = ?)`,
         )
-        .bind(outcome.result, lostReason, nextOn, this.stamp(), meetingId, leadId, leadId, workspaceId, input.expectedState),
+        .bind(
+          outcome.result,
+          lostReason,
+          nextOn,
+          this.stamp(),
+          meetingId,
+          leadId,
+          leadId,
+          workspaceId,
+          input.expectedState,
+        ),
       this.statusStatement(workspaceId, leadId, input.status, GATE_ON_PREVIOUS_WRITE),
     ];
     if (nextOn !== null && input.nextMeetingId !== null) {
@@ -950,7 +1000,8 @@ export class D1LeadRepository {
     }
     const results = await this.db.batch(statements);
     const claimed = changesOf(results[0]) === 1;
-    if (claimed && results.slice(1).some((result) => changesOf(result) !== 1)) throw new NotInWorkspaceError('lead', leadId);
+    if (claimed && results.slice(1).some((result) => changesOf(result) !== 1))
+      throw new NotInWorkspaceError('lead', leadId);
     return claimed;
   }
 

@@ -261,7 +261,7 @@ function aiDraft(extra = ''): AiResult<DraftResult> {
     ok: true,
     value: {
       body: `${ADDRESSEE}\n\nWe saw that business hours are not listed on the profile.${extra}`,
-      claims: [{ sentence: 'Business hours are not listed.', itemId: 'D3', figure: null }],
+      claims: [{ sentence: 'We saw that business hours are not listed on the profile.', itemId: 'D3', figure: null }],
     },
   };
 }
@@ -559,7 +559,7 @@ describe('mark as sent (requirements 5.4, 6.2, 11.6, 1.4)', () => {
 
   it('stores the sent text and the edit ratio, records the contact, moves to Contacted and sets the next due date', async () => {
     const { leadId, draftId, body } = await readyDraft();
-    const edited = body.replace('We saw', 'We noticed');
+    const edited = body.replace('We saw', 'Hello. We saw');
     const res = await post(sentPath(leadId, draftId), REP_A, { body: edited });
     expect(res.status).toBe(303);
     expect(res.headers.get('location')).toBe(`${detail(leadId)}?draft=sent#draft`);
@@ -661,7 +661,7 @@ describe('the draft area on the page (requirements 5, 11.5)', () => {
     const html = await (await get(`${detail(leadId)}?draft=generated`, REP_A)).text();
     expect(html).toContain(en['leads.draft.ready']);
     expect(html).toContain(en['leads.draft.check.evidence']);
-    expect(html).toContain('Business hours are not listed.');
+    expect(html).toContain('We saw that business hours are not listed on the profile.');
     expect(html).toContain(en['leads.draft.markSent']);
     expect(html).toContain(en['leads.draft.copy']);
     expect(html).toContain(en['leads.draft.neverSends']);
@@ -871,5 +871,54 @@ describe('follow-ups and re-engagement (requirements 4.6, 6.2)', () => {
       db.prepare("UPDATE leads SET next_due_on = '2027-03-01' WHERE id = ?").run(leadId);
       expect(await (await get(detail(leadId), REP_A)).text()).not.toContain(en['leads.draft.reengage']);
     });
+  });
+});
+
+describe('claims re-entered for an edited or hand-written text (requirements 5.2, 5.3)', () => {
+  const HAND_SENTENCE = 'Business hours are not listed on the profile.';
+  async function handWritten(): Promise<{ leadId: string; draftId: string; body: string }> {
+    const leadId = await diagnosedLead();
+    await post(`${detail(leadId)}/draft/manual`, REP_A, { channel: 'contact_form' });
+    const [row] = draftRows(leadId);
+    return { leadId, draftId: row?.id ?? '', body: row?.body ?? '' };
+  }
+  const savePath = (leadId: string, draftId: string) => `${detail(leadId)}/draft/${draftId}/save`;
+  const claimForm = (sentence: string, itemId: string, figure: string) => ({
+    claimsSubmitted: '1',
+    claimSentence: sentence,
+    claimItemId: itemId,
+    claimFigure: figure,
+  });
+
+  it('a hand-written sentence with its re-entered claim passes and the claim is stored with the text', async () => {
+    const { leadId, draftId, body } = await handWritten();
+    const edited = `${body}\n${HAND_SENTENCE}`;
+    const res = await post(savePath(leadId, draftId), REP_A, { body: edited, ...claimForm(HAND_SENTENCE, 'D3', '') });
+    expect(res.status).toBe(303);
+    const [row] = draftRows(leadId);
+    expect(JSON.parse(row?.validation ?? '{}')).toEqual({ sendable: true });
+    expect(leadRow(leadId).state).toBe('Ready');
+    const stored = db.prepare('SELECT claims FROM drafts WHERE id = ?').get(draftId) as { claims: string };
+    expect(JSON.parse(stored.claims)).toEqual([{ sentence: HAND_SENTENCE, itemId: 'D3', figure: null }]);
+  });
+
+  it('a re-entered claim whose sentence is not in the text is a failed evidence check and the lead is not Ready', async () => {
+    const { leadId, draftId, body } = await handWritten();
+    const edited = `${body}\n${HAND_SENTENCE}`;
+    await post(savePath(leadId, draftId), REP_A, { body: edited, ...claimForm('Not written in the text.', 'D3', '') });
+    const validation = JSON.parse(draftRows(leadId)[0]?.validation ?? '{}');
+    expect(validation.sendable).toBe(false);
+    expect(validation.violations.map((violation: { rule: string }) => violation.rule)).toContain('evidence');
+    expect(leadRow(leadId).state).toBe('Candidate');
+  });
+
+  it('a malformed figure is a bad request and nothing is written', async () => {
+    const { leadId, draftId, body } = await handWritten();
+    const res = await post(savePath(leadId, draftId), REP_A, {
+      body: `${body}\n${HAND_SENTENCE}`,
+      ...claimForm(HAND_SENTENCE, 'D3', 'many'),
+    });
+    expect(res.status).toBe(400);
+    expect(draftRows(leadId)[0]?.body).toBe(body);
   });
 });

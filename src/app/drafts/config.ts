@@ -7,6 +7,8 @@ export interface DraftsConfig {
   readonly bodyInputMaxChars: number;
   /** Visible rows of the message text area. */
   readonly bodyRows: number;
+  /** Most claims the server accepts from a submitted text (the Rep re-enters them for an edited or hand-written text). */
+  readonly claimsInputMax: number;
   /** Path of the public stop page; the lead's token follows as ?token=. */
   readonly optOutPath: string;
   /** Category under which a workspace-added banned phrase is checked and measured. */
@@ -31,6 +33,7 @@ export function parseDraftsConfig(raw: unknown): DraftsConfig {
   return {
     bodyInputMaxChars: positiveInteger(record?.bodyInputMaxChars, 'bodyInputMaxChars'),
     bodyRows: positiveInteger(record?.bodyRows, 'bodyRows'),
+    claimsInputMax: positiveInteger(record?.claimsInputMax, 'claimsInputMax'),
     optOutPath: path,
     customPhraseCategory: category as BannedPhraseCategory,
   };

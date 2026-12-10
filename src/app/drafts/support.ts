@@ -14,6 +14,7 @@ import {
   type DraftChannel,
   type EligibilityResult,
   type LeadState,
+  type ObservationItemId,
   type ObservationSet,
   type SenderProfile,
   type ValidationResult,
@@ -177,4 +178,46 @@ export async function validateStoredText(input: StoredTextCheck): Promise<Valida
     input.rules,
     input.bannedPhrases,
   );
+}
+
+/** Form field that marks a submitted text as carrying the claims the Rep re-entered (even when there are none). */
+export const CLAIMS_SUBMITTED_FIELD = 'claimsSubmitted';
+
+/** The text fields of one repeated form name, or null when a value is not a plain string. */
+function repeatedText(value: unknown): string[] | null {
+  if (value === undefined) return [];
+  const list: unknown[] = Array.isArray(value) ? value : [value];
+  return list.every((item) => typeof item === 'string') ? (list as string[]) : null;
+}
+
+/** A figure field: blank is no figure, a plain number is its value, anything else is undefined (malformed). */
+function figureField(text: string): number | null | undefined {
+  const normalized = text.normalize('NFKC').trim();
+  if (normalized === '') return null;
+  if (!/^\d+(?:,\d{3})*(?:\.\d+)?$/.test(normalized)) return undefined;
+  return Number(normalized.replace(/,/g, ''));
+}
+
+/**
+ * The claims a Rep entered with a text, one row per sentence (sentence, item ID, figure). Blank rows are skipped. Without
+ * the marker field the fallback (the stored claims) is kept. Null when the rows are malformed or over the input cap.
+ */
+export function claimsFromForm(form: Record<string, unknown>, fallback: readonly Claim[]): readonly Claim[] | null {
+  if (form[CLAIMS_SUBMITTED_FIELD] === undefined) return fallback;
+  const sentences = repeatedText(form.claimSentence);
+  const items = repeatedText(form.claimItemId);
+  const figures = repeatedText(form.claimFigure);
+  if (sentences === null || items === null || figures === null) return null;
+  if (sentences.length !== items.length || items.length !== figures.length) return null;
+  const claims: Claim[] = [];
+  for (const [index, rawSentence] of sentences.entries()) {
+    const sentence = rawSentence.normalize('NFKC').trim();
+    const itemId = (items[index] ?? '').trim();
+    const figure = figureField(figures[index] ?? '');
+    if (sentence === '' && itemId === '' && figure === null) continue;
+    if (figure === undefined) return null;
+    // The item ID is not checked here: an unknown one is a violation that F5 reports, not a malformed request.
+    claims.push({ sentence, itemId: itemId as ObservationItemId, figure });
+  }
+  return claims.length > DRAFTS_CONFIG.claimsInputMax ? null : claims;
 }

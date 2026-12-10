@@ -29,6 +29,7 @@ import {
   DRAFT_CHANNELS,
   type BannedPhraseCategory,
   type CalendarDate,
+  type Claim,
   type DraftChannel,
   type ValidationResult,
   type Violation,
@@ -45,6 +46,7 @@ import { guardRepAction, pageFailure, transitionFailure } from './lead-flow';
 import { DRAFTS_CONFIG } from '../drafts/config';
 import {
   assessDrafting,
+  claimsFromForm,
   DEFAULT_BANNED_PHRASES,
   type DraftAssessment,
   mergeBannedPhrases,
@@ -150,7 +152,9 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
     const user = currentUser(c);
     const shell = shellOf(c, user);
     const refuse = (status: 403 | 404, kind: 'forbidden' | 'notFound'): { refusal: Failure } => ({
-      refusal: json ? c.json({ status: kind === 'forbidden' ? 'forbidden' : 'not_found' }, status) : errorResponse(c, shell, kind),
+      refusal: json
+        ? c.json({ status: kind === 'forbidden' ? 'forbidden' : 'not_found' }, status)
+        : errorResponse(c, shell, kind),
     });
     if (!isSameOriginRequest(c.req.raw)) return refuse(403, 'forbidden');
     const access = await resolveAccess(c, c.req.param('id') ?? '', c.req.param('leadId') ?? '', user.sub);
@@ -196,11 +200,14 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
    * one). After a send the token is taken back from the sent text, found by its stored hash, so the link already
    * delivered keeps working and no second raw copy is kept. Null when it cannot be found.
    */
-  async function stopToken(p: Prepared): Promise<{ token: string; newHash: string | null; keepEarlier: boolean } | null> {
+  async function stopToken(
+    p: Prepared,
+  ): Promise<{ token: string; newHash: string | null; keepEarlier: boolean } | null> {
     if (p.lastSent === null) {
       // While an unsent draft exists its token is kept, so regenerating does not void it and no edit is lost.
       const active = await p.repo.latestActiveDraft(p.access.workspace.id, p.access.lead.id);
-      const activeHash = active === null ? null : await p.repo.getOptOutTokenHash(p.access.workspace.id, p.access.lead.id);
+      const activeHash =
+        active === null ? null : await p.repo.getOptOutTokenHash(p.access.workspace.id, p.access.lead.id);
       if (active !== null && activeHash !== null) {
         const kept = await recoverOptOutToken(active.result.body, RULES, activeHash, hashOptOutToken);
         if (kept !== null) return { token: kept, newHash: null, keepEarlier: true };
@@ -209,7 +216,8 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
       return { token, newHash: await hashOptOutToken(token), keepEarlier: false };
     }
     const stored = await p.repo.getOptOutTokenHash(p.access.workspace.id, p.access.lead.id);
-    const token = stored === null ? null : await recoverOptOutToken(p.lastSent.result.body, RULES, stored, hashOptOutToken);
+    const token =
+      stored === null ? null : await recoverOptOutToken(p.lastSent.result.body, RULES, stored, hashOptOutToken);
     return token === null ? null : { token, newHash: null, keepEarlier: false };
   }
 
@@ -258,13 +266,18 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
     return fixedAddresseeBody(value, addressee);
   }
 
-  async function check(p: Prepared, draft: StoredDraft, body: string): Promise<ValidationResult> {
+  async function check(
+    p: Prepared,
+    draft: StoredDraft,
+    body: string,
+    claims: readonly Claim[],
+  ): Promise<ValidationResult> {
     if (!p.assessment.ok) throw new Error('DRAFT_NOT_ASSESSED');
     const tokenHash = await p.repo.getOptOutTokenHash(p.access.workspace.id, p.access.lead.id);
     if (tokenHash === null) throw new Error('LEAD_NOT_IN_WORKSPACE');
     return validateStoredText({
       body,
-      claims: draft.result.claims,
+      claims,
       channel: draft.channel as DraftChannel,
       observations: p.context.observations,
       primaryAxis: p.assessment.primaryAxis,
@@ -371,8 +384,7 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
 
     const stop = await stopToken(p);
     if (stop === null) return blocked(c, false, 'token_unrecoverable');
-    const tokenHash =
-      stop.newHash ?? (await p.repo.getOptOutTokenHash(p.access.workspace.id, p.access.lead.id)) ?? '';
+    const tokenHash = stop.newHash ?? (await p.repo.getOptOutTokenHash(p.access.workspace.id, p.access.lead.id)) ?? '';
     const body = manualSkeleton(
       p.addressee,
       channel,
@@ -414,11 +426,15 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
     const opened = await openDraft(c, p);
     if ('refusal' in opened) return opened.refusal;
     if (!p.assessment.ok) return blocked(c, false, p.assessment.reason);
-    const body = submittedBody(await c.req.parseBody(), p.addressee);
+    const form = await c.req.parseBody({ all: true });
+    const body = submittedBody(form, p.addressee);
     if (body === null) return errorResponse(c, shell, 'badRequest');
+    // The claims the Rep re-entered for this text; without them the stored claims stay in force.
+    const claims = claimsFromForm(form, opened.draft.result.claims);
+    if (claims === null) return errorResponse(c, shell, 'badRequest');
 
-    const validation = await check(p, opened.draft, body);
-    if (!(await p.repo.updateUnsentDraft(p.access.workspace.id, opened.draft.id, { body, validation }))) {
+    const validation = await check(p, opened.draft, body, claims);
+    if (!(await p.repo.updateUnsentDraft(p.access.workspace.id, opened.draft.id, { body, claims, validation }))) {
       return errorResponse(c, shell, 'conflict');
     }
     await recordViolations(p.db, p.access.workspace.id, p.access.lead.id, p.now, validation);
@@ -442,14 +458,16 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
       return errorResponse(c, shell, 'conflict');
     }
 
-    const form = await c.req.parseBody();
+    const form = await c.req.parseBody({ all: true });
     const provided = typeof form.body === 'string' ? submittedBody(form, p.addressee) : null;
     if (typeof form.body === 'string' && provided === null) return errorResponse(c, shell, 'badRequest');
     const body = provided ?? draft.result.body;
-    const validation = await check(p, draft, body);
+    const claims = claimsFromForm(form, draft.result.claims);
+    if (claims === null) return errorResponse(c, shell, 'badRequest');
+    const validation = await check(p, draft, body, claims);
 
     if (!validation.sendable) {
-      await p.repo.updateUnsentDraft(p.access.workspace.id, draft.id, { body, validation });
+      await p.repo.updateUnsentDraft(p.access.workspace.id, draft.id, { body, claims, validation });
       await recordViolations(p.db, p.access.workspace.id, p.access.lead.id, p.now, validation);
       return renderPage(c, shell, {
         access: p.access,
@@ -503,7 +521,8 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
       throw error;
     }
 
-    if (body !== draft.result.body && !(await p.repo.updateUnsentDraft(p.access.workspace.id, draft.id, { body, validation }))) {
+    const changed = body !== draft.result.body || JSON.stringify(claims) !== JSON.stringify(draft.result.claims);
+    if (changed && !(await p.repo.updateUnsentDraft(p.access.workspace.id, draft.id, { body, claims, validation }))) {
       return errorResponse(c, shell, 'conflict');
     }
     const ratio = draft.aiBody === null ? null : editRatio(draft.aiBody, body);
