@@ -76,6 +76,9 @@ export function classes(...names: string[]): string {
   return names.join(' ');
 }
 
+// rel for links to another site: no window.opener and no Referer header.
+export const EXTERNAL_LINK_REL = ['noopener', 'noreferrer'].join(' ');
+
 export function roleLabel(t: Translate, role: 'Owner' | 'Rep'): string {
   return role === 'Owner' ? t('role.Owner') : t('role.Rep');
 }
