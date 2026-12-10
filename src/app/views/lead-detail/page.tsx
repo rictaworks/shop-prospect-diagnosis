@@ -6,6 +6,7 @@ import type { EligibilityResult, Industry, LeadState } from '../../../core/types
 import { AppPage, EXTERNAL_LINK_REL, type Shell } from '../render';
 import { ChannelsPanel } from './channels';
 import { DiagnosisPanel, EligibilityPanel } from './diagnosis';
+import { DraftPanel, type DraftPanelProps } from './draft';
 import { ObservationForm } from './observations';
 
 // Lead detail, upper half (requirements 11.5): observations, eligibility, diagnosis and channels.
@@ -94,6 +95,7 @@ export interface LeadDetailPageProps {
   readonly channels: ChannelEvaluation | null;
   /** Lower half: reply, meeting brief and meeting record (issue 18). */
   readonly lower?: Child;
+  readonly draft: DraftPanelProps;
 }
 
 export const LeadDetailPage: FC<LeadDetailPageProps> = ({
@@ -107,6 +109,7 @@ export const LeadDetailPage: FC<LeadDetailPageProps> = ({
   diagnosis,
   channels,
   lower,
+  draft,
 }) => {
   const t = shell.t;
   const listPath = `/workspaces/${workspace.id}/leads`;
@@ -153,6 +156,8 @@ export const LeadDetailPage: FC<LeadDetailPageProps> = ({
             <ChannelsPanel shell={shell} evaluation={channels} />
           </div>
         </div>
+        {lower}
+        <DraftPanel {...draft} />
         {lower}
       </div>
     </AppPage>

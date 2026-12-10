@@ -110,7 +110,8 @@ erDiagram
         text validation
         real edit_ratio "0 to 1"
         text sent_at
-        text status "active, voided (set when the service definition changes before sending)"
+        text status "active, voided (set when the service definition changes before sending, or a newer draft replaces it)"
+        text ai_body "AI-generated text, the baseline of edit_ratio; NULL for a hand-written draft"
     }
     contact_events {
         text id PK

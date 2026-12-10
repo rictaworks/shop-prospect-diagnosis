@@ -1,6 +1,6 @@
 // Browser script for the personal AI keys (requirements 11.3), served same-origin as /assets/byok-client.js.
-// Keys live only in window.localStorage. The Settings part sends nothing. The only request that carries a key is the
-// weekly summary POST below, in request headers.
+// Keys live only in window.localStorage. The Settings part sends nothing. The only requests that carry a key are the
+// weekly summary POST and the message draft POST below, in request headers.
 // Labels and the storage key come from data attributes rendered by src/app/views/settings.tsx, so this file has no
 // user-facing text. The value of a key never goes into the DOM; the page only shows whether one is saved.
 import { BYOK_STORAGE_KEYS } from '../byok/keys';
@@ -107,6 +107,67 @@ const SUMMARY_SCRIPT = `
     }).catch(function () {
       show(data.msgError);
     }).then(function () {
+      button.disabled = false;
+    });
+  });
+})();
+`;
+
+// Message draft buttons on the lead detail (requirements 5.2, 11.3). The Gemini key and model are read from
+// localStorage and sent only in the two headers of one same-origin POST, never in a URL, a body or the page.
+// The copy button only puts the text on the user's clipboard: the app never sends a message.
+const DRAFT_SCRIPT = `
+(function () {
+  var button = document.getElementById('draft-generate');
+  var status = document.getElementById('draft-status');
+  function show(message) { if (status) status.textContent = message; }
+  function readBrowser(name) {
+    try { return window.localStorage.getItem(name) || ''; } catch (error) { return ''; }
+  }
+  var copy = document.getElementById('draft-copy');
+  if (copy) {
+    copy.addEventListener('click', function () {
+      var source = document.getElementById(copy.dataset.target);
+      var write = navigator.clipboard && navigator.clipboard.writeText
+        ? navigator.clipboard.writeText(source.value)
+        : Promise.reject(new Error('unavailable'));
+      write.then(function () { show(copy.dataset.msgCopied); }, function () { show(copy.dataset.msgFailed); });
+    });
+  }
+  if (!button) return;
+  var reasons = {
+    key_missing: 'msgKeyMissing',
+    unsupported_model: 'msgModel',
+    auth_failed: 'msgAuthFailed',
+    quota_exceeded: 'msgQuota',
+    provider_error: 'msgProvider'
+  };
+  button.addEventListener('click', function () {
+    var data = button.dataset;
+    var headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+    headers[${JSON.stringify(SUMMARY_KEY_HEADER)}] = readBrowser(${JSON.stringify(BYOK_STORAGE_KEYS.geminiKey)});
+    headers[${JSON.stringify(SUMMARY_MODEL_HEADER)}] = readBrowser(${JSON.stringify(BYOK_STORAGE_KEYS.geminiModel)});
+    button.disabled = true;
+    show(data.msgGenerating);
+    fetch(data.url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: headers,
+      body: new URLSearchParams({ channel: document.getElementById('draft-channel').value }).toString()
+    }).then(function (response) {
+      return response.json().then(function (result) { return { status: response.status, result: result }; });
+    }).then(function (reply) {
+      var result = reply.result;
+      if (result.status === 'drafted') {
+        window.location.assign(result.outcome === 'usable' ? data.next : data.nextManual);
+        return;
+      }
+      if (result.status === 'failed') { show(data[reasons[result.reason] || 'msgProvider']); }
+      else if (result.status === 'blocked') { show(data.msgBlocked); }
+      else { show(data.msgError); }
+      button.disabled = false;
+    }).catch(function () {
+      show(data.msgError);
       button.disabled = false;
     });
   });
@@ -239,4 +300,4 @@ const SETTINGS_SCRIPT = `
 })();
 `;
 
-export const BYOK_CLIENT_SCRIPT = `${SETTINGS_SCRIPT}\n${SUMMARY_SCRIPT}\n${REPLY_SCRIPT}`;
+export const BYOK_CLIENT_SCRIPT = `${SETTINGS_SCRIPT}\n${SUMMARY_SCRIPT}\n${REPLY_SCRIPT}\n${DRAFT_SCRIPT}`;

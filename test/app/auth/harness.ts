@@ -23,6 +23,7 @@ export const MIGRATION_FILES = [
   '0006_banned_phrases.sql',
   '0007_weekly_retroactive.sql',
   '0008_reply_manual_classification.sql',
+  '0009_draft_ai_body.sql',
 ];
 
 export const SESSION_COOKIE = '__Host-sp_session';
