@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import rawRules from '../../config/rules.json';
 import { loadRules } from '../../src/core/config';
 import {
+  WeeklyReportError,
   buildWeeklyReport,
+  isWeekEnded,
   jstWeekStart,
   verifyWeeklySummary,
   type LeadSnapshot,
@@ -13,7 +15,12 @@ import type { WeeklyAggregates } from '../../src/core/types';
 
 // 2026-12-07 is a Monday (JST). The week runs to 2026-12-14T00:00:00+09:00 (exclusive).
 const WEEK = '2026-12-07';
-const ev = (occurredAt: string, payload: WeeklyEventRecord['payload'], recordedAt = occurredAt, leadId = 'lead-1'): WeeklyEventRecord => ({
+const ev = (
+  occurredAt: string,
+  payload: WeeklyEventRecord['payload'],
+  recordedAt = occurredAt,
+  leadId = 'lead-1',
+): WeeklyEventRecord => ({
   leadId,
   occurredAt,
   recordedAt,
@@ -73,11 +80,23 @@ describe('buildWeeklyReport (F9 aggregation)', () => {
   it('counts registrations, exclusions by reason, HQ routes and not-fit reasons', () => {
     const events = [
       ev('2026-12-08T10:00:00+09:00', { kind: 'registered' }),
-      ev('2026-12-08T10:01:00+09:00', { kind: 'lead', event: { type: 'eligibility_evaluated', result: { status: 'excluded', reason: 'refused' } } }),
-      ev('2026-12-08T10:02:00+09:00', { kind: 'lead', event: { type: 'eligibility_evaluated', result: { status: 'excluded', reason: 'refused' } } }),
-      ev('2026-12-08T10:03:00+09:00', { kind: 'lead', event: { type: 'eligibility_evaluated', result: { status: 'hq_route' } } }),
+      ev('2026-12-08T10:01:00+09:00', {
+        kind: 'lead',
+        event: { type: 'eligibility_evaluated', result: { status: 'excluded', reason: 'refused' } },
+      }),
+      ev('2026-12-08T10:02:00+09:00', {
+        kind: 'lead',
+        event: { type: 'eligibility_evaluated', result: { status: 'excluded', reason: 'refused' } },
+      }),
+      ev('2026-12-08T10:03:00+09:00', {
+        kind: 'lead',
+        event: { type: 'eligibility_evaluated', result: { status: 'hq_route' } },
+      }),
       ev('2026-12-08T10:04:00+09:00', { kind: 'diagnosed', fit: { status: 'not_fit', reason: 'no_candidate' } }),
-      ev('2026-12-08T10:05:00+09:00', { kind: 'diagnosed', fit: { status: 'not_fit', reason: 'minor_issue', primaryAxis: 'return' } }),
+      ev('2026-12-08T10:05:00+09:00', {
+        kind: 'diagnosed',
+        fit: { status: 'not_fit', reason: 'minor_issue', primaryAxis: 'return' },
+      }),
       ev('2026-12-08T10:06:00+09:00', { kind: 'diagnosed', fit: { status: 'fit', primaryAxis: 'discovery' } }),
     ];
     const a = aggregatesOf(events);
@@ -90,11 +109,26 @@ describe('buildWeeklyReport (F9 aggregation)', () => {
 
   it('counts sends by channel, follow-ups, replies by intent and declines', () => {
     const events = [
-      ev('2026-12-08T09:00:00+09:00', { kind: 'lead', event: { type: 'initial_sent', channel: 'email', sentOn: '2026-12-08' } }),
-      ev('2026-12-08T09:01:00+09:00', { kind: 'lead', event: { type: 'initial_sent', channel: 'instagram_dm', sentOn: '2026-12-08' } }),
-      ev('2026-12-09T09:00:00+09:00', { kind: 'lead', event: { type: 'follow_up_sent', ordinal: 1, channel: 'email', sentOn: '2026-12-09' } }),
-      ev('2026-12-10T09:00:00+09:00', { kind: 'lead', event: { type: 'reply_intent_confirmed', intent: 'interested' } }),
-      ev('2026-12-10T09:01:00+09:00', { kind: 'lead', event: { type: 'reply_intent_confirmed', intent: 'auto_reply' } }),
+      ev('2026-12-08T09:00:00+09:00', {
+        kind: 'lead',
+        event: { type: 'initial_sent', channel: 'email', sentOn: '2026-12-08' },
+      }),
+      ev('2026-12-08T09:01:00+09:00', {
+        kind: 'lead',
+        event: { type: 'initial_sent', channel: 'instagram_dm', sentOn: '2026-12-08' },
+      }),
+      ev('2026-12-09T09:00:00+09:00', {
+        kind: 'lead',
+        event: { type: 'follow_up_sent', ordinal: 1, channel: 'email', sentOn: '2026-12-09' },
+      }),
+      ev('2026-12-10T09:00:00+09:00', {
+        kind: 'lead',
+        event: { type: 'reply_intent_confirmed', intent: 'interested' },
+      }),
+      ev('2026-12-10T09:01:00+09:00', {
+        kind: 'lead',
+        event: { type: 'reply_intent_confirmed', intent: 'auto_reply' },
+      }),
       ev('2026-12-10T09:02:00+09:00', { kind: 'lead', event: { type: 'decline_confirmed' } }),
     ];
     const a = aggregatesOf(events);
@@ -108,11 +142,20 @@ describe('buildWeeklyReport (F9 aggregation)', () => {
 
   it('counts meetings, outcomes and lost reasons (meeting lost and no-progress lost)', () => {
     const events = [
-      ev('2026-12-08T09:00:00+09:00', { kind: 'lead', event: { type: 'meeting_scheduled', scheduledOn: '2026-12-12' } }),
+      ev('2026-12-08T09:00:00+09:00', {
+        kind: 'lead',
+        event: { type: 'meeting_scheduled', scheduledOn: '2026-12-12' },
+      }),
       ev('2026-12-08T09:01:00+09:00', { kind: 'lead', event: { type: 'meeting_held' } }),
       ev('2026-12-08T09:02:00+09:00', { kind: 'lead', event: { type: 'meeting_outcome', outcome: { result: 'won' } } }),
-      ev('2026-12-08T09:03:00+09:00', { kind: 'lead', event: { type: 'meeting_outcome', outcome: { result: 'lost', reason: 'budget' } } }),
-      ev('2026-12-08T09:04:00+09:00', { kind: 'lead', event: { type: 'meeting_outcome', outcome: { result: 'continued', nextOn: '2026-12-20' } } }),
+      ev('2026-12-08T09:03:00+09:00', {
+        kind: 'lead',
+        event: { type: 'meeting_outcome', outcome: { result: 'lost', reason: 'budget' } },
+      }),
+      ev('2026-12-08T09:04:00+09:00', {
+        kind: 'lead',
+        event: { type: 'meeting_outcome', outcome: { result: 'continued', nextOn: '2026-12-20' } },
+      }),
       ev('2026-12-08T09:05:00+09:00', { kind: 'lead', event: { type: 'no_progress_lost', reason: 'timing' } }),
     ];
     const a = aggregatesOf(events);
@@ -126,7 +169,10 @@ describe('buildWeeklyReport (F9 aggregation)', () => {
   it('counts stop requests', () => {
     const events = [
       ev('2026-12-08T09:00:00+09:00', { kind: 'lead', event: { type: 'stop_requested', source: 'opt_out_page' } }),
-      ev('2026-12-08T09:01:00+09:00', { kind: 'lead', event: { type: 'stop_requested', source: 'reply_classification' } }),
+      ev('2026-12-08T09:01:00+09:00', {
+        kind: 'lead',
+        event: { type: 'stop_requested', source: 'reply_classification' },
+      }),
     ];
     expect(aggregatesOf(events).stopRequests).toBe(2);
   });
@@ -189,7 +235,9 @@ describe('buildWeeklyReport (F9 aggregation)', () => {
     const late = ev('2026-12-09T10:00:00+09:00', { kind: 'registered' }, '2026-12-13T20:00:00+09:00');
     const finalized = { [WEEK]: '2026-12-13T18:00:00+09:00' };
     expect(buildWeeklyReport(input({ events: [late], finalizedAt: finalized })).aggregates.newLeads).toBe(0);
-    expect(buildWeeklyReport(input({ weekStart: '2026-12-14', events: [late], finalizedAt: finalized })).aggregates.newLeads).toBe(1);
+    expect(
+      buildWeeklyReport(input({ weekStart: '2026-12-14', events: [late], finalizedAt: finalized })).aggregates.newLeads,
+    ).toBe(1);
   });
 
   it('counts an event recorded before the week was finalized normally', () => {
@@ -221,7 +269,9 @@ describe('verifyWeeklySummary (F9 numeric check)', () => {
   );
 
   it('accepts a 3-sentence summary whose numbers all exist in the aggregates', () => {
-    expect(verifyWeeklySummary('今週は新規2件でした。停止依頼は1件でした。送付はありません。', aggregates, limits)).toBe(true);
+    expect(
+      verifyWeeklySummary('今週は新規2件でした。停止依頼は1件でした。送付はありません。', aggregates, limits),
+    ).toBe(true);
   });
 
   it('accepts a 5-sentence summary (upper bound)', () => {
@@ -237,7 +287,9 @@ describe('verifyWeeklySummary (F9 numeric check)', () => {
   });
 
   it('rejects a summary with more than 5 sentences', () => {
-    expect(verifyWeeklySummary('新規2件。停止1件。候補1件。追客0件。返信0件。商談0件。', aggregates, limits)).toBe(false);
+    expect(verifyWeeklySummary('新規2件。停止1件。候補1件。追客0件。返信0件。商談0件。', aggregates, limits)).toBe(
+      false,
+    );
   });
 
   it('rejects an empty summary', () => {
@@ -256,5 +308,27 @@ describe('verifyWeeklySummary (F9 numeric check)', () => {
 
   it('still counts a period that ends a sentence after a non-digit', () => {
     expect(verifyWeeklySummary('新規2件。停止1件。候補1件. 追客0件.', aggregates, limits)).toBe(true);
+  });
+});
+
+describe('isWeekEnded (requirements 9: only a week that ended at Sunday 24:00 JST can be confirmed)', () => {
+  it('is false during the week it belongs to, including Sunday 23:59:59 JST', () => {
+    expect(isWeekEnded(WEEK, '2026-12-07T00:00:00+09:00')).toBe(false);
+    expect(isWeekEnded(WEEK, '2026-12-10T09:00:00+09:00')).toBe(false);
+    expect(isWeekEnded(WEEK, '2026-12-13T23:59:59+09:00')).toBe(false);
+  });
+
+  it('is true from Monday 00:00 JST, the instant Sunday 24:00 has passed', () => {
+    expect(isWeekEnded(WEEK, '2026-12-14T00:00:00+09:00')).toBe(true);
+    expect(isWeekEnded(WEEK, '2027-01-20T09:00:00+09:00')).toBe(true);
+  });
+
+  it('is false for a future week, even one far ahead', () => {
+    expect(isWeekEnded('2026-12-14', '2026-12-10T09:00:00+09:00')).toBe(false);
+    expect(isWeekEnded('2027-01-04', '2026-12-10T09:00:00+09:00')).toBe(false);
+  });
+
+  it('rejects a week start that is not a Monday', () => {
+    expect(() => isWeekEnded('2026-12-08', '2026-12-20T09:00:00+09:00')).toThrow(WeeklyReportError);
   });
 });

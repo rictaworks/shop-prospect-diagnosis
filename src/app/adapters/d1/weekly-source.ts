@@ -15,12 +15,14 @@ import {
   AXES,
   DRAFT_CHANNELS,
   ELIGIBILITY_EXCLUSION_REASONS,
+  OPT_OUT_SOURCES,
   type Axis,
   type CalendarDate,
   type DraftChannel,
   type ExclusionReason,
   type Instant,
   type LeadState,
+  type OptOutSource,
   type ReplyIntent,
   type WeeklyAggregates,
 } from '../../../core/types';
@@ -55,6 +57,10 @@ function isDraftChannel(value: string): value is DraftChannel {
 
 function isAxis(value: unknown): value is Axis {
   return typeof value === 'string' && (AXES as readonly string[]).includes(value);
+}
+
+function isOptOutSource(value: unknown): value is OptOutSource {
+  return typeof value === 'string' && (OPT_OUT_SOURCES as readonly string[]).includes(value);
 }
 
 function isExclusionReason(value: unknown): value is ExclusionReason {
@@ -252,7 +258,12 @@ export class D1WeeklyAggregateSource {
       (row) =>
         row.human_confirmed === 1 ||
         decideReplyAction(
-          { intent: row.intent, confidence: row.confidence, stopProbability: row.stop_probability, model: 'jev-1.13.0' },
+          {
+            intent: row.intent,
+            confidence: row.confidence,
+            stopProbability: row.stop_probability,
+            model: 'jev-1.13.0',
+          },
           RULES.reply,
         ) === 'mark_engaged',
     );
@@ -312,27 +323,26 @@ export class D1WeeklyAggregateSource {
     });
   }
 
-  // The stop ledger is per store; it counts for each lead of this rep on that store.
+  // A stop request is a lead that reached Stopped (requirements 9, 6.3): the opt_out_stopped measurement is written by
+  // both stop routes exactly then, for the lead itself. The stop ledger (opt_outs) is not used here, because a decline
+  // is also written there (6.3) and must count as a decline only.
   private async stopRequests(workspaceId: string, repSub: string): Promise<WeeklyEventRecord[]> {
     const { results } = await this.db
       .prepare(
-        `SELECT l.id AS lead_id, o.source, o.created_at FROM opt_outs o
-         JOIN leads l ON l.workspace_id = o.workspace_id AND l.store_url = o.store_url
-         WHERE o.workspace_id = ? AND l.rep_sub = ?`,
+        `SELECT m.lead_id, m.payload, m.occurred_at FROM metric_events m JOIN leads l ON l.id = m.lead_id
+         WHERE l.workspace_id = ? AND l.rep_sub = ? AND m.name = 'opt_out_stopped'`,
       )
       .bind(workspaceId, repSub)
-      .all<{ lead_id: string; source: 'opt_out_page' | 'reply'; created_at: string }>();
-    return results.map((row) => ({
-      leadId: row.lead_id,
-      occurredAt: row.created_at,
-      recordedAt: row.created_at,
-      payload: {
-        kind: 'lead',
-        event: {
-          type: 'stop_requested',
-          source: row.source === 'reply' ? 'reply_classification' : 'opt_out_page',
-        },
-      },
-    }));
+      .all<{ lead_id: string; payload: string; occurred_at: string }>();
+    return results.map((row): WeeklyEventRecord => {
+      const source = (JSON.parse(row.payload) as { source?: unknown }).source;
+      if (!isOptOutSource(source)) throw new TypeError('metric_event:invalid_opt_out_source');
+      return {
+        leadId: row.lead_id,
+        occurredAt: row.occurred_at,
+        recordedAt: row.occurred_at,
+        payload: { kind: 'lead', event: { type: 'stop_requested', source } },
+      };
+    });
   }
 }
