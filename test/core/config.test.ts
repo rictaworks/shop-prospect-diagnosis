@@ -82,7 +82,12 @@ describe('loadRules with the shipped config/rules.json', () => {
       instagram_dm: expect.any(Number),
     });
     expect(rules.fixedElements.addresseeFormat).toContain('{tradeName}');
-    expect(rules.fixedElements.meetingRequest).toEqual({ minMinutes: 15, maxMinutes: 30 });
+    expect(rules.fixedElements.meetingRequest).toEqual({
+      minMinutes: 15,
+      maxMinutes: 30,
+      optionalReplyPhrase: '返信は任意',
+    });
+    expect(rules.fixedElements.claimCount).toEqual({ min: 1, max: 2 });
     expect(rules.optOut.tokenMinBytes).toBe(16);
   });
 

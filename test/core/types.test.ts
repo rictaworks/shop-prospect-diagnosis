@@ -137,7 +137,8 @@ describe('enumerations', () => {
     expect(LOST_REASONS).toEqual(['budget', 'timing', 'doubt_about_effect', 'existing_vendor', 'not_seen_as_issue', 'other']);
     expect(MEETING_RESULTS).toEqual(['won', 'lost', 'continued']);
     expect(VALIDATION_RULES).toEqual([
-      'evidence', 'figures', 'main_axis', 'banned_phrase', 'personal_info', 'addressee', 'opt_out_notice', 'length',
+      'claim_count', 'evidence', 'figures', 'main_axis', 'banned_phrase', 'personal_info', 'addressee', 'sender_intro',
+      'optional_reply', 'opt_out_notice', 'length',
     ]);
     expect(BANNED_PHRASE_CATEGORIES).toEqual(['guarantee', 'review_manipulation', 'fear_appeal', 'rating_reference']);
   });

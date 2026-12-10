@@ -172,7 +172,6 @@ function claimOf(value: unknown): Claim {
 export function parseDraftOutput(text: string): DraftResult {
   const record = parseJsonObject(text);
   if (typeof record.body !== 'string' || !Array.isArray(record.claims)) return invalidOutput();
-  if (record.claims.length < MIN_CLAIMS || record.claims.length > MAX_CLAIMS) return invalidOutput();
   return { body: record.body, claims: record.claims.map(claimOf) };
 }
 
