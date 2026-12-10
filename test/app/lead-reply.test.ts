@@ -401,6 +401,24 @@ describe('reply section of the lead detail page', () => {
     expect(html).not.toContain(`action="${stopPath(leadId)}"`);
   });
 
+  // Requirements 7: only "a person checked this" is stored, so the page must not say who checked it. The Owner
+  // reads the same lead and must not see "Confirmed by you" (issue 61).
+  it('a classification the Rep confirmed reads as a person check for the Rep and the Owner alike', async () => {
+    const leadId = fx.seedLead();
+    await classify(leadId, REP_A, () => jevAnswer('decline', 0.9, 0.05));
+    await postFormAs(fx, resolvePath(leadId), REP_A, { choice: 'decline' });
+    const repHtml = await (await getAs(fx, detailPath(leadId), REP_A)).text();
+    const ownerHtml = await (await getAs(fx, detailPath(leadId), OWNER)).text();
+    for (const html of [repHtml, ownerHtml]) {
+      expect(html).toContain(en['reply.result.confirmed']);
+      expect(html).toContain(en['reply.result.status']);
+      expect(html).not.toContain('Confirmed by you');
+      expect(html).not.toContain('Your confirmation');
+    }
+    expect(en['reply.result.confirmed']).not.toMatch(/\byou\b|\byour\b/i);
+    expect(en['reply.result.status']).not.toMatch(/\byou\b|\byour\b/i);
+  });
+
   it('the browser script sends the Jev key only in a header of one same-origin request', () => {
     expect(BYOK_CLIENT_SCRIPT).toContain('X-Jev-Key');
     expect(BYOK_CLIENT_SCRIPT).toContain(BYOK_STORAGE_KEYS.jevKey);
