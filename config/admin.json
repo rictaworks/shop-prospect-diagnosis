@@ -1,0 +1,9 @@
+{
+  "incidents": {
+    "appWorkerName": "shop-prospect-diagnosis",
+    "lookbackHours": 24,
+    "requestEventLimit": 100,
+    "recentErrorLimit": 200,
+    "queryTimeoutMs": 8000
+  }
+}
