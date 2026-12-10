@@ -17,7 +17,7 @@ type NavItem = { href: string; icon: string; labelKey: string; workspaceScoped?:
 
 // Same order and icons as app-ui/Main.dc.html. Page routes are added by later issues.
 const NAV_ITEMS: readonly NavItem[] = [
-  { href: '/dashboard', icon: 'fa-table-cells-large', labelKey: 'nav.dashboard' },
+  { href: '/dashboard', icon: 'fa-table-cells-large', labelKey: 'nav.dashboard', workspaceScoped: true },
   { href: '/leads', icon: 'fa-list-check', labelKey: 'nav.leads', workspaceScoped: true },
   { href: '/weekly-report', icon: 'fa-chart-column', labelKey: 'nav.weeklyReport' },
   { href: '/settings', icon: 'fa-gear', labelKey: 'nav.settings' },
