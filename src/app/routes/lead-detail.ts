@@ -29,7 +29,6 @@ import type {
 } from '../../core/types';
 import { isSameOriginRequest } from '../auth/csrf';
 import type { AuthEnvironment } from '../auth/bindings';
-import { requireSession } from '../auth/session';
 import type { D1Like } from '../adapters/d1/database';
 import { recordMetricEvent } from '../adapters/d1/metrics';
 import { D1LeadRegistry } from '../adapters/d1/lead-registry';
@@ -41,7 +40,7 @@ import { renderLowerHalf } from './lead-lower-half';
 import { DRAFT_NOTICES, type DraftNotice } from '../views/lead-detail/draft';
 import { buildDraftPanel } from './lead-draft-panel';
 import { errorResponse, LEADS_CONFIG } from './leads';
-import { type AuthDeps, currentUser, nowJst, nowSeconds, repositoryFor, shellOf } from './shared';
+import { type AuthDeps, currentUser, nowJst, nowSeconds, repositoryFor, shellOf, sessionWithSidebar } from './shared';
 
 const RULES: Rules = loadRules(rawRules);
 /** Only pre-contact leads accept observation changes (6.1: Candidate, OnHold and NotFit). */
@@ -236,7 +235,7 @@ function draftNoticeOf(raw: string | undefined): DraftNotice | null {
 
 export function createLeadDetailRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
   const router = new Hono<AuthEnvironment>();
-  const session = requireSession(deps);
+  const session = sessionWithSidebar(deps);
 
   router.get('/workspaces/:id/leads/:leadId', session, async (c) => {
     const user = currentUser(c);

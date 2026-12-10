@@ -12,7 +12,6 @@ import { D1SettingsRepository } from '../adapters/d1/settings';
 import { D1WorkspaceRepository } from '../adapters/d1/workspaces';
 import type { AuthEnvironment } from '../auth/bindings';
 import { isSameOriginRequest } from '../auth/csrf';
-import { requireSession } from '../auth/session';
 import { BYOK_CLIENT_SCRIPT } from '../static/byok-client';
 import { recalculateServiceFit } from '../settings/service-fit';
 import { SETTINGS_CONFIG } from '../settings/config';
@@ -26,7 +25,7 @@ import {
 import { htmlDocument } from '../views/render';
 import { type SettingsFlash, SettingsPage } from '../views/settings';
 import type { Shell } from '../views/render';
-import { type AuthDeps, currentUser, nowJst, repositoryFor, shellOf } from './shared';
+import { type AuthDeps, currentUser, nowJst, repositoryFor, shellOf, sessionWithSidebar } from './shared';
 import { errorResponse, type ErrorKind } from './workspace';
 
 const rules: Rules = loadRules(rawRules);
@@ -60,7 +59,7 @@ async function refused(c: Context<AuthEnvironment>, shell: Shell, kind: ErrorKin
 
 export function createSettingsRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
   const router = new Hono<AuthEnvironment>();
-  const session = requireSession(deps);
+  const session = sessionWithSidebar(deps);
 
   // The browser script for the personal keys. It is public, holds no secret, and makes no network call.
   router.get('/assets/byok-client.js', (c) =>

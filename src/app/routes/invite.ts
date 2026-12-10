@@ -7,7 +7,6 @@ import { AUTH_CONFIG } from '../auth/config';
 import { isSameOriginRequest } from '../auth/csrf';
 import { sha256Hex } from '../auth/crypto';
 import { evaluateInvitation } from '../auth/invitations';
-import { requireSession } from '../auth/session';
 import { verifyTurnstile } from '../auth/turnstile';
 import { htmlDocument } from '../views/render';
 import type { Shell } from '../views/render';
@@ -21,6 +20,7 @@ import {
   nowJst,
   repositoryFor,
   shellOf,
+  sessionWithSidebar,
 } from './shared';
 
 const TOKEN_LENGTH = Math.ceil((AUTH_CONFIG.invitation.tokenBytes * 4) / 3);
@@ -36,7 +36,7 @@ function notFound(c: Context<AuthEnvironment>, shell: Shell) {
 
 export function createInviteRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
   const router = new Hono<AuthEnvironment>();
-  const session = requireSession(deps, { keepNext: true });
+  const session = sessionWithSidebar(deps, { keepNext: true });
 
   router.get('/invite/:token', session, async (c) => {
     const user = currentUser(c);

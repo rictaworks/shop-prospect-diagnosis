@@ -135,7 +135,7 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
             </a>
           ))}
           {sidebar !== undefined && sidebar.workspaces.length > 0 ? (
-            <form method="get" action="/workspaces" class="workspace-switch">
+            <form method="get" action="/workspaces/switch" class="workspace-switch">
               <label for="ws" class="workspace-label">{t('sidebar.workspaceLabel')}</label>
               <select id="ws" name="ws" class="workspace-select">
                 {sidebar.workspaces.map((w) => (
@@ -147,7 +147,6 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
           ) : null}
           <div class="sidebar-footer">
             {sidebar !== undefined ? <div>{sidebar.displayName}</div> : null}
-            {sidebar === undefined && user?.isDevelopment === true && user.displayNameKey !== undefined ? <div>{t(user.displayNameKey)}</div> : null}
             {sidebar?.currentWorkspace !== undefined ? (
               <div class="workspace-role">{sidebar.currentWorkspace.role === 'Owner' ? t('role.Owner') : t('role.Rep')}</div>
             ) : null}

@@ -1,9 +1,10 @@
-import type { Context } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
 import type { D1Like } from '../adapters/d1/database';
 import type { AuthEnvironment } from '../auth/bindings';
 import type { FetchLike } from '../auth/oauth';
 import { AuthRepository } from '../auth/repository';
 import { formatJstSeconds } from '../auth/invitations';
+import { requireSession } from '../auth/session';
 import { resolveAnalyticsToken, type CurrentUser } from '../env';
 import { t } from '../i18n';
 import type { Shell } from '../views/render';
@@ -60,8 +61,31 @@ export async function sidebarOf(
   return { displayName, workspaces, currentWorkspace: current };
 }
 
+// requireSession plus the sidebar context (workspace selector, display name, role) for the page about to render.
+// The current workspace comes from the :id route parameter, when the route has one.
+export function sessionWithSidebar(
+  deps: { now: () => Date },
+  options: { keepNext?: boolean } = {},
+): MiddlewareHandler<AuthEnvironment> {
+  const guard = requireSession(deps, options);
+  return async (c, next) => {
+    let signedIn = false;
+    const response = await guard(c, async () => {
+      signedIn = true;
+      const user = currentUser(c);
+      const repo = repositoryFor(c);
+      await ensureDevelopmentUser(repo, user);
+      c.set('sidebar', await sidebarOf(repo, user, c.req.param('id')));
+      await next();
+    });
+    if (!signedIn) return response;
+    return undefined;
+  };
+}
+
 export function shellOf(c: Context<AuthEnvironment>, user: CurrentUser | null): Shell {
   return {
+    sidebar: user === null ? undefined : c.get('sidebar'),
     t,
     user,
     nonce: c.get('secureHeadersNonce'),

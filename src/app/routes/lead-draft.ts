@@ -38,7 +38,6 @@ import { recordMetricEvent } from '../adapters/d1/metrics';
 import { D1SettingsRepository } from '../adapters/d1/settings';
 import type { AuthEnvironment } from '../auth/bindings';
 import { isSameOriginRequest } from '../auth/csrf';
-import { requireSession } from '../auth/session';
 import { draftWithVerification } from './ai-draft';
 import { DRAFTS_CONFIG } from '../drafts/config';
 import {
@@ -60,7 +59,7 @@ import {
   renderPage,
   resolveAccess,
 } from './lead-detail';
-import { type AuthDeps, currentUser, nowJst, nowSeconds, shellOf } from './shared';
+import { type AuthDeps, currentUser, nowJst, nowSeconds, shellOf, sessionWithSidebar } from './shared';
 
 const RULES: Rules = loadRules(rawRules);
 const READY_STATE = 'Ready';
@@ -134,7 +133,7 @@ function historyOf(events: readonly ContactEventRecord[]): ContactHistory {
 
 export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions): Hono<AuthEnvironment> {
   const router = new Hono<AuthEnvironment>();
-  const session = requireSession(deps);
+  const session = sessionWithSidebar(deps);
 
   /**
    * Everything a draft action needs, after the guards: Rep on an own lead (Owner: 403, anything else: 404), the
