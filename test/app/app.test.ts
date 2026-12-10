@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import worker, { createApp } from '../../src/app/index';
+import worker, { createApp, failureCodeOf } from '../../src/app/index';
+import { TurnstileError } from '../../src/app/adapters/turnstile';
 
 // Calls the Worker's fetch handler directly with a test environment.
 const app = {
@@ -95,6 +96,50 @@ describe('App Worker: 500 page', () => {
     const entry = JSON.parse(err[0] ?? '{}') as Record<string, unknown>;
     expect(entry).toMatchObject({ level: 'error', event: 'request.failed', errorName: 'Error' });
     expect(JSON.stringify(entry)).not.toContain('bogus-value');
+  });
+});
+
+describe('App Worker: failure code of an unhandled error (11.1)', () => {
+  it('logs the explicit code of a missing Turnstile secret on the stop page, with the 500 status', async () => {
+    const { err } = captureLogs();
+    const res = await app.request(
+      '/opt-out',
+      { method: 'POST', body: new URLSearchParams({ token: '', 'cf-turnstile-response': '' }) },
+      { APP_ENV: 'production', TURNSTILE_SITE_KEY: 'site-key' },
+    );
+    expect(res.status).toBe(500);
+    const entry = JSON.parse(err[0] ?? '{}') as Record<string, unknown>;
+    expect(entry).toMatchObject({
+      level: 'error',
+      event: 'request.failed',
+      method: 'POST',
+      path: '/opt-out',
+      errorName: 'Error',
+      code: 'TURNSTILE_SECRET_KEY_MISSING',
+    });
+  });
+});
+
+describe('failureCodeOf', () => {
+  it('uses the error code of a Turnstile failure, qualified by the error name', () => {
+    expect(failureCodeOf(new TurnstileError('http_status'))).toBe('TurnstileError.http_status');
+    expect(failureCodeOf(new TurnstileError('malformed_response'))).toBe('TurnstileError.malformed_response');
+  });
+
+  it('uses an upper-snake error message as the code', () => {
+    expect(failureCodeOf(new Error('TURNSTILE_SECRET_KEY_MISSING'))).toBe('TURNSTILE_SECRET_KEY_MISSING');
+  });
+
+  it('uses only the code part of a message that carries a value after a colon', () => {
+    expect(failureCodeOf(new Error('APP_ENV_INVALID:development|production'))).toBe('APP_ENV_INVALID');
+  });
+
+  it('falls back to the error name for a message that is not a code, and never returns the message', () => {
+    expect(failureCodeOf(new RangeError('reply text with a person@example.com'))).toBe('RangeError');
+  });
+
+  it('returns unknown for a thrown non-error value', () => {
+    expect(failureCodeOf('TURNSTILE_SECRET_KEY_MISSING')).toBe('unknown');
   });
 });
 

@@ -34,6 +34,8 @@ export interface LogSummary {
   readonly count: number;
   readonly levels: Readonly<Record<string, number>>;
   readonly codes: Readonly<Record<string, number>>;
+  /** Entries with no code. They are counted, never dropped, so an error is not shown as "no errors". */
+  readonly uncoded: number;
   readonly timeline: readonly LogTimelineItem[];
 }
 
@@ -61,11 +63,16 @@ function pick(entry: LogEntry): LogTimelineItem {
 export function summarizeLogEntries(entries: readonly LogEntry[]): LogSummary {
   const levels: Record<string, number> = {};
   const codes: Record<string, number> = {};
+  let uncoded = 0;
   for (const entry of entries) {
     levels[entry.level] = (levels[entry.level] ?? 0) + 1;
-    if (entry.code !== undefined) codes[entry.code] = (codes[entry.code] ?? 0) + 1;
+    if (entry.code === undefined) {
+      uncoded += 1;
+    } else {
+      codes[entry.code] = (codes[entry.code] ?? 0) + 1;
+    }
   }
-  return { count: entries.length, levels, codes, timeline: entries.map(pick) };
+  return { count: entries.length, levels, codes, uncoded, timeline: entries.map(pick) };
 }
 
 export function createIncidentRoutes(resolveLogReader: LogReaderResolver): Hono<AdminContext> {

@@ -16,6 +16,7 @@
   "incidents.timeline.empty": "No entries for this request ID.",
   "incidents.recent.heading": "Recent errors by code",
   "incidents.recent.empty": "No recent errors.",
+  "incidents.recent.uncoded": "No code recorded",
   "table.source": "Source",
   "table.count": "Count",
   "table.day": "Date (JST)",

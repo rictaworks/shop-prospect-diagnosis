@@ -75,7 +75,65 @@ describe('summarizeLogEntries', () => {
   });
 });
 
+describe('summarizeLogEntries for app 500 errors', () => {
+  it('counts an app request.failed under its code and counts an error without a code as uncoded', () => {
+    const entries: LogEntry[] = [
+      {
+        requestId: 'req-00000002',
+        ts: '2026-12-10T10:00:00+09:00',
+        level: 'error',
+        event: 'request.failed',
+        code: 'TURNSTILE_SECRET_KEY_MISSING',
+      },
+      { requestId: 'req-00000003', ts: '2026-12-10T10:05:00+09:00', level: 'error', event: 'request.failed' },
+    ];
+    const summary = summarizeLogEntries(entries);
+    expect(summary.codes).toEqual({ TURNSTILE_SECRET_KEY_MISSING: 1 });
+    expect(summary.uncoded).toBe(1);
+    expect(summary.count).toBe(2);
+  });
+});
+
 describe('admin routes in development', () => {
+  it('shows the code of an app 500 in the recent errors, not "No recent errors."', async () => {
+    const app = createAdminApp({
+      resolveLogReader: () => ({
+        findByRequestId: async () => [],
+        recentErrors: async () => [
+          {
+            requestId: 'req-00000002',
+            ts: '2026-12-10T10:00:00+09:00',
+            level: 'error',
+            event: 'request.failed',
+            method: 'POST',
+            path: '/opt-out',
+            code: 'TURNSTILE_SECRET_KEY_MISSING',
+          } as LogEntry,
+        ],
+      }),
+    });
+    const res = await app.request('/incidents', {}, DEV_ENV);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('Recent errors by code');
+    expect(html).toContain('TURNSTILE_SECRET_KEY_MISSING');
+    expect(html).not.toContain('No recent errors.');
+  });
+
+  it('says that an error without a code was recorded, instead of "No recent errors."', async () => {
+    const app = createAdminApp({
+      resolveLogReader: () => ({
+        findByRequestId: async () => [],
+        recentErrors: async () => [
+          { requestId: 'req-00000004', ts: '2026-12-10T10:00:00+09:00', level: 'error', event: 'request.failed' },
+        ],
+      }),
+    });
+    const html = await (await app.request('/incidents', {}, DEV_ENV)).text();
+    expect(html).toContain('No code recorded');
+    expect(html).not.toContain('No recent errors.');
+  });
+
   it('renders the stop audit with totals, daily rows and no personal fields', async () => {
     const app = createAdminApp();
     const res = await app.request('/stops', {}, DEV_ENV);
