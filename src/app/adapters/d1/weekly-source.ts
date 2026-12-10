@@ -12,6 +12,7 @@ import rawRules from '../../../../config/rules.json';
 import { loadRules, type Rules } from '../../../core/config';
 import { decideReplyAction } from '../../../core/reply-policy';
 import {
+  AXES,
   DRAFT_CHANNELS,
   ELIGIBILITY_EXCLUSION_REASONS,
   type Axis,
@@ -50,6 +51,10 @@ function startOfDay(date: CalendarDate): Instant {
 
 function isDraftChannel(value: string): value is DraftChannel {
   return (DRAFT_CHANNELS as readonly string[]).includes(value);
+}
+
+function isAxis(value: unknown): value is Axis {
+  return typeof value === 'string' && (AXES as readonly string[]).includes(value);
 }
 
 function isExclusionReason(value: unknown): value is ExclusionReason {
@@ -163,9 +168,11 @@ export class D1WeeklyAggregateSource {
         };
       }
       if (reason === 'minor_issue') {
+        const primaryAxis = (JSON.parse(row.payload) as { primaryAxis?: unknown }).primaryAxis;
+        if (!isAxis(primaryAxis)) throw new TypeError('metric_event:invalid_axis');
         return {
           ...base,
-          payload: { kind: 'diagnosed', fit: { status: 'not_fit', reason, primaryAxis: 'discovery' } },
+          payload: { kind: 'diagnosed', fit: { status: 'not_fit', reason, primaryAxis } },
         };
       }
       if (reason === 'no_candidate') {

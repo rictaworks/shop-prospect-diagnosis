@@ -48,7 +48,12 @@ export type MetricEvent =
   | { readonly name: 'meeting_held'; readonly payload: { readonly primaryAxis: Axis } }
   | { readonly name: 'won'; readonly payload: { readonly primaryAxis: Axis } }
   | { readonly name: 'excluded'; readonly payload: { readonly reason: ExclusionReason } }
-  | { readonly name: 'not_fit'; readonly payload: { readonly reason: 'minor_issue' | 'no_candidate' } }
+  | {
+      readonly name: 'not_fit';
+      readonly payload:
+        | { readonly reason: 'minor_issue'; readonly primaryAxis: Axis }
+        | { readonly reason: 'no_candidate' };
+    }
   | {
       readonly name: 'draft_violation';
       readonly payload: { readonly rule: ValidationRule; readonly bannedCategory?: BannedPhraseCategory };
@@ -100,8 +105,11 @@ function payloadOf(event: MetricEvent): Record<string, unknown> {
       };
     case 'excluded':
       return { reason: oneOf(p.reason, ELIGIBILITY_EXCLUSION_REASONS, 'reason') };
-    case 'not_fit':
-      return { reason: oneOf(p.reason, ['minor_issue', 'no_candidate'] as const, 'reason') };
+    case 'not_fit': {
+      const reason = oneOf(p.reason, ['minor_issue', 'no_candidate'] as const, 'reason');
+      if (reason === 'no_candidate') return { reason };
+      return { reason, primaryAxis: oneOf(p.primaryAxis, AXES, 'primaryAxis') };
+    }
     case 'draft_violation': {
       const rule = oneOf(p.rule, VALIDATION_RULES, 'rule');
       if (rule !== 'banned_phrase') return { rule };

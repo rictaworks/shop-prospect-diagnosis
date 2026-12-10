@@ -13,7 +13,15 @@ import { toJstCalendarDate, transitionLead } from '../../core/lead-state';
 import { processOptOut } from '../../core/opt-out';
 import type { AiFailureKind, ReplyClassifier } from '../../core/ports';
 import { decideReplyAction } from '../../core/reply-policy';
-import type { Lead, OptOutEntry, ReplyIntent } from '../../core/types';
+import {
+  DRAFT_CHANNELS,
+  type Axis,
+  type DraftChannel,
+  type Lead,
+  type OptOutEntry,
+  type ReplyAction,
+  type ReplyIntent,
+} from '../../core/types';
 import { JEV_MODEL } from '../adapters/jev';
 import type { D1Like } from '../adapters/d1/database';
 import { D1LeadRepository } from '../adapters/d1/leads';
@@ -43,7 +51,8 @@ const STOP_CONFIRMATION = 'yes';
 
 function replyMaxLength(): number {
   const value = (rawLeads as { reply?: { maxLength?: unknown } }).reply?.maxLength;
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) throw new TypeError('leads_config_invalid:reply.maxLength');
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1)
+    throw new TypeError('leads_config_invalid:reply.maxLength');
   return value;
 }
 const REPLY_MAX_LENGTH = replyMaxLength();
@@ -70,6 +79,43 @@ const CHOICE_INTENT: Readonly<Record<ReplyChoice, ReplyIntent>> = {
   auto_reply: 'auto_reply',
   handle_myself: 'other',
 };
+
+/**
+ * 11.6: the contact channel and the primary axis a reply is counted under. The channel is that of the newest first
+ * or follow-up message sent to the store, and the axis that of the lead's stored diagnosis. A reply without either
+ * is an inconsistent lead and is refused with an explicit error, never recorded with a guessed value.
+ */
+async function replyMeasurement(
+  repo: D1LeadRepository,
+  workspaceId: string,
+  leadId: string,
+): Promise<{ channel: DraftChannel; primaryAxis: Axis }> {
+  const events = await repo.listContactEvents(workspaceId, leadId);
+  const channel = events
+    .filter((event) => event.kind === 'sent_initial' || event.kind === 'sent_follow_up')
+    .map((event) => event.channel)
+    .filter((value): value is DraftChannel => value !== null && (DRAFT_CHANNELS as readonly string[]).includes(value))
+    .at(-1);
+  if (channel === undefined) throw new TypeError('replied_without_sent_channel');
+  const diagnosis = await repo.latestDiagnosis(workspaceId, leadId);
+  if (diagnosis === null) throw new TypeError('replied_without_diagnosis');
+  if (!('primaryAxis' in diagnosis.fit)) throw new TypeError('replied_without_primary_axis');
+  return { channel, primaryAxis: diagnosis.fit.primaryAxis };
+}
+
+/** 11.6: a reply the system settles by itself (no human step) is reply_reviewed with humanConfirmed false. */
+const SETTLED_WITHOUT_HUMAN: readonly ReplyAction[] = ['mark_engaged', 'keep_followups'];
+
+/** 11.6: the rep answered the reply (a choice on the reply screen): reply_reviewed with humanConfirmed true. */
+async function recordHumanReview(db: D1Like, workspaceId: string, leadId: string, now: string): Promise<void> {
+  await recordMetricEvent(db, {
+    id: crypto.randomUUID(),
+    workspaceId,
+    leadId,
+    event: { name: 'reply_reviewed', payload: { humanConfirmed: true } },
+    occurredAt: now,
+  });
+}
 
 /**
  * Records the rep's decision in the reply counts. When the newest Jev classification is still unconfirmed and says the
@@ -155,7 +201,8 @@ export function createLeadReplyRoutes(deps: AuthDeps, classifier: ReplyClassifie
     } catch {
       return failure('badRequest');
     }
-    const replyText = typeof body === 'object' && body !== null ? (body as Record<string, unknown>).replyText : undefined;
+    const replyText =
+      typeof body === 'object' && body !== null ? (body as Record<string, unknown>).replyText : undefined;
     if (typeof replyText !== 'string' || replyText.trim() === '') return failure('badRequest');
     if (replyText.length > REPLY_MAX_LENGTH) return c.json({ status: 'too_long' }, 400);
 
@@ -183,10 +230,18 @@ export function createLeadReplyRoutes(deps: AuthDeps, classifier: ReplyClassifie
           recordReply = true;
         }
         if (action === 'halt_followups_confirm_stop') {
-          current = transitionLead(current, { type: 'stop_requested', source: 'reply_classification' }, { now, rules: RULES }).lead;
+          current = transitionLead(
+            current,
+            { type: 'stop_requested', source: 'reply_classification' },
+            { now, rules: RULES },
+          ).lead;
         }
         if (action === 'mark_engaged') {
-          current = transitionLead(current, { type: 'reply_intent_confirmed', intent: output.intent }, { now, rules: RULES }).lead;
+          current = transitionLead(
+            current,
+            { type: 'reply_intent_confirmed', intent: output.intent },
+            { now, rules: RULES },
+          ).lead;
         }
       }
     } catch (error) {
@@ -195,6 +250,7 @@ export function createLeadReplyRoutes(deps: AuthDeps, classifier: ReplyClassifie
 
     const db = c.env.DB as unknown as D1Like;
     const repo = new D1LeadRepository(db);
+    const replied = recordReply ? await replyMeasurement(repo, workspaceId, lead.id) : null;
     await repo.saveReplyClassification(workspaceId, lead.id, crypto.randomUUID(), {
       intent: output.intent,
       confidence: output.confidence,
@@ -219,6 +275,24 @@ export function createLeadReplyRoutes(deps: AuthDeps, classifier: ReplyClassifie
         dormantCount: current.dormantCount,
       });
     }
+    if (replied !== null) {
+      await recordMetricEvent(db, {
+        id: crypto.randomUUID(),
+        workspaceId,
+        leadId: lead.id,
+        event: { name: 'replied', payload: replied },
+        occurredAt: now,
+      });
+    }
+    if (SETTLED_WITHOUT_HUMAN.includes(action)) {
+      await recordMetricEvent(db, {
+        id: crypto.randomUUID(),
+        workspaceId,
+        leadId: lead.id,
+        event: { name: 'reply_reviewed', payload: { humanConfirmed: false } },
+        occurredAt: now,
+      });
+    }
     return c.json({ status: 'ok', action });
   });
 
@@ -239,12 +313,14 @@ export function createLeadReplyRoutes(deps: AuthDeps, classifier: ReplyClassifie
 
     if (choice === 'stop') {
       await stopContact(db, lead, now, true);
+      await recordHumanReview(db, workspaceId, lead.id, now);
       return c.redirect(detailUrl(workspaceId, lead.id, 'stopped'), 303);
     }
     if (choice === 'auto_reply') {
       // An automatic reply changes nothing: the follow-up schedule stays. It is not a reply once the lead is Replied.
       if (lead.state === 'Replied') return failure('conflict');
       await recordDecision(repo, workspaceId, lead.id, 'auto_reply', now, true);
+      await recordHumanReview(db, workspaceId, lead.id, now);
       return c.redirect(detailUrl(workspaceId, lead.id, 'autoReply'), 303);
     }
 
@@ -268,6 +344,7 @@ export function createLeadReplyRoutes(deps: AuthDeps, classifier: ReplyClassifie
       return transitionFailure(error, failure);
     }
 
+    const replied = recordReply ? await replyMeasurement(repo, workspaceId, lead.id) : null;
     if (recordReply) {
       await repo.appendContactEvent(workspaceId, lead.id, {
         id: crypto.randomUUID(),
@@ -291,13 +368,16 @@ export function createLeadReplyRoutes(deps: AuthDeps, classifier: ReplyClassifie
       dormantCount: current.dormantCount,
     });
     await recordDecision(repo, workspaceId, lead.id, CHOICE_INTENT[choice], now, true);
-    await recordMetricEvent(db, {
-      id: crypto.randomUUID(),
-      workspaceId,
-      leadId: lead.id,
-      event: { name: 'reply_reviewed', payload: { humanConfirmed: true } },
-      occurredAt: now,
-    });
+    if (replied !== null) {
+      await recordMetricEvent(db, {
+        id: crypto.randomUUID(),
+        workspaceId,
+        leadId: lead.id,
+        event: { name: 'replied', payload: replied },
+        occurredAt: now,
+      });
+    }
+    await recordHumanReview(db, workspaceId, lead.id, now);
     return c.redirect(detailUrl(workspaceId, lead.id, 'resolved'), 303);
   });
 
