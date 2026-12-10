@@ -1,0 +1,54 @@
+{
+  "timezone": "Asia/Tokyo",
+  "severity": {
+    "discovery": {
+      "minimumConfirmedItems": 2,
+      "minimumPhotoCount": 10,
+      "staleInstagramDays": 90
+    },
+    "selection": {
+      "reviewRatioHighBelowPercent": 50,
+      "reviewRatioMediumBelowPercent": 80,
+      "ownerReplyMaxCount": 2,
+      "comparisonMinimumCount": 2
+    },
+    "action": {
+      "bookingMissingSeverity": {
+        "hair_salon": "high",
+        "esthetic_salon": "high",
+        "restaurant": "medium"
+      }
+    }
+  },
+  "diagnosis": {
+    "validityDays": 30
+  },
+  "followUp": {
+    "firstMinDays": 7,
+    "secondMinDays": 14
+  },
+  "dormant": {
+    "noReplyDays": 14,
+    "reengageAfterDays": 90
+  },
+  "duplicateLockDays": 30,
+  "reply": {
+    "stopProbabilityThreshold": 0.3,
+    "confidenceThreshold": 0.7
+  },
+  "messageLimits": {
+    "email": 1500,
+    "contact_form": 1000,
+    "instagram_dm": 500
+  },
+  "fixedElements": {
+    "addresseeFormat": "{tradeName} ご担当者様",
+    "meetingRequest": {
+      "minMinutes": 15,
+      "maxMinutes": 30
+    }
+  },
+  "optOut": {
+    "tokenMinBytes": 16
+  }
+}
