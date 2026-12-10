@@ -8,7 +8,7 @@ import { D1LeadRepository, D1StoreRepository } from '../../../../src/app/adapter
 import { D1WorkspaceRepository } from '../../../../src/app/adapters/d1/workspaces';
 
 // Requirements 11.6 (measurement axes), 11.4 (no personal data in payloads).
-const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0007_weekly_retroactive.sql']
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0007_weekly_retroactive.sql', '0010_workspace_store_profiles.sql']
   .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
   .join('\n');
 
@@ -54,7 +54,7 @@ beforeEach(async () => {
   const workspaces = new D1WorkspaceRepository(handle);
   await workspaces.upsertUser({ sub: 'sub-rep', displayName: 'Rep' });
   await workspaces.createWorkspace({ id: 'ws-1', name: 'One', createdAt: JST });
-  await new D1StoreRepository(handle).upsertStore({
+  await new D1StoreRepository(handle).upsertStore('ws-1', {
     normalizedUrl: 'https://shop.example.jp/',
     tradeName: 'Salon Example',
     industry: 'hair_salon',

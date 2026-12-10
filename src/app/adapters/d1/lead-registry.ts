@@ -114,18 +114,18 @@ export class D1LeadRegistry {
     }
     if (filter.storeNameContains !== null) {
       // instr() matches the text literally, so % and _ in the search need no escaping.
-      clauses.push('instr(lower(s.trade_name), lower(?)) > 0');
+      clauses.push('instr(lower(p.trade_name), lower(?)) > 0');
       values.push(filter.storeNameContains);
     }
     values.push(filter.limit);
 
     const { results } = await this.db
       .prepare(
-        `SELECT l.id AS id, l.state AS state, s.trade_name AS trade_name, s.industry AS industry,
-                s.municipality AS municipality, ${PRIMARY_AXIS_SQL} AS primary_axis,
+        `SELECT l.id AS id, l.state AS state, p.trade_name AS trade_name, p.industry AS industry,
+                p.municipality AS municipality, ${PRIMARY_AXIS_SQL} AS primary_axis,
                 ${PRIMARY_SEVERITIES_SQL} AS axis_severities, l.next_due_on AS next_due_on, u.display_name AS rep_name
            FROM leads l
-           JOIN stores s ON s.normalized_url = l.store_url
+           JOIN workspace_store_profiles p ON p.workspace_id = l.workspace_id AND p.store_url = l.store_url
            JOIN users u ON u.sub = l.rep_sub
           WHERE ${clauses.join(' AND ')}
           ORDER BY (l.next_due_on IS NULL), l.next_due_on, l.id
@@ -172,7 +172,8 @@ export class D1LeadRegistry {
   }
 
   /**
-   * Stores the store identity (first registrant's details win) and inserts the Candidate lead in one batch.
+   * Stores the store URL, writes the store details into this workspace's profile (replacing an earlier entry of
+   * the same workspace only, never another workspace's), and inserts the Candidate lead in one batch.
    * The lead INSERT only runs when the workspace stop ledger has no entry for the store and no lead holds
    * an active duplicate lock on it. Returns false when the guard refused the insert.
    */
@@ -210,13 +211,31 @@ export class D1LeadRegistry {
       input.today,
       ...LOCK_BY_STATE_STAGE,
     ];
+    // The store URL identity is shared; the details are written to this workspace's profile only (issue #53).
     const storeStatement = this.db
       .prepare(
-        `INSERT INTO stores (normalized_url, trade_name, industry, municipality)
-         SELECT ?, ?, ?, ? ${guardSql}
+        `INSERT INTO stores (normalized_url)
+         SELECT ? ${guardSql}
          ON CONFLICT (normalized_url) DO NOTHING`,
       )
-      .bind(input.store.normalizedUrl, input.store.tradeName, input.store.industry, input.store.municipality, ...guardValues);
+      .bind(input.store.normalizedUrl, ...guardValues);
+    const profileStatement = this.db
+      .prepare(
+        `INSERT INTO workspace_store_profiles (workspace_id, store_url, trade_name, industry, municipality)
+         SELECT ?, ?, ?, ?, ? ${guardSql}
+         ON CONFLICT (workspace_id, store_url) DO UPDATE SET
+           trade_name = excluded.trade_name,
+           industry = excluded.industry,
+           municipality = excluded.municipality`,
+      )
+      .bind(
+        input.workspaceId,
+        input.storeUrl,
+        input.store.tradeName,
+        input.store.industry,
+        input.store.municipality,
+        ...guardValues,
+      );
     const leadStatement = this.db
       .prepare(
         `INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, lock_until, optout_token_hash, recorded_at)
@@ -232,7 +251,7 @@ export class D1LeadRegistry {
         input.recordedAt,
         ...guardValues,
       );
-    await this.db.batch([storeStatement, leadStatement]);
+    await this.db.batch([storeStatement, profileStatement, leadStatement]);
     const created = await this.db
       .prepare('SELECT id FROM leads WHERE id = ? AND workspace_id = ?')
       .bind(input.leadId, input.workspaceId)

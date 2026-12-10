@@ -50,10 +50,10 @@ export interface Counted<T> {
   readonly total: number;
 }
 
-// Multi-line so the fragments carry no quoted sentence (hardcoded-text convention).
+// Store details come from the lead's own workspace profile (issue #53). Multi-line so the fragments carry no quoted sentence (hardcoded-text convention).
 const LEAD_JOIN_SQL = `
   FROM leads l
-  JOIN stores s ON s.normalized_url = l.store_url
+  JOIN workspace_store_profiles s ON s.workspace_id = l.workspace_id AND s.store_url = l.store_url
   JOIN users u ON u.sub = l.rep_sub`;
 
 /** A COUNT(*) query always answers one row. A missing row is a broken answer: explicit error, never a silent 0. */
@@ -136,7 +136,7 @@ export class D1DashboardRepository {
                 n.due_on AS due_on, n.created_at AS created_at
            FROM notifications n
            JOIN leads l ON l.id = n.lead_id AND l.workspace_id = n.workspace_id
-           JOIN stores s ON s.normalized_url = l.store_url
+           JOIN workspace_store_profiles s ON s.workspace_id = l.workspace_id AND s.store_url = l.store_url
           WHERE n.workspace_id = ? AND n.user_sub = ? AND n.read_at IS NULL AND ${LIVE_NOTICE_SQL}
           ORDER BY n.created_at DESC, n.id
           LIMIT ?`,

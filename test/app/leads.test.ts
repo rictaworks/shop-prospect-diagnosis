@@ -93,9 +93,16 @@ interface SeedLead {
 function seedLead(seed: SeedLead): string {
   counter += 1;
   const id = `lead-${counter}`;
+  db.prepare('INSERT OR IGNORE INTO stores (normalized_url) VALUES (?)').run(seed.storeUrl);
   db.prepare(
-    'INSERT OR IGNORE INTO stores (normalized_url, trade_name, industry, municipality) VALUES (?, ?, ?, ?)',
-  ).run(seed.storeUrl, seed.tradeName ?? 'Store', seed.industry ?? 'restaurant', seed.municipality ?? 'Setagaya');
+    'INSERT OR IGNORE INTO workspace_store_profiles (workspace_id, store_url, trade_name, industry, municipality) VALUES (?, ?, ?, ?, ?)',
+  ).run(
+    seed.workspaceId ?? W1,
+    seed.storeUrl,
+    seed.tradeName ?? 'Store',
+    seed.industry ?? 'restaurant',
+    seed.municipality ?? 'Setagaya',
+  );
   db.prepare(
     `INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, lock_until, next_due_on, dormant_count, optout_token_hash)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -442,10 +449,26 @@ describe('registration: success (requirements 4.2, 6.2, 10 normalization)', () =
 
   it('stores only the store identity fields, with no personal data columns', async () => {
     await post(NEW_PATH, REP_A, VALID_FORM);
-    const store = db
-      .prepare('SELECT trade_name, industry, municipality FROM stores WHERE normalized_url = ?')
-      .get('google.com/maps/place/Cafe+Hinata') as { trade_name: string; industry: string; municipality: string };
-    expect(store).toEqual({ trade_name: 'Cafe Hinata', industry: 'restaurant', municipality: 'Setagaya' });
+    const profile = db
+      .prepare('SELECT trade_name, industry, municipality FROM workspace_store_profiles WHERE workspace_id = ? AND store_url = ?')
+      .get(W1, 'google.com/maps/place/Cafe+Hinata') as { trade_name: string; industry: string; municipality: string };
+    expect(profile).toEqual({ trade_name: 'Cafe Hinata', industry: 'restaurant', municipality: 'Setagaya' });
+  });
+
+  // Issue #53: a registration in workspace B never changes the details that workspace A registered for the same URL.
+  it('registering the same store in another workspace keeps the first workspace details', async () => {
+    await post(NEW_PATH, REP_A, VALID_FORM);
+    db.prepare("INSERT INTO workspaces (id, name, created_at) VALUES ('ws-b-reg', 'Reg B', ?)").run(NOW_JST);
+    db.prepare("INSERT INTO memberships (id, workspace_id, user_sub, role, joined_at) VALUES ('m-b-reg', 'ws-b-reg', ?, 'Rep', ?)").run(REP_B, NOW_JST);
+    const res = await post(`/workspaces/ws-b-reg/leads/new`, REP_B, { ...VALID_FORM, tradeName: 'Other Cafe', municipality: 'Shibuya' });
+    expect(res.status).toBe(303);
+    const rows = db
+      .prepare('SELECT workspace_id, trade_name, municipality FROM workspace_store_profiles WHERE store_url = ? ORDER BY workspace_id')
+      .all('google.com/maps/place/Cafe+Hinata') as { workspace_id: string; trade_name: string; municipality: string }[];
+    expect(rows).toEqual([
+      { workspace_id: W1, trade_name: 'Cafe Hinata', municipality: 'Setagaya' },
+      { workspace_id: 'ws-b-reg', trade_name: 'Other Cafe', municipality: 'Shibuya' },
+    ]);
   });
 
   it('two simultaneous registrations of the same store create one lead', async () => {

@@ -17,6 +17,8 @@ const MIGRATION = [
   '0007_weekly_retroactive.sql',
   '0008_reply_manual_classification.sql',
   '0009_draft_ai_body.sql',
+
+  '0010_workspace_store_profiles.sql',
 ]
   .map((name) => readFileSync(resolve(ROOT, 'migrations', name), 'utf8'))
   .join('\n');
@@ -28,6 +30,7 @@ const TABLES = [
   'service_offerings',
   'sender_profiles',
   'stores',
+  'workspace_store_profiles',
   'leads',
   'observations',
   'diagnoses',
@@ -272,6 +275,67 @@ describe('migrations/0005_notifications_recipient_unique.sql', () => {
   });
 });
 
+// Issue #53: store details move from the shared stores row to a per-workspace profile.
+describe('migrations/0010_workspace_store_profiles.sql (issue #53, requirements 2)', () => {
+  it('creates the profile table keyed by workspace and store URL', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(MIGRATION);
+    const columns = db.prepare('PRAGMA table_info(workspace_store_profiles)').all() as { name: string; pk: number }[];
+    expect(columns.filter((c) => c.pk > 0).map((c) => c.name)).toEqual(['workspace_id', 'store_url']);
+    expect(columns.map((c) => c.name)).toEqual(
+      expect.arrayContaining(['workspace_id', 'store_url', 'trade_name', 'industry', 'municipality']),
+    );
+    db.close();
+  });
+
+  it('copies the existing details of each lead store into that lead workspace, then clears the shared columns', () => {
+    const old = new DatabaseSync(':memory:');
+    const read = (name: string) => readFileSync(resolve(__dirname, '../../migrations', name), 'utf8');
+    const before = [
+      '0001_init.sql',
+      '0002_meeting_next_on.sql',
+      '0003_notifications.sql',
+      '0004_invitations.sql',
+      '0005_notifications_recipient_unique.sql',
+      '0006_banned_phrases.sql',
+      '0007_weekly_retroactive.sql',
+      '0008_reply_manual_classification.sql',
+      '0009_draft_ai_body.sql',
+    ];
+    old.exec(before.map(read).join('\n'));
+    old.exec(`INSERT INTO users (sub, display_name) VALUES ('u1', 'U');
+      INSERT INTO workspaces (id, name, created_at) VALUES ('w1', 'W1', '2026-12-10T09:00:00+09:00'), ('w2', 'W2', '2026-12-10T09:00:00+09:00');
+      INSERT INTO stores (normalized_url, trade_name, industry, municipality) VALUES ('shop.example.jp', 'Shop', 'restaurant', 'Shibuya');
+      INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash) VALUES ('l1', 'w1', 'shop.example.jp', 'u1', 'Candidate', 'h1');
+      INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash) VALUES ('l2', 'w2', 'shop.example.jp', 'u1', 'Candidate', 'h2');`);
+    old.exec(read('0010_workspace_store_profiles.sql'));
+    expect(
+      old.prepare('SELECT workspace_id, store_url, trade_name, industry, municipality FROM workspace_store_profiles ORDER BY workspace_id').all(),
+    ).toEqual([
+      { workspace_id: 'w1', store_url: 'shop.example.jp', trade_name: 'Shop', industry: 'restaurant', municipality: 'Shibuya' },
+      { workspace_id: 'w2', store_url: 'shop.example.jp', trade_name: 'Shop', industry: 'restaurant', municipality: 'Shibuya' },
+    ]);
+    expect(old.prepare('SELECT trade_name, industry, municipality FROM stores').all()).toEqual([
+      { trade_name: null, industry: null, municipality: null },
+    ]);
+    old.close();
+  });
+
+  it('rejects an industry outside the closed set', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(MIGRATION);
+    db.exec(
+      "INSERT INTO workspaces (id, name, created_at) VALUES ('ws-1', 'W', '2026-12-10T09:00:00+09:00'); INSERT INTO stores (normalized_url) VALUES ('shop.example.jp');",
+    );
+    expect(() =>
+      db
+        .prepare("INSERT INTO workspace_store_profiles (workspace_id, store_url, trade_name, industry, municipality) VALUES ('ws-1', 'shop.example.jp', 'S', 'gym', 'X')")
+        .run(),
+    ).toThrow();
+    db.close();
+  });
+});
+
 describe('migrations/0007_weekly_retroactive.sql (requirements 9)', () => {
   it('keeps existing rows and gives them the epoch recorded_at, with no confirmation time', () => {
     const old = new DatabaseSync(':memory:');
@@ -485,7 +549,8 @@ describe('migrations/0001_init.sql: personal data (requirements 11.4)', () => {
 
 describe('SPEC/er.md (implemented schema)', () => {
   const spec = readFileSync(resolve(ROOT, 'SPEC/er.md'), 'utf8');
-  const diagram = spec.match(/```mermaid\n(erDiagram[\s\S]*?)```/)?.[1] ?? '';
+  // \r?\n: a Windows checkout (core.autocrlf) stores SPEC/er.md with CRLF line endings.
+  const diagram = spec.match(/```mermaid\r?\n(erDiagram[\s\S]*?)```/)?.[1] ?? '';
 
   it('contains a Mermaid erDiagram', () => {
     expect(diagram.length).toBeGreaterThan(0);
@@ -498,7 +563,7 @@ describe('SPEC/er.md (implemented schema)', () => {
 
   it('documents every column the migration creates', () => {
     for (const table of TABLES) {
-      const block = diagram.match(new RegExp(`^ {4}${table} \\{\\n([\\s\\S]*?)^ {4}\\}`, 'm'))?.[1] ?? '';
+      const block = diagram.match(new RegExp(`^ {4}${table} \\{\\r?\\n([\\s\\S]*?)^ {4}\\}`, 'm'))?.[1] ?? '';
       const documented = [...block.matchAll(/^ {8}\w+ (\w+)/gm)].map((m) => m[1]);
       expect(documented.sort(), table).toEqual(columnsOf(table).sort());
     }

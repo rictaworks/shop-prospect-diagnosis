@@ -31,10 +31,13 @@ VALUES ('dev-workspace', 'Sample Sender Co.', 'https://sender.example.com', 'htt
 -- the leads are upserted so that running this file again puts them back into their starting state.
 -- dev-lead-flow: Contacted, with a stored diagnosis (Discovery is the primary issue) so the meeting brief can be shown.
 -- dev-lead-stop: MeetingSet, to try "Stop contact" and the meeting-cancel notice.
-INSERT OR IGNORE INTO stores (normalized_url, trade_name, industry, municipality)
-VALUES ('flow-shop.example.jp', 'Flow Shop', 'hair_salon', 'Setagaya');
-INSERT OR IGNORE INTO stores (normalized_url, trade_name, industry, municipality)
-VALUES ('stop-shop.example.jp', 'Stop Shop', 'restaurant', 'Shibuya');
+INSERT OR IGNORE INTO stores (normalized_url) VALUES ('flow-shop.example.jp');
+INSERT OR IGNORE INTO stores (normalized_url) VALUES ('stop-shop.example.jp');
+-- Store details are kept per workspace (migration 0010), so the seed writes them for dev-workspace.
+INSERT OR IGNORE INTO workspace_store_profiles (workspace_id, store_url, trade_name, industry, municipality)
+VALUES ('dev-workspace', 'flow-shop.example.jp', 'Flow Shop', 'hair_salon', 'Setagaya');
+INSERT OR IGNORE INTO workspace_store_profiles (workspace_id, store_url, trade_name, industry, municipality)
+VALUES ('dev-workspace', 'stop-shop.example.jp', 'Stop Shop', 'restaurant', 'Shibuya');
 
 INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, next_due_on, dormant_count, optout_token_hash, recorded_at)
 VALUES ('dev-lead-flow', 'dev-workspace', 'flow-shop.example.jp', 'development-rep', 'Contacted', '2026-12-20', 0, 'dev-seed-hash-flow', '2026-12-01T00:00:00.000Z')

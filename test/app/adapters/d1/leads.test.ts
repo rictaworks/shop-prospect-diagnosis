@@ -9,7 +9,7 @@ import type { Diagnosis, ObservationSet } from '../../../../src/core/types';
 
 // Requirements 4 (observations, diagnosis), 5 (drafts), 6 (states), 7 (reply), 8 (meeting),
 // 10 (stop ledger), 9 (weekly report), 11.4 (no reply body, no personal data), 2 (isolation).
-const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0006_banned_phrases.sql', '0007_weekly_retroactive.sql', '0008_reply_manual_classification.sql', '0009_draft_ai_body.sql']
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0006_banned_phrases.sql', '0007_weekly_retroactive.sql', '0008_reply_manual_classification.sql', '0009_draft_ai_body.sql', '0010_workspace_store_profiles.sql']
   .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
   .join('\n');
 
@@ -104,7 +104,7 @@ beforeEach(async () => {
   await workspaces.upsertUser({ sub: 'sub-rep-2', displayName: 'Rep Two' });
   await workspaces.createWorkspace({ id: 'ws-1', name: 'One', createdAt: JST });
   await workspaces.createWorkspace({ id: 'ws-2', name: 'Two', createdAt: JST });
-  await stores.upsertStore({
+  await stores.upsertStore('ws-1', {
     normalizedUrl: STORE_URL,
     tradeName: 'Salon Example',
     industry: 'hair_salon',
@@ -126,18 +126,50 @@ afterEach(() => {
 
 describe('D1StoreRepository', () => {
   it('upserts a store identity and reads it back', async () => {
-    await stores.upsertStore({
+    await stores.upsertStore('ws-1', {
       normalizedUrl: STORE_URL,
       tradeName: 'Salon Renamed',
       industry: 'hair_salon',
       municipality: 'Sample City',
     });
-    expect(await stores.getStore(STORE_URL)).toEqual({
+    expect(await stores.getStore('ws-1', STORE_URL)).toEqual({
       normalizedUrl: STORE_URL,
       tradeName: 'Salon Renamed',
       industry: 'hair_salon',
       municipality: 'Sample City',
     });
+  });
+
+  // Issue #53: store details are per workspace. Another workspace's entry for the same URL is never returned.
+  it('returns each workspace its own details for the same store URL', async () => {
+    await stores.upsertStore('ws-2', {
+      normalizedUrl: STORE_URL,
+      tradeName: 'Other Name',
+      industry: 'restaurant',
+      municipality: 'Elsewhere',
+    });
+    expect(await stores.getStore('ws-1', STORE_URL)).toMatchObject({ tradeName: 'Salon Example', industry: 'hair_salon' });
+    expect(await stores.getStore('ws-2', STORE_URL)).toMatchObject({ tradeName: 'Other Name', industry: 'restaurant' });
+  });
+
+  it('returns null for a workspace that has no profile of the store', async () => {
+    expect(await stores.getStore('ws-2', STORE_URL)).toBeNull();
+  });
+
+  it('a later upsert in one workspace leaves another workspace profile unchanged', async () => {
+    await stores.upsertStore('ws-2', {
+      normalizedUrl: STORE_URL,
+      tradeName: 'Other Name',
+      industry: 'restaurant',
+      municipality: 'Elsewhere',
+    });
+    await stores.upsertStore('ws-1', {
+      normalizedUrl: STORE_URL,
+      tradeName: 'Salon Renamed',
+      industry: 'hair_salon',
+      municipality: 'Sample City',
+    });
+    expect(await stores.getStore('ws-2', STORE_URL)).toMatchObject({ tradeName: 'Other Name' });
   });
 });
 
