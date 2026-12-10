@@ -16,6 +16,7 @@ import {
   optOutUrlFor,
 } from '../../core/draft-text';
 import {
+  addCalendarDays,
   type ContactHistory,
   LeadTransitionError,
   toJstCalendarDate,
@@ -27,6 +28,7 @@ import type { AiFailureKind, ByokCredential, MessageDrafter } from '../../core/p
 import {
   DRAFT_CHANNELS,
   type BannedPhraseCategory,
+  type CalendarDate,
   type DraftChannel,
   type ValidationResult,
   type Violation,
@@ -40,6 +42,7 @@ import type { AuthEnvironment } from '../auth/bindings';
 import { isSameOriginRequest } from '../auth/csrf';
 import { requireSession } from '../auth/session';
 import { draftWithVerification } from './ai-draft';
+import { guardRepAction, pageFailure, transitionFailure } from './lead-flow';
 import { DRAFTS_CONFIG } from '../drafts/config';
 import {
   assessDrafting,
@@ -570,5 +573,64 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
     return c.redirect(`/workspaces/${access.workspace.id}/leads/${access.lead.id}?draft=reengaged#draft`, 303);
   });
 
+  // First contact by phone or visit (4.6, issue 55). No message is written: the Rep records the day only, and the lead
+  // moves to Contacted. The store must be usable by phone or visit (eligible) and its diagnosis must be stored and valid.
+  router.post('/workspaces/:id/leads/:leadId/contact/phone-visit', session, async (c) => {
+    const guarded = await guardRepAction(c, (shell) => pageFailure(c, shell));
+    if (guarded instanceof Response) return guarded;
+    const { access, workspaceId } = guarded;
+    const failure = pageFailure(c, guarded.shell);
+    const contactedOn = parseCalendarDay((await c.req.parseBody()).date);
+    if (contactedOn === null) return failure('badRequest');
+
+    const now = nowJst(deps);
+    const db = c.env.DB as unknown as D1Like;
+    const context = await loadContext(db, workspaceId, access.lead);
+    const { evaluation, channels } = evaluateStored(access, context, now);
+    const phoneUsable = channels.channels.some((entry) => entry.channel === 'phone_visit' && entry.available);
+    if (!phoneUsable || evaluation.diagnosis === null || evaluation.diagnosis.status === 'expired') return failure('conflict');
+
+    let result: ReturnType<typeof transitionLead>;
+    try {
+      result = transitionLead(
+        access.lead,
+        { type: 'phone_visit_contacted', contactedOn },
+        {
+          now,
+          rules: RULES,
+          draft: { diagnosisValidUntil: evaluation.diagnosis.diagnosis.validUntil, invalidated: false },
+        },
+      );
+    } catch (error) {
+      return transitionFailure(error, failure);
+    }
+    // One batch: the lead move and the contact event are written together, or neither is (a stale state is refused).
+    const recorded = await new D1LeadRepository(db).recordPhoneVisitContact(workspaceId, access.lead.id, {
+      expectedState: access.lead.state,
+      eventId: crypto.randomUUID(),
+      occurredOn: contactedOn,
+      status: {
+        state: result.lead.state,
+        lockUntil: result.lead.lockUntil,
+        nextDueOn: result.lead.nextDueOn,
+        dormantCount: result.lead.dormantCount,
+      },
+    });
+    if (!recorded) return failure('conflict');
+    return c.redirect(`/workspaces/${workspaceId}/leads/${access.lead.id}#meeting-heading`, 303);
+  });
+
   return router;
+}
+
+const CALENDAR_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A real YYYY-MM-DD calendar day from the form, or null. */
+function parseCalendarDay(value: unknown): CalendarDate | null {
+  if (typeof value !== 'string' || !CALENDAR_DAY.test(value)) return null;
+  try {
+    return addCalendarDays(value, 0) === value ? value : null;
+  } catch {
+    return null;
+  }
 }

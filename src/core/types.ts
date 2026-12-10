@@ -369,6 +369,7 @@ export const LEAD_EVENT_TYPES = [
   'meeting_held',
   'meeting_outcome',
   'no_progress_lost',
+  'phone_visit_contacted',
 ] as const;
 export type LeadEventType = (typeof LEAD_EVENT_TYPES)[number];
 
@@ -390,7 +391,9 @@ export type LeadEvent =
   | { readonly type: 'meeting_scheduled'; readonly scheduledOn: CalendarDate }
   | { readonly type: 'meeting_held' }
   | { readonly type: 'meeting_outcome'; readonly outcome: MeetingOutcome }
-  | { readonly type: 'no_progress_lost'; readonly reason: LostReason };
+  | { readonly type: 'no_progress_lost'; readonly reason: LostReason }
+  /** First contact made by phone or visit (4.6): no written draft, so no draft validation comes before it. */
+  | { readonly type: 'phone_visit_contacted'; readonly contactedOn: CalendarDate };
 
 export const OPT_OUT_SOURCES = ['opt_out_page', 'reply_classification'] as const;
 export type OptOutSource = (typeof OPT_OUT_SOURCES)[number];

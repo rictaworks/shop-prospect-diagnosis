@@ -106,7 +106,12 @@ export async function renderLowerHalf(input: LowerHalfInput): Promise<Child> {
           brief={brief}
           showBrief={showBrief}
           meetings={meetings}
-          paths={{ schedule: `${base}/meeting/schedule`, held: `${base}/meeting/held`, outcome: `${base}/meeting/outcome` }}
+          paths={{
+            schedule: `${base}/meeting/schedule`,
+            held: `${base}/meeting/held`,
+            outcome: `${base}/meeting/outcome`,
+            contact: `${base}/contact/phone-visit`,
+          }}
         />
       </div>
       {canAct && REPLY_NEEDS_SCRIPT.includes(lead.state) ? <script defer src="/assets/byok-client.js"></script> : null}

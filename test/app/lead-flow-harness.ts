@@ -3,9 +3,10 @@ import type { Hono } from 'hono';
 import { createSessionToken } from '../../src/app/auth/session';
 import type { AppEnvironment } from '../../src/app/env';
 import { createLeadDetailRoutes } from '../../src/app/routes/lead-detail';
+import { createLeadDraftRoutes } from '../../src/app/routes/lead-draft';
 import { createLeadMeetingRoutes } from '../../src/app/routes/lead-meeting';
 import { createLeadReplyRoutes } from '../../src/app/routes/lead-reply';
-import type { ReplyClassifier } from '../../src/core/ports';
+import type { MessageDrafter, ReplyClassifier } from '../../src/core/ports';
 import {
   ORIGIN,
   SESSION_COOKIE,
@@ -48,6 +49,11 @@ export interface SeedOptions {
 
 const UNUSED_CLASSIFIER: ReplyClassifier = {
   classify: () => Promise.reject(new Error('classifier must not be called')),
+};
+
+// The phone or visit route is on the draft router, which never calls a drafter on that path.
+const UNUSED_DRAFTER: MessageDrafter = {
+  draft: () => Promise.reject(new Error('drafter must not be called')),
 };
 
 export function createFixture(): Fixture {
@@ -119,6 +125,7 @@ export function createFixture(): Fixture {
       built.route('/', createLeadDetailRoutes(deps));
       built.route('/', createLeadReplyRoutes(deps, classifier));
       built.route('/', createLeadMeetingRoutes(deps));
+      built.route('/', createLeadDraftRoutes(deps, { drafter: UNUSED_DRAFTER }));
       return built;
     },
   };
