@@ -50,5 +50,9 @@
   },
   "optOut": {
     "tokenMinBytes": 16
+  },
+  "weeklyReport": {
+    "summaryMinSentences": 3,
+    "summaryMaxSentences": 5
   }
 }
