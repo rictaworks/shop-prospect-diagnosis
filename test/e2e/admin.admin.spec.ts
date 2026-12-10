@@ -11,7 +11,7 @@ test('the stop audit shows totals by source and the daily table, and never a sto
   await expect(page.getByRole('heading', { name: 'Entries by day (JST)' })).toBeVisible();
   const total = async (source: string): Promise<number> =>
     Number(await page.getByRole('row').filter({ hasText: source }).first().getByRole('cell').nth(1).innerText());
-  expect(await total('Stop request page')).toBeGreaterThan(0);
+  expect(await total('Stop contact page')).toBeGreaterThan(0);
   expect(await total('Reply classification')).toBeGreaterThan(0);
   await expect(page.getByText('Read-only console.')).toBeVisible();
   const html = await page.content();

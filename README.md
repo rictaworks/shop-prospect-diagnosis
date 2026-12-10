@@ -8,7 +8,7 @@ Status: under development. Nothing is deployed yet; the sections below list only
 
 With `APP_ENV=development` (set in `.dev.vars` for `wrangler dev`) every request is treated as signed in as a fixed development user, so no Google account is needed and `/login` redirects to `/workspaces`. By default this is the Owner ("Development user"). Production (`APP_ENV=production`) has no such shortcut: only a valid signed session cookie from Google sign-in authenticates a visitor, and `DEV_AUTH_AS` is ignored there.
 
-To test Rep-only pages (shop registration, diagnosis, drafting, reply classification, weekly report confirmation) as the fixed Rep ("Development rep"):
+To test Rep-only pages (shop registration, diagnosis, drafting, reply classification, weekly report confirmation) as the fixed Rep ("Development sales rep"):
 
 1. Put these lines in `.dev.vars` (not committed): `APP_ENV=development` and `DEV_AUTH_AS=rep`. Allowed values are `owner` (default) and `rep`; any other value makes every request fail with an error.
 2. Create the local database tables and the sample data (one workspace with the development Owner and Rep as members, a sample service definition and sender info). The seed is safe to run repeatedly:
@@ -19,6 +19,7 @@ npm run dev:seed
 ```
 
 3. Start `npx wrangler dev`, open `/workspaces` and enter "Development workspace". Change `DEV_AUTH_AS` and restart `wrangler dev` to switch between Owner and Rep.
+4. To open the read-only admin console in development, run `npx wrangler dev -c wrangler.admin.toml --port 8788 --var APP_ENV:development` in a second terminal (after steps 1 and 2) and open `http://localhost:8788/stops`.
 
 ## Pages
 

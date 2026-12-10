@@ -11,7 +11,7 @@ test.describe('workspaces and members', () => {
     await page.getByRole('link', { name: 'Development workspace' }).first().click();
     await expect(page.getByText('Your role: Owner')).toBeVisible();
     await page.goto(`${WORKSPACE_PATH}/members`);
-    await expect(page.getByRole('row', { name: /Development rep.*Sales rep/ })).toBeVisible();
+    await expect(page.getByRole('row', { name: /Development sales rep.*Sales rep/ })).toBeVisible();
     await expect(page.getByRole('row', { name: /Development user.*Owner/ })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Remove' })).toHaveCount(1);
   });
@@ -92,7 +92,7 @@ test.describe('leads, dashboard and weekly report', () => {
     await page.goto(`${WORKSPACE_PATH}/leads`);
     await expect(page.getByText('Showing all leads in this workspace.')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Register store' })).toHaveCount(0);
-    await expect(page.getByRole('row').filter({ hasText: 'Development rep' }).first()).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: 'Development sales rep' }).first()).toBeVisible();
 
     const denied = await page.goto(`${WORKSPACE_PATH}/leads/new`);
     expect(denied?.status()).toBe(403);
@@ -100,7 +100,7 @@ test.describe('leads, dashboard and weekly report', () => {
 
     await page.goto(`${WORKSPACE_PATH}/leads`);
     await page.getByRole('link', { name: /Flow|Detail|Filter/ }).first().click();
-    await expect(page.getByText('View only. The assigned rep can change observations before first contact.')).toBeVisible();
+    await expect(page.getByText('View only. The assigned Sales rep can change observations before first contact.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save and diagnose' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Draft with Gemini' })).toHaveCount(0);
   });
@@ -114,7 +114,7 @@ test.describe('leads, dashboard and weekly report', () => {
 
   test('the Owner reads confirmed reports only and never a draft', async ({ page, global }) => {
     await page.goto(`${WORKSPACE_PATH}/weekly-report`);
-    await expect(page.getByText('Confirmed weekly reports of your sales reps. Drafts are not shown.')).toBeVisible();
+    await expect(page.getByText('Confirmed weekly reports of your Sales reps. Drafts are not shown.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Confirm report' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Generate summary' })).toHaveCount(0);
     const view = page.getByRole('link', { name: 'View report' }).first();

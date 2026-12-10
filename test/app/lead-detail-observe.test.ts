@@ -474,7 +474,7 @@ describe('lead detail rendering (requirements 4.6, 11.5)', () => {
     const leadId = seedLead();
     await post(observationsPath(leadId), REP_A, formFor({ M1: 'third_party_only', M3: 'yes' }));
     const html = await (await get(detailPath(leadId), REP_A)).text();
-    expect(html).toContain(en['leads.detail.channel.reason.mail_source_not_store_site']);
+    expect(html).toContain(en['leads.detail.channel.reason.mail_source_not_store_site'].replace(/'/g, '&#39;'));
     expect(html).toContain(en['leads.detail.channel.phone_visit']);
   });
 

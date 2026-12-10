@@ -5,7 +5,7 @@
 -- Subs and display names match config/auth.json (devUsers) and src/app/i18n/en.json.
 
 INSERT OR IGNORE INTO users (sub, display_name) VALUES ('development-user', 'Development user');
-INSERT OR IGNORE INTO users (sub, display_name) VALUES ('development-rep', 'Development rep');
+INSERT OR IGNORE INTO users (sub, display_name) VALUES ('development-rep', 'Development sales rep');
 
 INSERT OR IGNORE INTO workspaces (id, name, created_at)
 VALUES ('dev-workspace', 'Development workspace', '2026-01-01T00:00:00+09:00');

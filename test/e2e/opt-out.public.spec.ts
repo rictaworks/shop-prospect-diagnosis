@@ -94,7 +94,7 @@ test('a valid stop request stops the lead, goes on the stop list, is idempotent,
 
   await page.goto(leadPath);
   await expect(stateBadge(page)).toHaveText('Stopped');
-  await expect(page.getByText('Stopped by the store from the stop page').first()).toBeVisible();
+  await expect(page.getByText('Stopped by the Store from the stop page').first()).toBeVisible();
 
   // The store is on the stop list: no rep can register it again.
   await page.goto(`${WORKSPACE_PATH}/leads/new`);

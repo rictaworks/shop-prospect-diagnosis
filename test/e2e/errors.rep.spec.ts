@@ -30,7 +30,7 @@ test.describe('registration input', () => {
     await page.locator('#tradeName').fill('Bad input');
     await page.locator('#municipality').fill('Setagaya');
     await page.getByRole('button', { name: 'Register store' }).click();
-    await expect(page.getByText('Enter the store website URL or its Google Maps URL.')).toBeVisible();
+    await expect(page.getByText('The store URL is missing. Enter the store website URL or its Google Maps URL.')).toBeVisible();
 
     await page.locator('#ownSiteUrl').fill('ftp://bad.example.jp/');
     await page.locator('#tradeName').fill('Bad input');
@@ -88,7 +88,7 @@ test.describe('eligibility and fit', () => {
     await expect(page.getByText('The store page says it does not accept solicitation.')).toBeVisible();
     await expect(page.getByText('A diagnosis is made only for eligible stores.')).toBeVisible();
     await expect(page.getByText('Channels are shown only for eligible stores.')).toBeVisible();
-    await expect(page.getByText('A message can be written only for an eligible store.')).toBeVisible();
+    await expect(page.getByText('A message can be written only for an eligible Store.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Draft with Gemini' })).toHaveCount(0);
     await page.goto(path);
     await expect(stateBadge(page)).toHaveText('Excluded');
@@ -97,7 +97,7 @@ test.describe('eligibility and fit', () => {
   test('E2 yes excludes as closed; E3 yes is routed to head office', async ({ page, global }) => {
     await observeExcluded(page, `Closed ${ID}`, `closed${ID}.example.jp`, { E1: 'no', E2: 'yes', E3: 'no' });
     await expect(stateBadge(page)).toHaveText('Excluded');
-    await expect(page.getByText('The store is closed or on long-term leave.')).toBeVisible();
+    await expect(page.getByText('The Store is closed or on long-term leave.')).toBeVisible();
     await observeExcluded(page, `Chain ${ID}`, `chain${ID}.example.jp`, { E1: 'no', E2: 'no', E3: 'yes' });
     await expect(stateBadge(page)).toHaveText('HQ route');
   });
@@ -107,8 +107,8 @@ test.describe('eligibility and fit', () => {
       E1: 'no', E2: 'no', E3: 'no', M2: 'yes', D1: 'yes', D2: '20', D3: 'yes',
     });
     await expect(stateBadge(page)).toHaveText('Not a fit');
-    await expect(page.getByText('The main issue is too small to act on.')).toBeVisible();
-    await expect(page.getByText('The main issue does not fit your service, so no message is written.')).toBeVisible();
+    await expect(page.getByText('The primary issue is too small to act on.')).toBeVisible();
+    await expect(page.getByText('The Primary issue does not fit your service, so no message is written.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Write by hand' })).toHaveCount(0);
   });
 
@@ -124,7 +124,7 @@ test.describe('eligibility and fit', () => {
     await fillObservations(page, `https://${host}/`, { E1: 'no', E2: 'no', E3: 'no', M1: 'store_site', D1: 'no', D2: '6', D3: 'yes' }, dayFromNowJst(-45));
     await saveObservations(page);
     await expect(page.getByText('This diagnosis has expired. Observe the store again to diagnose it.')).toBeVisible();
-    await expect(page.getByText('The diagnosis has expired. Observe the store again before writing a message.')).toBeVisible();
+    await expect(page.getByText('The Diagnosis has expired. Observe the Store again before writing a message.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Write by hand' })).toHaveCount(0);
   });
 });
@@ -142,7 +142,7 @@ test.describe('stop ledger', () => {
     await page.getByRole('button', { name: 'Stop contact' }).first().click();
     await expect(page.getByText('Contact with this store was stopped and the store is on the stop list.').first()).toBeVisible();
     await expect(stateBadge(page)).toHaveText('Stopped');
-    await expect(page.getByText('Contact stopped by the rep').first()).toBeVisible();
+    await expect(page.getByText('Contact stopped by the Sales rep').first()).toBeVisible();
 
     // No draft can be written for a stopped store.
     await page.goto(path);

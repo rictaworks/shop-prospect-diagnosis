@@ -51,7 +51,7 @@ test('the Rep opens a lead from the list, saves observations and sees the judgem
   await page.locator('#date-E1').fill(todayJst());
   await page.getByRole('button', { name: 'Save and diagnose' }).click();
 
-  await expect(page.getByText('Observations saved and judged.')).toBeVisible();
+  await expect(page.getByText('Observations saved and diagnosed.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Eligibility' }).first()).toBeVisible();
   await expect(page.locator('#url-E1')).toHaveValue(`https://${host}/about`);
   // Items left unconfirmed stay unconfirmed: the lead is held for confirmation, not judged as No.
@@ -67,5 +67,5 @@ test('an observation with a URL outside store, maps, booking and social pages is
   await expect(page.getByRole('alert')).toContainText('could not be saved');
   // The form is shown again on the same page (the POST address), with the errors; nothing was saved.
   await expect(page).toHaveURL(new RegExp(`${leadUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(/observations)?$`));
-  await expect(page.getByText('Observations saved and judged.')).toHaveCount(0);
+  await expect(page.getByText('Observations saved and diagnosed.')).toHaveCount(0);
 });

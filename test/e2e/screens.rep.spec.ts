@@ -8,10 +8,10 @@ test.describe('sign-in and workspaces', () => {
   test('/login in development goes straight to the workspaces as the development Rep; nothing is offered but dev-only shortcuts are absent', async ({ page, global }) => {
     await page.goto('/login');
     await expect(page).toHaveURL(/\/workspaces$/);
-    await expect(page.getByText('Development rep').first()).toBeVisible();
+    await expect(page.getByText('Development sales rep').first()).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Workspaces' })).toBeVisible();
     await expect(page.getByText('Development workspace')).toBeVisible();
-    await expect(page.getByText('Sales rep')).toBeVisible();
+    await expect(page.getByText('Sales rep', { exact: true })).toBeVisible();
   });
 
   test('creating a workspace makes the creator its Owner; an empty name is refused', async ({ page, global }) => {

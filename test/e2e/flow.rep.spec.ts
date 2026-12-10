@@ -38,7 +38,7 @@ test('an unconfirmed eligibility item keeps the lead On hold (unconfirmed is nev
   await page.goto(leadPath);
   await fillObservations(page, EVIDENCE, { E1: 'no', E2: 'no', E3: 'unconfirmed' });
   await saveObservations(page);
-  await expect(page.getByText('Observations saved and judged.')).toBeVisible();
+  await expect(page.getByText('Observations saved and diagnosed.')).toBeVisible();
   await expect(page.getByText('Confirm these items to continue:')).toBeVisible();
   await expect(page.getByText('E3 Chain or franchise store').last()).toBeVisible();
   await expect(stateBadge(page)).toHaveText('On hold');
@@ -51,7 +51,7 @@ test('confirming everything makes it eligible, diagnosed (Discovery high, fits) 
   await saveObservations(page);
   const eligibility = page.locator('.status-eligible');
   await expect(eligibility).toHaveText('Eligible');
-  await expect(page.getByText('The main issue fits this service.')).toBeVisible();
+  await expect(page.getByText('The primary issue fits this service.')).toBeVisible();
   await expect(page.getByText('Valid until')).toBeVisible();
   const channels = page.getByRole('heading', { name: 'Available channels' }).locator('xpath=ancestor::section');
   await expect(channels).toContainText('Email');
