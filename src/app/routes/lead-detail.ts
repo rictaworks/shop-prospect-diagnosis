@@ -37,6 +37,8 @@ import { D1WorkspaceRepository } from '../adapters/d1/workspaces';
 import { htmlDocument } from '../views/render';
 import { LeadDetailPage } from '../views/lead-detail/page';
 import { renderLowerHalf } from './lead-lower-half';
+import { DRAFT_NOTICES, type DraftNotice } from '../views/lead-detail/draft';
+import { buildDraftPanel } from './lead-draft-panel';
 import { errorResponse, LEADS_CONFIG } from './leads';
 import { type AuthDeps, currentUser, nowJst, nowSeconds, repositoryFor, shellOf } from './shared';
 
@@ -45,7 +47,7 @@ const RULES: Rules = loadRules(rawRules);
 const EDITABLE_STATES: readonly LeadState[] = ['Candidate', 'OnHold', 'NotFit'];
 const WHOLE_NUMBER = /^\d+$/;
 
-interface LeadContext {
+export interface LeadContext {
   readonly observations: ObservationSet;
   readonly storeLeads: readonly Lead[];
   readonly stopped: boolean;
@@ -69,7 +71,7 @@ function evidencePolicyOf(storeUrl: string): EvidencePolicy {
 }
 
 /** Reads everything the evaluation needs. All reads are scoped to the workspace. */
-async function loadContext(db: D1Like, workspaceId: string, lead: Lead): Promise<LeadContext> {
+export async function loadContext(db: D1Like, workspaceId: string, lead: Lead): Promise<LeadContext> {
   const repo = new D1LeadRepository(db);
   const observations = await repo.getObservations(workspaceId, lead.id);
   if (observations === null) throw new Error('LEAD_NOT_IN_WORKSPACE');
@@ -122,11 +124,14 @@ interface PageArgs {
   readonly openedAt: number;
   /** Lower half (reply, meeting brief and record), rendered by lead-lower-half. */
   readonly lower: Child;
+  /** Result of the last draft action, shown above the draft area. */
+  readonly draftNotice?: DraftNotice | null;
+  /** Overrides the status (a refused draft action renders the page with 422). */
+  readonly status?: 200 | 400 | 422;
 }
 
-/** Renders the detail page for the stored lead state and the given observation values. */
-function renderPage(c: Context<AuthEnvironment>, shell: ReturnType<typeof shellOf>, args: PageArgs) {
-  const { access, context, now, saved, values, errors, openedAt, lower } = args;
+/** Judges the lead against its stored observations, and lists the usable channels (F1 to F3). */
+export function evaluateStored(access: Access, context: LeadContext, now: string) {
   const { lead, store } = access;
   const today = toJstCalendarDate(now);
   const evaluation = evaluateLead({
@@ -146,10 +151,37 @@ function renderPage(c: Context<AuthEnvironment>, shell: ReturnType<typeof shellO
     sender: context.sender,
     contactedBefore: context.contactedBefore,
   });
+  return { evaluation, channels };
+}
+
+/** Renders the detail page for the stored lead state and the given observation values. */
+export async function renderPage(c: Context<AuthEnvironment>, shell: ReturnType<typeof shellOf>, args: PageArgs) {
+  const { access, context, now, saved, values, errors, openedAt, lower } = args;
+  const { lead, store } = access;
+  const { evaluation, channels } = evaluateStored(access, context, now);
+  const draft = await buildDraftPanel({
+    db: c.env.DB as unknown as D1Like,
+    shell,
+    basePath: `/workspaces/${access.workspace.id}/leads/${lead.id}`,
+    role: access.role,
+    workspaceId: access.workspace.id,
+    lead,
+    store,
+    observations: context.observations,
+    sender: context.sender,
+    eligibility: evaluation.eligibility,
+    diagnosis: evaluation.diagnosis,
+    channels,
+    appBaseUrl: c.env.APP_BASE_URL,
+    appEnv: c.get('appEnv'),
+    requestUrl: c.req.url,
+    notice: args.draftNotice ?? null,
+    now,
+  });
   const readOnly = access.role !== 'Rep' || !EDITABLE_STATES.includes(lead.state);
   return htmlDocument(
     c,
-    errors.length > 0 ? 400 : 200,
+    args.status ?? (errors.length > 0 ? 400 : 200),
     LeadDetailPage({
       shell,
       workspace: access.workspace,
@@ -167,9 +199,14 @@ function renderPage(c: Context<AuthEnvironment>, shell: ReturnType<typeof shellO
       eligibility: evaluation.eligibility,
       diagnosis: evaluation.diagnosis,
       channels,
+      draft,
       lower,
     }),
   );
+}
+
+function draftNoticeOf(raw: string | undefined): DraftNotice | null {
+  return DRAFT_NOTICES.find((notice) => notice === raw) ?? null;
 }
 
 export function createLeadDetailRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
@@ -201,6 +238,7 @@ export function createLeadDetailRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
         today: toJstCalendarDate(nowJst(deps)),
         notice: c.req.query('notice'),
       }),
+      draftNotice: draftNoticeOf(c.req.query('draft')),
     });
   });
 

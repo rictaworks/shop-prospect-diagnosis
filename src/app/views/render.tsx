@@ -33,7 +33,7 @@ export type Shell = {
   analyticsToken?: string | undefined;
 };
 
-export type PageStatus = 200 | 400 | 403 | 404 | 409 | 500;
+export type PageStatus = 200 | 400 | 403 | 404 | 409 | 422 | 500;
 
 export const PageStyles: FC<{ nonce?: string | undefined }> = ({ nonce }) => (
   <style nonce={nonce} dangerouslySetInnerHTML={{ __html: PAGE_STYLES }} />

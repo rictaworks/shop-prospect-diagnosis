@@ -16,6 +16,7 @@ const MIGRATION = [
   '0006_banned_phrases.sql',
   '0007_weekly_retroactive.sql',
   '0008_reply_manual_classification.sql',
+  '0009_draft_ai_body.sql',
 ]
   .map((name) => readFileSync(resolve(ROOT, 'migrations', name), 'utf8'))
   .join('\n');

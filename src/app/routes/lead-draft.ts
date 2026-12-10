@@ -1,0 +1,561 @@
+// Lead detail, message drafting (requirements 4.5, 5, 6.1, 6.2, 10, 11.3, 11.6). A Rep writes a first message for an
+// own lead with Gemini (BYOK) or by hand, sees the F5 result, and records that the message was sent. The app never
+// sends anything. Every route checks membership first (non-member: 404); a Rep acts only on own leads, an Owner
+// reads them; every POST checks the same-origin header. Validation runs on the server on every save and on
+// "mark as sent", and a sent draft is immutable.
+import type { Context } from 'hono';
+import { Hono } from 'hono';
+import rawRules from '../../../config/rules.json';
+import { type Rules, loadRules } from '../../core/config';
+import {
+  editRatio,
+  ensureFixedElements,
+  recoverOptOutToken,
+  fixedAddresseeBody,
+  manualSkeleton,
+  optOutUrlFor,
+} from '../../core/draft-text';
+import {
+  type ContactHistory,
+  LeadTransitionError,
+  toJstCalendarDate,
+  transitionLead,
+} from '../../core/lead-state';
+import { observationSetToInput } from '../../core/observation-input';
+import { generateOptOutToken, hashOptOutToken } from '../../core/opt-out';
+import type { AiFailureKind, ByokCredential, MessageDrafter } from '../../core/ports';
+import {
+  DRAFT_CHANNELS,
+  type BannedPhraseCategory,
+  type DraftChannel,
+  type ValidationResult,
+  type Violation,
+} from '../../core/types';
+import type { DraftAttempt } from '../adapters/gemini';
+import type { D1Like } from '../adapters/d1/database';
+import { type ContactEventRecord, D1LeadRepository, type StoredDraft } from '../adapters/d1/leads';
+import { recordMetricEvent } from '../adapters/d1/metrics';
+import { D1SettingsRepository } from '../adapters/d1/settings';
+import type { AuthEnvironment } from '../auth/bindings';
+import { isSameOriginRequest } from '../auth/csrf';
+import { requireSession } from '../auth/session';
+import { draftWithVerification } from './ai-draft';
+import { DRAFTS_CONFIG } from '../drafts/config';
+import {
+  assessDrafting,
+  DEFAULT_BANNED_PHRASES,
+  type DraftAssessment,
+  mergeBannedPhrases,
+  resolveBaseUrl,
+  validateStoredText,
+} from '../drafts/support';
+import { SUMMARY_KEY_HEADER, SUMMARY_MODEL_HEADER } from '../static/byok-client';
+import { renderLowerHalf } from './lead-lower-half';
+import { errorResponse } from './leads';
+import {
+  type Access,
+  evaluateStored,
+  type LeadContext,
+  loadContext,
+  renderPage,
+  resolveAccess,
+} from './lead-detail';
+import { type AuthDeps, currentUser, nowJst, nowSeconds, shellOf } from './shared';
+
+const RULES: Rules = loadRules(rawRules);
+const READY_STATE = 'Ready';
+
+export interface LeadDraftOptions {
+  /** The Gemini adapter in production; a fake in tests. No other drafter exists: failures stop, they are not rerouted. */
+  readonly drafter: MessageDrafter;
+}
+
+type Failure = Response | Promise<Response>;
+interface Prepared {
+  readonly access: Access;
+  readonly db: D1Like;
+  readonly repo: D1LeadRepository;
+  readonly context: LeadContext;
+  readonly assessment: DraftAssessment;
+  readonly now: string;
+  readonly today: string;
+  readonly baseUrl: string;
+  /** The newest message already marked as sent: its stop token is reused by every later message. */
+  readonly lastSent: StoredDraft | null;
+  readonly addressee: string;
+  readonly bannedPhrases: ReturnType<typeof mergeBannedPhrases>;
+}
+
+/** Violation kinds as measurement events (11.6). Only the closed rule and category are recorded, never text. */
+async function recordViolations(
+  db: D1Like,
+  workspaceId: string,
+  leadId: string,
+  now: string,
+  validation: ValidationResult,
+): Promise<void> {
+  if (validation.sendable) return;
+  for (const violation of validation.violations) {
+    const category: BannedPhraseCategory | undefined = violation.bannedCategory;
+    await recordMetricEvent(db, {
+      id: crypto.randomUUID(),
+      workspaceId,
+      leadId,
+      event: {
+        name: 'draft_violation',
+        payload: category === undefined ? { rule: violation.rule } : { rule: violation.rule, bannedCategory: category },
+      },
+      occurredAt: now,
+    });
+  }
+}
+
+/** The F5 result for a draft that failed its checks twice: always at least one violation. */
+function failedValidation(violations: readonly Violation[]): ValidationResult {
+  const [first, ...rest] = violations;
+  if (first === undefined) throw new Error('DRAFT_WITHOUT_VIOLATION');
+  return { sendable: false, violations: [first, ...rest] };
+}
+
+/** The send history of the current contact round: the newest first message and the follow-ups after it. */
+function historyOf(events: readonly ContactEventRecord[]): ContactHistory {
+  const initial = events.filter((event) => event.kind === 'sent_initial').at(-1) ?? null;
+  const followUps =
+    initial === null
+      ? []
+      : events.filter((event) => event.kind === 'sent_follow_up' && event.occurredOn >= initial.occurredOn);
+  return {
+    initialChannel: (initial?.channel ?? null) as ContactHistory['initialChannel'],
+    initialSentOn: initial?.occurredOn ?? null,
+    followUp1SentOn: followUps[0]?.occurredOn ?? null,
+    otherFollowUpChannelAvailable: true,
+  };
+}
+
+export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions): Hono<AuthEnvironment> {
+  const router = new Hono<AuthEnvironment>();
+  const session = requireSession(deps);
+
+  /**
+   * Everything a draft action needs, after the guards: Rep on an own lead (Owner: 403, anything else: 404), the
+   * evaluation of the stored observations, and whether a message may be written now. Returns a response on refusal.
+   */
+  async function prepare(
+    c: Context<AuthEnvironment>,
+    json: boolean,
+  ): Promise<{ prepared: Prepared } | { refusal: Failure }> {
+    const user = currentUser(c);
+    const shell = shellOf(c, user);
+    const refuse = (status: 403 | 404, kind: 'forbidden' | 'notFound'): { refusal: Failure } => ({
+      refusal: json ? c.json({ status: kind === 'forbidden' ? 'forbidden' : 'not_found' }, status) : errorResponse(c, shell, kind),
+    });
+    if (!isSameOriginRequest(c.req.raw)) return refuse(403, 'forbidden');
+    const access = await resolveAccess(c, c.req.param('id') ?? '', c.req.param('leadId') ?? '', user.sub);
+    if (access === null) return refuse(404, 'notFound');
+    if (access.role !== 'Rep') return refuse(403, 'forbidden');
+
+    const db = c.env.DB as unknown as D1Like;
+    const repo = new D1LeadRepository(db);
+    const context = await loadContext(db, access.workspace.id, access.lead);
+    const now = nowJst(deps);
+    const { evaluation, channels } = evaluateStored(access, context, now);
+    const sent = await repo.latestSentDraft(access.workspace.id, access.lead.id);
+    const assessment = assessDrafting({
+      state: access.lead.state,
+      today: toJstCalendarDate(now),
+      nextDueOn: access.lead.nextDueOn,
+      eligibility: evaluation.eligibility,
+      diagnosis: evaluation.diagnosis,
+      channels,
+      sender: context.sender,
+    });
+    const custom = await new D1SettingsRepository(db).listCustomBannedPhrases(access.workspace.id);
+    return {
+      prepared: {
+        access,
+        db,
+        repo,
+        context,
+        assessment,
+        now,
+        today: toJstCalendarDate(now),
+        // Resolved last among the reads and before any write: a missing production base URL is an explicit error.
+        baseUrl: resolveBaseUrl(c.env.APP_BASE_URL, c.get('appEnv'), c.req.url),
+        lastSent: sent,
+        addressee: RULES.fixedElements.addresseeFormat.split('{tradeName}').join(access.store.tradeName),
+        bannedPhrases: mergeBannedPhrases(DEFAULT_BANNED_PHRASES, custom),
+      },
+    };
+  }
+
+  /**
+   * The stop token for a new message. A lead that never sent anything gets a fresh one (its hash replaces the old
+   * one). After a send the token is taken back from the sent text, found by its stored hash, so the link already
+   * delivered keeps working and no second raw copy is kept. Null when it cannot be found.
+   */
+  async function stopToken(p: Prepared): Promise<{ token: string; newHash: string | null } | null> {
+    if (p.lastSent === null) {
+      const token = generateOptOutToken(RULES, (length) => crypto.getRandomValues(new Uint8Array(length)));
+      return { token, newHash: await hashOptOutToken(token) };
+    }
+    const stored = await p.repo.getOptOutTokenHash(p.access.workspace.id, p.access.lead.id);
+    const token = stored === null ? null : await recoverOptOutToken(p.lastSent.result.body, RULES, stored, hashOptOutToken);
+    return token === null ? null : { token, newHash: null };
+  }
+
+  function blocked(c: Context<AuthEnvironment>, json: boolean, reason: string): Failure {
+    if (json) return c.json({ status: 'blocked', reason }, 409);
+    return errorResponse(c, shellOf(c, currentUser(c)), 'conflict');
+  }
+
+  /** Moves a Candidate to Ready once a valid draft exists (6.1). */
+  async function markReady(p: Prepared): Promise<void> {
+    if (p.access.lead.state !== 'Candidate' || !p.assessment.ok) return;
+    const result = transitionLead(
+      p.access.lead,
+      { type: 'draft_validated' },
+      {
+        now: p.now,
+        rules: RULES,
+        draft: { diagnosisValidUntil: p.assessment.diagnosis.validUntil, invalidated: false },
+      },
+    );
+    await p.repo.updateLeadStatus(p.access.workspace.id, p.access.lead.id, {
+      state: result.lead.state,
+      lockUntil: result.lead.lockUntil,
+      nextDueOn: result.lead.nextDueOn,
+      dormantCount: result.lead.dormantCount,
+    });
+  }
+
+  /** The editable draft of this lead, or a refusal: 404 when it is not this lead's, 409 when sent or voided. */
+  async function openDraft(
+    c: Context<AuthEnvironment>,
+    p: Prepared,
+  ): Promise<{ draft: StoredDraft } | { refusal: Failure }> {
+    const shell = shellOf(c, currentUser(c));
+    const draft = await p.repo.getDraft(p.access.workspace.id, c.req.param('draftId') ?? '');
+    if (draft === null || draft.leadId !== p.access.lead.id) return { refusal: errorResponse(c, shell, 'notFound') };
+    if (draft.sentAt !== null || draft.status !== 'active') return { refusal: errorResponse(c, shell, 'conflict') };
+    return { draft };
+  }
+
+  /** The text from the form, the addressee line forced back. Null when it is missing or over the input cap. */
+  function submittedBody(form: Record<string, unknown>, addressee: string): string | null {
+    const value = form.body;
+    if (typeof value !== 'string') return null;
+    if ([...value].length > DRAFTS_CONFIG.bodyInputMaxChars) return null;
+    return fixedAddresseeBody(value, addressee);
+  }
+
+  async function check(p: Prepared, draft: StoredDraft, body: string): Promise<ValidationResult> {
+    if (!p.assessment.ok) throw new Error('DRAFT_NOT_ASSESSED');
+    const tokenHash = await p.repo.getOptOutTokenHash(p.access.workspace.id, p.access.lead.id);
+    if (tokenHash === null) throw new Error('LEAD_NOT_IN_WORKSPACE');
+    return validateStoredText({
+      body,
+      claims: draft.result.claims,
+      channel: draft.channel as DraftChannel,
+      observations: p.context.observations,
+      primaryAxis: p.assessment.primaryAxis,
+      sender: p.assessment.sender,
+      tradeName: p.access.store.tradeName,
+      baseUrl: p.baseUrl,
+      tokenHash,
+      rules: RULES,
+      bannedPhrases: p.bannedPhrases,
+    });
+  }
+
+  // Gemini draft. The key and model arrive in request headers from the browser, are used for this one request and
+  // are never stored, logged or echoed. One generation and one regeneration at most (5.2); any failure is returned
+  // with its reason and nothing is written.
+  router.post('/workspaces/:id/leads/:leadId/draft/generate', session, async (c) => {
+    const step = await prepare(c, true);
+    if ('refusal' in step) return step.refusal;
+    const p = step.prepared;
+    const form = await c.req.parseBody();
+    const channel = DRAFT_CHANNELS.find((name) => name === form.channel);
+    if (channel === undefined) return c.json({ status: 'bad_request' }, 400);
+    if (!p.assessment.ok) return blocked(c, true, p.assessment.reason);
+    if (!p.assessment.availableChannels.includes(channel)) return blocked(c, true, 'channel_unavailable');
+
+    const { sender } = p.assessment;
+    const stop = await stopToken(p);
+    if (stop === null) return blocked(c, true, 'token_unrecoverable');
+    const optOutUrl = optOutUrlFor(p.baseUrl, DRAFTS_CONFIG.optOutPath, stop.token);
+    // The stop URL and sender block are fixed elements the system adds; the model is told only the room left.
+    const reserved = [...ensureFixedElements('', channel, sender, optOutUrl)].length;
+    const request: DraftAttempt = {
+      tradeName: p.access.store.tradeName,
+      observations: p.context.observations,
+      diagnosis: p.assessment.diagnosis,
+      primaryAxis: p.assessment.primaryAxis,
+      services: p.context.catalog,
+      channel,
+      sender,
+      charLimit: Math.max(1, RULES.messageLimits[channel] - reserved),
+      addresseeLine: p.addressee,
+    };
+    const credential: ByokCredential = {
+      provider: 'gemini',
+      modelName: c.req.header(SUMMARY_MODEL_HEADER) ?? '',
+      apiKey: c.req.header(SUMMARY_KEY_HEADER) ?? '',
+    };
+    const withFixedElements: MessageDrafter = {
+      async draft(attempt, byok) {
+        const result = await options.drafter.draft(attempt, byok);
+        if (!result.ok) return result;
+        return {
+          ok: true,
+          value: { ...result.value, body: ensureFixedElements(result.value.body, channel, sender, optOutUrl) },
+        };
+      },
+    };
+    const outcome = await draftWithVerification(withFixedElements, request, credential, {
+      context: {
+        observations: p.context.observations,
+        primaryAxis: p.assessment.primaryAxis,
+        channel,
+        sender,
+        tradeName: p.access.store.tradeName,
+        optOutUrl,
+      },
+      rules: RULES,
+      bannedPhrases: p.bannedPhrases,
+    });
+    if (outcome.status === 'failed') {
+      const reason: AiFailureKind = outcome.failure;
+      c.get('log').info('draft.generation_failed', { reason });
+      return c.json({ status: 'failed', reason });
+    }
+
+    const validation: ValidationResult =
+      outcome.status === 'usable' ? { sendable: true } : failedValidation(outcome.violations);
+    await p.repo.createDraftWithOptOutHash(p.access.workspace.id, p.access.lead.id, {
+      id: crypto.randomUUID(),
+      channel,
+      result: outcome.draft,
+      validation,
+      aiBody: outcome.draft.body,
+      optOutTokenHash: stop.newHash,
+    });
+    await recordViolations(p.db, p.access.workspace.id, p.access.lead.id, p.now, validation);
+    if (outcome.status === 'usable') await markReady(p);
+    c.get('log').info('draft.generated', { outcome: outcome.status });
+    return c.json({ status: 'drafted', outcome: outcome.status });
+  });
+
+  // Hand-written draft: the addressee line and the fixed elements, no prose. The raw token goes into the text only.
+  router.post('/workspaces/:id/leads/:leadId/draft/manual', session, async (c) => {
+    const step = await prepare(c, false);
+    if ('refusal' in step) return step.refusal;
+    const p = step.prepared;
+    const form = await c.req.parseBody();
+    const channel = DRAFT_CHANNELS.find((name) => name === form.channel);
+    if (channel === undefined) return errorResponse(c, shellOf(c, currentUser(c)), 'badRequest');
+    if (!p.assessment.ok || !p.assessment.availableChannels.includes(channel)) {
+      return blocked(c, false, p.assessment.ok ? 'channel_unavailable' : p.assessment.reason);
+    }
+
+    const stop = await stopToken(p);
+    if (stop === null) return blocked(c, false, 'token_unrecoverable');
+    const tokenHash =
+      stop.newHash ?? (await p.repo.getOptOutTokenHash(p.access.workspace.id, p.access.lead.id)) ?? '';
+    const body = manualSkeleton(
+      p.addressee,
+      channel,
+      p.assessment.sender,
+      optOutUrlFor(p.baseUrl, DRAFTS_CONFIG.optOutPath, stop.token),
+    );
+    const validation = await validateStoredText({
+      body,
+      claims: [],
+      channel,
+      observations: p.context.observations,
+      primaryAxis: p.assessment.primaryAxis,
+      sender: p.assessment.sender,
+      tradeName: p.access.store.tradeName,
+      baseUrl: p.baseUrl,
+      tokenHash,
+      rules: RULES,
+      bannedPhrases: p.bannedPhrases,
+    });
+    await p.repo.createDraftWithOptOutHash(p.access.workspace.id, p.access.lead.id, {
+      id: crypto.randomUUID(),
+      channel,
+      result: { body, claims: [] },
+      validation,
+      aiBody: null,
+      optOutTokenHash: stop.newHash,
+    });
+    await recordViolations(p.db, p.access.workspace.id, p.access.lead.id, p.now, validation);
+    return c.redirect(`/workspaces/${p.access.workspace.id}/leads/${p.access.lead.id}?draft=manual#draft`, 303);
+  });
+
+  // Save an edit: the addressee line is forced back, F5 runs on the server, and a passing text makes the lead Ready.
+  router.post('/workspaces/:id/leads/:leadId/draft/:draftId/save', session, async (c) => {
+    const step = await prepare(c, false);
+    if ('refusal' in step) return step.refusal;
+    const p = step.prepared;
+    const shell = shellOf(c, currentUser(c));
+    const opened = await openDraft(c, p);
+    if ('refusal' in opened) return opened.refusal;
+    if (!p.assessment.ok) return blocked(c, false, p.assessment.reason);
+    const body = submittedBody(await c.req.parseBody(), p.addressee);
+    if (body === null) return errorResponse(c, shell, 'badRequest');
+
+    const validation = await check(p, opened.draft, body);
+    if (!(await p.repo.updateUnsentDraft(p.access.workspace.id, opened.draft.id, { body, validation }))) {
+      return errorResponse(c, shell, 'conflict');
+    }
+    await recordViolations(p.db, p.access.workspace.id, p.access.lead.id, p.now, validation);
+    if (validation.sendable) await markReady(p);
+    return c.redirect(`/workspaces/${p.access.workspace.id}/leads/${p.access.lead.id}?draft=saved#draft`, 303);
+  });
+
+  // Mark as sent: the rep sent it from their own account. The text is checked again here and a failing text is
+  // refused (422); a passing text is stored as sent with its edit ratio, and the lead becomes Contacted (5.4, 6.2).
+  router.post('/workspaces/:id/leads/:leadId/draft/:draftId/sent', session, async (c) => {
+    const step = await prepare(c, false);
+    if ('refusal' in step) return step.refusal;
+    const p = step.prepared;
+    const user = currentUser(c);
+    const shell = shellOf(c, user);
+    const opened = await openDraft(c, p);
+    if ('refusal' in opened) return opened.refusal;
+    const { draft } = opened;
+    if (!p.assessment.ok) return blocked(c, false, p.assessment.reason);
+    if (!p.assessment.availableChannels.includes(draft.channel as DraftChannel)) {
+      return errorResponse(c, shell, 'conflict');
+    }
+
+    const form = await c.req.parseBody();
+    const provided = typeof form.body === 'string' ? submittedBody(form, p.addressee) : null;
+    if (typeof form.body === 'string' && provided === null) return errorResponse(c, shell, 'badRequest');
+    const body = provided ?? draft.result.body;
+    const validation = await check(p, draft, body);
+
+    if (!validation.sendable) {
+      await p.repo.updateUnsentDraft(p.access.workspace.id, draft.id, { body, validation });
+      await recordViolations(p.db, p.access.workspace.id, p.access.lead.id, p.now, validation);
+      return renderPage(c, shell, {
+        access: p.access,
+        context: p.context,
+        now: p.now,
+        saved: false,
+        values: observationSetToInput(p.context.observations),
+        errors: [],
+        openedAt: nowSeconds(deps),
+        lower: await renderLowerHalf({
+          db: p.db,
+          shell,
+          access: p.access,
+          observations: p.context.observations,
+          catalog: p.context.catalog,
+          today: toJstCalendarDate(p.now),
+          notice: undefined,
+        }),
+        draftNotice: 'notSendable',
+        status: 422,
+      });
+    }
+
+    const channel = draft.channel as DraftChannel;
+    let result: ReturnType<typeof transitionLead>;
+    try {
+      const transition = {
+        now: p.now,
+        rules: RULES,
+        draft: { diagnosisValidUntil: p.assessment.diagnosis.validUntil, invalidated: false },
+      };
+      if (p.assessment.kind === 'initial') {
+        // A text that passes its first check on a Candidate (written and sent in one step) becomes Ready, then Contacted.
+        const ready =
+          p.access.lead.state === READY_STATE
+            ? p.access.lead
+            : transitionLead(p.access.lead, { type: 'draft_validated' }, transition).lead;
+        result = transitionLead(ready, { type: 'initial_sent', channel, sentOn: p.today }, transition);
+      } else {
+        // Follow-ups: the day gaps (7 and 14) and the maximum of two are enforced by the lead state rules (6.2).
+        const history = historyOf(await p.repo.listContactEvents(p.access.workspace.id, p.access.lead.id));
+        result = transitionLead(
+          p.access.lead,
+          { type: 'follow_up_sent', ordinal: p.assessment.kind === 'follow_up_1' ? 1 : 2, channel, sentOn: p.today },
+          { ...transition, history },
+        );
+      }
+    } catch (error) {
+      if (error instanceof LeadTransitionError) return errorResponse(c, shell, 'conflict');
+      throw error;
+    }
+
+    if (body !== draft.result.body && !(await p.repo.updateUnsentDraft(p.access.workspace.id, draft.id, { body, validation }))) {
+      return errorResponse(c, shell, 'conflict');
+    }
+    const ratio = draft.aiBody === null ? null : editRatio(draft.aiBody, body);
+    // The conditional write is the claim: only one request can mark this draft sent, and it never changes afterwards.
+    if (!(await p.repo.markDraftSent(p.access.workspace.id, draft.id, { sentAt: p.now, editRatio: ratio }))) {
+      return errorResponse(c, shell, 'conflict');
+    }
+    await p.repo.appendContactEvent(p.access.workspace.id, p.access.lead.id, {
+      id: crypto.randomUUID(),
+      kind: p.assessment.kind === 'initial' ? 'sent_initial' : 'sent_follow_up',
+      channel,
+      occurredOn: p.today,
+    });
+    await p.repo.updateLeadStatus(p.access.workspace.id, p.access.lead.id, {
+      state: result.lead.state,
+      lockUntil: result.lead.lockUntil,
+      nextDueOn: result.lead.nextDueOn,
+      dormantCount: result.lead.dormantCount,
+    });
+    // The funnel counts a lead once: follow-ups and re-engagement are not new "sent" events.
+    if (p.assessment.kind === 'initial' && p.lastSent === null) {
+      await recordMetricEvent(p.db, {
+        id: crypto.randomUUID(),
+        workspaceId: p.access.workspace.id,
+        leadId: p.access.lead.id,
+        event: { name: 'sent', payload: { channel, primaryAxis: p.assessment.primaryAxis } },
+        occurredAt: p.now,
+      });
+    }
+    if (ratio !== null) {
+      await recordMetricEvent(p.db, {
+        id: crypto.randomUUID(),
+        workspaceId: p.access.workspace.id,
+        leadId: p.access.lead.id,
+        event: { name: 'draft_edit_ratio', payload: { ratio } },
+        occurredAt: p.now,
+      });
+    }
+    return c.redirect(`/workspaces/${p.access.workspace.id}/leads/${p.access.lead.id}?draft=sent#draft`, 303);
+  });
+
+  // Re-engagement of a Dormant lead: once, after its due day, back to Candidate. Fresh observation and diagnosis follow
+  // because the old diagnosis has expired by then (6.2). The state rules refuse every other case.
+  router.post('/workspaces/:id/leads/:leadId/reengage', session, async (c) => {
+    const user = currentUser(c);
+    const shell = shellOf(c, user);
+    if (!isSameOriginRequest(c.req.raw)) return errorResponse(c, shell, 'forbidden');
+    const access = await resolveAccess(c, c.req.param('id') ?? '', c.req.param('leadId') ?? '', user.sub);
+    if (access === null) return errorResponse(c, shell, 'notFound');
+    if (access.role !== 'Rep') return errorResponse(c, shell, 'forbidden');
+    let result: ReturnType<typeof transitionLead>;
+    try {
+      result = transitionLead(access.lead, { type: 'reengage_started' }, { now: nowJst(deps), rules: RULES });
+    } catch (error) {
+      if (error instanceof LeadTransitionError) return errorResponse(c, shell, 'conflict');
+      throw error;
+    }
+    await new D1LeadRepository(c.env.DB as unknown as D1Like).updateLeadStatus(access.workspace.id, access.lead.id, {
+      state: result.lead.state,
+      lockUntil: result.lead.lockUntil,
+      nextDueOn: result.lead.nextDueOn,
+      dormantCount: result.lead.dormantCount,
+    });
+    return c.redirect(`/workspaces/${access.workspace.id}/leads/${access.lead.id}?draft=reengaged#draft`, 303);
+  });
+
+  return router;
+}

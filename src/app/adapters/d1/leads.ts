@@ -68,6 +68,10 @@ export interface StoredDraft {
   readonly validation: ValidationResult;
   readonly editRatio: number | null;
   readonly sentAt: Instant | null;
+  /** 'voided' after a service definition change or a newer draft replaced it (4.5). Kept for history. */
+  readonly status: 'active' | 'voided';
+  /** The AI-generated text, the baseline of the edit ratio (5.4). Null for a draft written by hand. */
+  readonly aiBody: string | null;
 }
 
 export interface ContactEventRecord {
@@ -145,6 +149,8 @@ interface DraftRow {
   validation: string | null;
   edit_ratio: number | null;
   sent_at: string | null;
+  status: 'active' | 'voided';
+  ai_body: string | null;
 }
 interface ReplyRow {
   id: string;
@@ -179,6 +185,7 @@ interface OptOutRow {
   created_at: string;
 }
 
+const DRAFT_COLUMNS = 'd.id, d.lead_id, d.channel, d.body, d.claims, d.validation, d.edit_ratio, d.sent_at, d.status, d.ai_body';
 const LEAD_COLUMNS = 'id, workspace_id, store_url, rep_sub, state, lock_until, next_due_on, dormant_count';
 
 function toLead(row: LeadRow): Lead {
@@ -410,28 +417,92 @@ export class D1LeadRepository {
       readonly channel: Channel;
       readonly result: DraftResult;
       readonly validation: ValidationResult;
+      readonly aiBody?: string | null;
     },
   ): Promise<void> {
     await this.requireLead(workspaceId, leadId);
-    await this.db
-      .prepare('INSERT INTO drafts (id, lead_id, channel, body, claims, validation) VALUES (?, ?, ?, ?, ?, ?)')
-      .bind(input.id, leadId, input.channel, input.result.body, toJson(input.result.claims), toJson(input.validation))
-      .run();
+    await this.insertDraft(leadId, input).run();
+  }
+
+  private insertDraft(
+    leadId: string,
+    input: {
+      readonly id: string;
+      readonly channel: Channel;
+      readonly result: DraftResult;
+      readonly validation: ValidationResult;
+      readonly aiBody?: string | null;
+    },
+  ): D1Statement {
+    return this.db
+      .prepare(
+        'INSERT INTO drafts (id, lead_id, channel, body, claims, validation, ai_body) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
+      .bind(
+        input.id,
+        leadId,
+        input.channel,
+        input.result.body,
+        toJson(input.result.claims),
+        toJson(input.validation),
+        input.aiBody ?? null,
+      );
+  }
+
+  /**
+   * Creates the current draft of a lead and replaces its stop-page token hash in one batch (10): earlier unsent
+   * drafts carry the old token, so they are voided (kept, not deleted) in the same batch.
+   */
+  async createDraftWithOptOutHash(
+    workspaceId: string,
+    leadId: string,
+    input: {
+      readonly id: string;
+      readonly channel: Channel;
+      readonly result: DraftResult;
+      readonly validation: ValidationResult;
+      readonly aiBody?: string | null;
+      /** A new hash replaces the lead's; null keeps it (a follow-up reuses the token already sent). */
+      readonly optOutTokenHash: string | null;
+    },
+  ): Promise<void> {
+    await this.requireLead(workspaceId, leadId);
+    const hashUpdate =
+      input.optOutTokenHash === null
+        ? []
+        : [
+            this.db
+              .prepare('UPDATE leads SET optout_token_hash = ? WHERE id = ? AND workspace_id = ?')
+              .bind(input.optOutTokenHash, leadId, workspaceId),
+          ];
+    await this.db.batch([
+      this.db
+        .prepare("UPDATE drafts SET status = 'voided' WHERE lead_id = ? AND sent_at IS NULL AND status = 'active'")
+        .bind(leadId),
+      this.insertDraft(leadId, input),
+      ...hashUpdate,
+    ]);
+  }
+
+  /** The stored hash of the lead's stop-page token (never the token). Null when the lead is not in the workspace. */
+  async getOptOutTokenHash(workspaceId: string, leadId: string): Promise<string | null> {
+    const row = await this.db
+      .prepare('SELECT optout_token_hash FROM leads WHERE id = ? AND workspace_id = ?')
+      .bind(leadId, workspaceId)
+      .first<{ optout_token_hash: string }>();
+    return row === null ? null : row.optout_token_hash;
   }
 
   private async draftRow(workspaceId: string, draftId: string): Promise<DraftRow | null> {
     return this.db
       .prepare(
-        `SELECT d.id, d.lead_id, d.channel, d.body, d.claims, d.validation, d.edit_ratio, d.sent_at
-         FROM drafts d JOIN leads l ON l.id = d.lead_id WHERE d.id = ? AND l.workspace_id = ?`,
+        `SELECT ${DRAFT_COLUMNS} FROM drafts d JOIN leads l ON l.id = d.lead_id WHERE d.id = ? AND l.workspace_id = ?`,
       )
       .bind(draftId, workspaceId)
       .first<DraftRow>();
   }
 
-  async getDraft(workspaceId: string, draftId: string): Promise<StoredDraft | null> {
-    const row = await this.draftRow(workspaceId, draftId);
-    if (row === null) return null;
+  private static toStoredDraft(row: DraftRow): StoredDraft {
     return {
       id: row.id,
       leadId: row.lead_id,
@@ -440,22 +511,73 @@ export class D1LeadRepository {
       validation: fromJson(row.validation ?? 'null'),
       editRatio: row.edit_ratio,
       sentAt: row.sent_at,
+      status: row.status,
+      aiBody: row.ai_body,
     };
   }
 
+  async getDraft(workspaceId: string, draftId: string): Promise<StoredDraft | null> {
+    const row = await this.draftRow(workspaceId, draftId);
+    return row === null ? null : D1LeadRepository.toStoredDraft(row);
+  }
+
+  private async latestDraft(workspaceId: string, leadId: string, sent: boolean): Promise<StoredDraft | null> {
+    const unsent = `SELECT ${DRAFT_COLUMNS} FROM drafts d JOIN leads l ON l.id = d.lead_id
+         WHERE d.lead_id = ? AND l.workspace_id = ? AND d.sent_at IS NULL AND d.status = 'active'
+         ORDER BY d.rowid DESC LIMIT 1`;
+    const sentOnes = `SELECT ${DRAFT_COLUMNS} FROM drafts d JOIN leads l ON l.id = d.lead_id
+         WHERE d.lead_id = ? AND l.workspace_id = ? AND d.sent_at IS NOT NULL
+         ORDER BY d.rowid DESC LIMIT 1`;
+    const row = await this.db
+      .prepare(sent ? sentOnes : unsent)
+      .bind(leadId, workspaceId)
+      .first<DraftRow>();
+    return row === null ? null : D1LeadRepository.toStoredDraft(row);
+  }
+
+  /** The current unsent draft: the newest active one. Null when none exists. */
+  async latestActiveDraft(workspaceId: string, leadId: string): Promise<StoredDraft | null> {
+    return this.latestDraft(workspaceId, leadId, false);
+  }
+
+  /** The newest draft that was marked as sent. Null when nothing was sent. */
+  async latestSentDraft(workspaceId: string, leadId: string): Promise<StoredDraft | null> {
+    return this.latestDraft(workspaceId, leadId, true);
+  }
+
+  /** Writes the edited text and its validation. Only an unsent active draft changes; true when one did (5.4). */
+  async updateUnsentDraft(
+    workspaceId: string,
+    draftId: string,
+    input: { readonly body: string; readonly validation: ValidationResult },
+  ): Promise<boolean> {
+    const result = await this.db
+      .prepare(
+        `UPDATE drafts SET body = ?, validation = ? WHERE id = ? AND sent_at IS NULL AND status = 'active'
+           AND lead_id IN (SELECT id FROM leads WHERE workspace_id = ?)`,
+      )
+      .bind(input.body, toJson(input.validation), draftId, workspaceId)
+      .run();
+    return changesOf(result) === 1;
+  }
+
+  /**
+   * Marks an unsent active draft as sent, once. True when this call did it; false when the draft was already sent,
+   * voided or not in the workspace (the caller refuses). The edit ratio is null for a hand-written draft.
+   */
   async markDraftSent(
     workspaceId: string,
     draftId: string,
-    input: { readonly sentAt: Instant; readonly editRatio: number },
-  ): Promise<void> {
-    if ((await this.draftRow(workspaceId, draftId)) === null) throw new NotInWorkspaceError('draft', draftId);
-    await this.db
+    input: { readonly sentAt: Instant; readonly editRatio: number | null },
+  ): Promise<boolean> {
+    const result = await this.db
       .prepare(
-        `UPDATE drafts SET sent_at = ?, edit_ratio = ? WHERE id = ?
+        `UPDATE drafts SET sent_at = ?, edit_ratio = ? WHERE id = ? AND sent_at IS NULL AND status = 'active'
            AND lead_id IN (SELECT id FROM leads WHERE workspace_id = ?)`,
       )
       .bind(assertJstInstant(input.sentAt, 'sentAt'), input.editRatio, draftId, workspaceId)
       .run();
+    return changesOf(result) === 1;
   }
 
   // -- Contact events (5.4). ---------------------------------------------------------------------

@@ -12,6 +12,9 @@ export type Bindings = {
   WEB_ANALYTICS_TOKEN?: string;
   // Development only (owner | rep): which fixed development user is signed in. Ignored unless APP_ENV=development.
   DEV_AUTH_AS?: string;
+  // Public origin of the app (https://...), used to build the stop-page URL put into contact messages.
+  // Required in production. In development it may be left out and the request origin is used.
+  APP_BASE_URL?: string;
 };
 
 // displayNameKey is an i18n key and is set only for the fixed development users.

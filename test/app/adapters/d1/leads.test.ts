@@ -9,7 +9,7 @@ import type { Diagnosis, ObservationSet } from '../../../../src/core/types';
 
 // Requirements 4 (observations, diagnosis), 5 (drafts), 6 (states), 7 (reply), 8 (meeting),
 // 10 (stop ledger), 9 (weekly report), 11.4 (no reply body, no personal data), 2 (isolation).
-const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0007_weekly_retroactive.sql', '0008_reply_manual_classification.sql']
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0006_banned_phrases.sql', '0007_weekly_retroactive.sql', '0008_reply_manual_classification.sql', '0009_draft_ai_body.sql']
   .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
   .join('\n');
 
@@ -287,8 +287,66 @@ describe('drafts and contact events', () => {
       validation,
       editRatio: 0.25,
       sentAt: JST,
+      status: 'active',
+      aiBody: null,
     });
     expect(await leads.getDraft('ws-2', 'dr-1')).toBeNull();
+  });
+
+  it('keeps the AI text next to the edited text, and the latest active unsent draft is the current one', async () => {
+    await leads.createDraft('ws-1', 'lead-1', { id: 'dr-1', channel: 'email', result, validation, aiBody: 'ai one' });
+    await leads.createDraft('ws-1', 'lead-1', { id: 'dr-2', channel: 'contact_form', result, validation });
+    expect((await leads.latestActiveDraft('ws-1', 'lead-1'))?.id).toBe('dr-2');
+    expect((await leads.getDraft('ws-1', 'dr-1'))?.aiBody).toBe('ai one');
+    expect(await leads.latestActiveDraft('ws-2', 'lead-1')).toBeNull();
+  });
+
+  it('creating a draft with a new opt-out hash voids earlier unsent drafts and replaces the hash in one batch', async () => {
+    await leads.createDraft('ws-1', 'lead-1', { id: 'dr-1', channel: 'email', result, validation });
+    await leads.createDraftWithOptOutHash('ws-1', 'lead-1', {
+      id: 'dr-2',
+      channel: 'email',
+      result,
+      validation,
+      aiBody: 'ai',
+      optOutTokenHash: 'new-hash',
+    });
+    expect((await leads.getDraft('ws-1', 'dr-1'))?.status).toBe('voided');
+    expect((await leads.latestActiveDraft('ws-1', 'lead-1'))?.id).toBe('dr-2');
+    expect(await leads.getOptOutTokenHash('ws-1', 'lead-1')).toBe('new-hash');
+    expect((await leads.getLeadByOptOutTokenHash('new-hash'))?.id).toBe('lead-1');
+    expect(await leads.getOptOutTokenHash('ws-2', 'lead-1')).toBeNull();
+  });
+
+  it('a null opt-out hash keeps the lead hash (a follow-up reuses the token already sent)', async () => {
+    await leads.createDraftWithOptOutHash('ws-1', 'lead-1', {
+      id: 'dr-1', channel: 'email', result, validation, optOutTokenHash: 'h-one',
+    });
+    await leads.createDraftWithOptOutHash('ws-1', 'lead-1', {
+      id: 'dr-2', channel: 'email', result, validation, optOutTokenHash: null,
+    });
+    expect(await leads.getOptOutTokenHash('ws-1', 'lead-1')).toBe('h-one');
+    expect((await leads.latestActiveDraft('ws-1', 'lead-1'))?.id).toBe('dr-2');
+  });
+
+  it('updates only an unsent active draft, and a sent draft is immutable', async () => {
+    await leads.createDraft('ws-1', 'lead-1', { id: 'dr-1', channel: 'email', result, validation });
+    expect(await leads.updateUnsentDraft('ws-1', 'dr-1', { body: 'edited', validation })).toBe(true);
+    expect((await leads.getDraft('ws-1', 'dr-1'))?.result.body).toBe('edited');
+    expect(await leads.updateUnsentDraft('ws-2', 'dr-1', { body: 'x', validation })).toBe(false);
+    expect(await leads.markDraftSent('ws-1', 'dr-1', { sentAt: JST, editRatio: null })).toBe(true);
+    expect(await leads.markDraftSent('ws-1', 'dr-1', { sentAt: JST, editRatio: 0.5 })).toBe(false);
+    expect(await leads.updateUnsentDraft('ws-1', 'dr-1', { body: 'after', validation })).toBe(false);
+    expect((await leads.getDraft('ws-1', 'dr-1'))?.result.body).toBe('edited');
+    expect((await leads.latestSentDraft('ws-1', 'lead-1'))?.id).toBe('dr-1');
+    expect(await leads.latestActiveDraft('ws-1', 'lead-1')).toBeNull();
+  });
+
+  it('a voided draft cannot be edited or marked sent', async () => {
+    await leads.createDraft('ws-1', 'lead-1', { id: 'dr-1', channel: 'email', result, validation });
+    db.prepare("UPDATE drafts SET status = 'voided' WHERE id = 'dr-1'").run();
+    expect(await leads.updateUnsentDraft('ws-1', 'dr-1', { body: 'x', validation })).toBe(false);
+    expect(await leads.markDraftSent('ws-1', 'dr-1', { sentAt: JST, editRatio: null })).toBe(false);
   });
 
   it('records contact events and lists them for the lead in its workspace only', async () => {

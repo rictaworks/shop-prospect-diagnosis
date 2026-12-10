@@ -380,14 +380,14 @@ describe('personal AI keys (11.3)', () => {
     expect(html).toContain('data-key-jev="spd.byok.jev.key"');
   });
 
-  it('serves the browser script with two same-origin fetches (weekly summary, reply classification) and no other key upload', async () => {
+  it('serves the browser script with three same-origin fetches (weekly summary, reply classification, message draft) and no other key upload', async () => {
     const res = await getPage(app(), env, '/assets/byok-client.js');
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('text/javascript');
     const script = await res.text();
     expect(script).toContain('localStorage');
-    expect(script.match(/fetch\(/g)).toHaveLength(2);
-    expect(script.match(/credentials: 'same-origin'/g)).toHaveLength(2);
+    expect(script.match(/fetch\(/g)).toHaveLength(3);
+    expect(script.match(/credentials: 'same-origin'/g)).toHaveLength(3);
     expect(script).toContain("credentials: 'same-origin'");
     expect(script).not.toMatch(/XMLHttpRequest|sendBeacon|WebSocket|\.submit\(/);
   });

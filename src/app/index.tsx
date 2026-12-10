@@ -22,6 +22,7 @@ import { createDashboardRoutes } from './routes/dashboard';
 import { createLeadDetailRoutes } from './routes/lead-detail';
 import { createLeadMeetingRoutes } from './routes/lead-meeting';
 import { createLeadReplyRoutes } from './routes/lead-reply';
+import { createLeadDraftRoutes } from './routes/lead-draft';
 import { redactPath, requestLogger } from './logger';
 import { t } from './i18n';
 import { ErrorPage } from './views/errors';
@@ -78,19 +79,22 @@ app.route('/', createDashboardRoutes(authDeps));
 // Weekly report (F9). Counts come from D1 per request; the summary is written by Gemini with the key the
 // browser sends with the request (BYOK). Limits come from config/rules.json, the Gemini settings from config/gemini.json.
 const rules = loadRules(rulesJson);
+const gemini = createGeminiAdapter({ config: parseGeminiConfig(geminiJson), fetch: (input, init) => fetch(input, init) });
 app.route(
   '/',
   createWeeklyReportRoutes(
     authDeps,
     (db: D1Like) => new D1WeeklyAggregateSource(db),
     {
-      writer: createGeminiAdapter({ config: parseGeminiConfig(geminiJson), fetch: (input, init) => fetch(input, init) }),
+      writer: gemini,
       limits: rules.weeklyReport,
       narrativeMaxChars: rules.weeklyReport.narrativeMaxChars,
     },
   ),
 );
 app.route('/', createLeadDetailRoutes(authDeps));
+// Message drafting on the lead detail (F4, F5). Gemini is the only drafter; the key comes from the browser per request.
+app.route('/', createLeadDraftRoutes(authDeps, { drafter: gemini }));
 
 // Reply classification (F7) and meeting records (F8): Jev classifies with the key the browser sends (BYOK); the reply
 // text is used for that one call only. There is no other classifier: a Jev failure is shown and the rep classifies by hand.
