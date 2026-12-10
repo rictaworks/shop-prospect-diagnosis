@@ -3,6 +3,16 @@ import { raw } from 'hono/html';
 import type { CurrentUser } from '../env';
 import type { Translate } from '../i18n';
 
+export type SidebarWorkspace = { id: string; name: string; role: 'Owner' | 'Rep' };
+
+// Sidebar context (requirements 2): the signed-in display name, the workspaces the user belongs to,
+// and the role in the workspace the page is in (absent on pages outside a workspace).
+export type SidebarInfo = {
+  displayName: string;
+  workspaces: SidebarWorkspace[];
+  currentWorkspace: SidebarWorkspace | undefined;
+};
+
 export type LayoutProps = {
   title: string;
   t: Translate;
@@ -11,6 +21,7 @@ export type LayoutProps = {
   workspaceId?: string | undefined;
   analyticsToken?: string | undefined;
   nonce?: string | undefined;
+  sidebar?: SidebarInfo | undefined;
 };
 
 type NavItem = { href: string; icon: string; labelKey: string; workspaceScoped?: boolean; scopedWhenInWorkspace?: boolean };
@@ -48,6 +59,11 @@ a { color: inherit; }
 .nav-link i { width: 18px; text-align: center; }
 .sidebar-footer { margin-top: auto; padding: 16px 8px 0; border-top: 1px solid var(--navy-line); font-size: 13px; color: var(--nav-text); }
 .signout-form { margin: 8px 0 0; }
+.workspace-switch { display: grid; gap: 6px; margin: 0 8px 16px; font-size: 13px; }
+.workspace-label { font-size: 11px; color: var(--nav-dim); letter-spacing: .06em; text-transform: uppercase; }
+.workspace-select { min-height: 36px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--navy-line); background: var(--navy-3); color: #fff; font: inherit; font-size: 13px; }
+.workspace-submit { min-height: 36px; border-radius: 6px; border: 1px solid var(--navy-line); background: var(--navy-2); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
+.workspace-role { font-size: 12px; color: var(--nav-dim); }
 .signout-button { width: 100%; border: 0; background: transparent; font: inherit; font-size: 14px; cursor: pointer; }
 .content { flex: 999 1 480px; padding: 32px; min-width: 0; }
 h1 { margin: 0 0 16px; font-family: Barlow, sans-serif; font-weight: 800; font-size: 32px; line-height: 1.2; }
@@ -86,6 +102,7 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
   workspaceId,
   analyticsToken,
   nonce,
+  sidebar,
   children,
 }) => (
   <html lang="en">
@@ -117,8 +134,23 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
               {t(item.labelKey)}
             </a>
           ))}
+          {sidebar !== undefined && sidebar.workspaces.length > 0 ? (
+            <form method="get" action="/workspaces" class="workspace-switch">
+              <label for="ws" class="workspace-label">{t('sidebar.workspaceLabel')}</label>
+              <select id="ws" name="ws" class="workspace-select">
+                {sidebar.workspaces.map((w) => (
+                  <option value={w.id} selected={w.id === sidebar.currentWorkspace?.id}>{w.name}</option>
+                ))}
+              </select>
+              <button type="submit" class="workspace-submit">{t('sidebar.switchWorkspace')}</button>
+            </form>
+          ) : null}
           <div class="sidebar-footer">
-            {user?.isDevelopment === true && user.displayNameKey !== undefined ? <div>{t(user.displayNameKey)}</div> : null}
+            {sidebar !== undefined ? <div>{sidebar.displayName}</div> : null}
+            {sidebar === undefined && user?.isDevelopment === true && user.displayNameKey !== undefined ? <div>{t(user.displayNameKey)}</div> : null}
+            {sidebar?.currentWorkspace !== undefined ? (
+              <div class="workspace-role">{sidebar.currentWorkspace.role === 'Owner' ? t('role.Owner') : t('role.Rep')}</div>
+            ) : null}
             {user !== null ? (
               <form method="post" action="/logout" class="signout-form">
                 <button type="submit" class={['nav-link', 'signout-button'].join(' ')}>

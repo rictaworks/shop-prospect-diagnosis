@@ -57,6 +57,8 @@
   "invite.turnstileFailed": "Verification did not pass. Please try again.",
   "role.Owner": "Owner",
   "role.Rep": "Sales rep",
+  "sidebar.workspaceLabel": "Workspace",
+  "sidebar.switchWorkspace": "Switch",
   "status.forbidden.title": "Not allowed",
   "status.forbidden.body": "You do not have permission to do this.",
   "status.conflict.title": "Already done",

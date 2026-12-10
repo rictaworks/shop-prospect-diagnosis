@@ -7,6 +7,7 @@ import { formatJstSeconds } from '../auth/invitations';
 import { resolveAnalyticsToken, type CurrentUser } from '../env';
 import { t } from '../i18n';
 import type { Shell } from '../views/render';
+import type { SidebarInfo, SidebarWorkspace } from '../views/layout';
 
 // Injected dependencies. Tests pass a fetch mock and a fixed clock; production passes the platform fetch and Date.
 export type AuthDeps = { fetch: FetchLike; now: () => Date };
@@ -34,6 +35,29 @@ export function currentUser(c: Context<AuthEnvironment>): CurrentUser {
 // Development users are stored with the translated display name, so the dev bypass can create workspaces.
 export async function ensureDevelopmentUser(repo: AuthRepository, user: CurrentUser): Promise<void> {
   if (user.isDevelopment && user.displayNameKey !== undefined) await repo.upsertUser(user.sub, t(user.displayNameKey));
+}
+
+// The reads the sidebar needs. AuthRepository satisfies it; tests pass a fake.
+export type SidebarSource = {
+  getUser(sub: string): Promise<{ sub: string; displayName: string } | null>;
+  listUserWorkspaces(sub: string): Promise<SidebarWorkspace[]>;
+};
+
+// Builds the sidebar context for a signed-in user. Development users show their fixed display name.
+// A signed-in user without a users row is an explicit error (no placeholder name).
+export async function sidebarOf(
+  source: SidebarSource,
+  user: CurrentUser,
+  workspaceId: string | undefined,
+): Promise<SidebarInfo> {
+  const displayName =
+    user.isDevelopment && user.displayNameKey !== undefined
+      ? t(user.displayNameKey)
+      : (await source.getUser(user.sub))?.displayName;
+  if (displayName === undefined) throw new Error('USER_NOT_FOUND');
+  const workspaces = await source.listUserWorkspaces(user.sub);
+  const current = workspaceId === undefined ? undefined : workspaces.find((w) => w.id === workspaceId);
+  return { displayName, workspaces, currentWorkspace: current };
 }
 
 export function shellOf(c: Context<AuthEnvironment>, user: CurrentUser | null): Shell {
