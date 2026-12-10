@@ -65,7 +65,7 @@ function geminiStatus(status: number): Response {
 
 const DRAFT_JSON = JSON.stringify({
   body: `${ADDRESSEE}\n\nこんにちは。\n${OPT_OUT_URL}`,
-  claims: [],
+  claims: [{ sentence: '予約が見つかりにくい', itemId: 'D1', figure: null }],
 });
 
 function config(overrides: Partial<GeminiConfig> = {}): GeminiConfig {
@@ -302,6 +302,86 @@ describe('Gemini output and response limits (config)', () => {
     expect(() => parseGeminiConfig({ ...rawGemini, maxOutputTokens: 0 })).toThrow(ConfigError);
     const { maxResponseBytes: _omitted, ...without } = rawGemini as Record<string, unknown>;
     expect(() => parseGeminiConfig(without)).toThrow(ConfigError);
+  });
+});
+
+/** The request body the adapter sent: the prompt text, its JSON payload (after the last blank line) and the schema. */
+function sentDraft(calls: Call[]): {
+  prompt: string;
+  payload: Record<string, unknown>;
+  schema: { properties: { claims: { minItems?: number; maxItems?: number } } };
+} {
+  const call = calls[0];
+  if (call === undefined) throw new Error('no call recorded');
+  const body = JSON.parse(String(call.init.body)) as {
+    contents: Array<{ parts: Array<{ text: string }> }>;
+    generationConfig: { responseSchema: { properties: { claims: { minItems?: number; maxItems?: number } } } };
+  };
+  const prompt = body.contents[0]?.parts[0]?.text ?? '';
+  const payload = JSON.parse(prompt.slice(prompt.lastIndexOf('\n\n') + 2)) as Record<string, unknown>;
+  return { prompt, payload, schema: body.generationConfig.responseSchema };
+}
+
+const SERVICES_BOTH_AXES: DraftAttempt['services'] = [
+  { id: 's1', axis: 'discovery', priority: 1, description: 'Listing support' },
+  { id: 's2', axis: 'selection', priority: 2, description: 'Menu photo support' },
+];
+
+describe('F4 draft structure (requirements 5.1)', () => {
+  it('sends only the service of the primary axis (4. 提案は主課題の軸のサービス定義)', async () => {
+    const { calls, fetchImpl } = scriptedFetch([() => geminiOk(DRAFT_JSON)]);
+    const request: DraftAttempt = { ...draftRequest(), services: SERVICES_BOTH_AXES };
+    await createGeminiAdapter({ config: config(), fetch: fetchImpl }).draft(request, CREDENTIAL);
+    expect(sentDraft(calls).payload.services).toEqual([
+      { id: 's1', axis: 'discovery', description: 'Listing support' },
+    ]);
+  });
+
+  it('sends only the observations of the primary axis (3. 観察は主課題の軸について)', async () => {
+    const { calls, fetchImpl } = scriptedFetch([() => geminiOk(DRAFT_JSON)]);
+    const observed = {
+      ...observations(),
+      D1: { status: 'confirmed', value: 3 },
+      C1: { status: 'confirmed', value: 2 },
+    } as unknown as ObservationSet;
+    const request: DraftAttempt = { ...draftRequest(), observations: observed };
+    await createGeminiAdapter({ config: config(), fetch: fetchImpl }).draft(request, CREDENTIAL);
+    expect(sentDraft(calls).payload.observations).toEqual([{ itemId: 'D1', value: 3 }]);
+  });
+
+  it('constrains the claim list to one or two observation points in the output schema', async () => {
+    const { calls, fetchImpl } = scriptedFetch([() => geminiOk(DRAFT_JSON)]);
+    await createGeminiAdapter({ config: config(), fetch: fetchImpl }).draft(draftRequest(), CREDENTIAL);
+    const { schema } = sentDraft(calls);
+    expect(schema.properties.claims.minItems).toBe(1);
+    expect(schema.properties.claims.maxItems).toBe(2);
+  });
+
+  it.each([
+    ['no observation point', []],
+    [
+      'three observation points',
+      [
+        { sentence: '一つ目', itemId: 'D1', figure: null },
+        { sentence: '二つ目', itemId: 'D2', figure: null },
+        { sentence: '三つ目', itemId: 'D3', figure: null },
+      ],
+    ],
+  ])('treats a draft with %s as invalid_output', async (_label, claims) => {
+    const { fetchImpl } = scriptedFetch([() => geminiOk(JSON.stringify({ body: 'x', claims }))]);
+    const result = await createGeminiAdapter({ config: config(), fetch: fetchImpl }).draft(draftRequest(), CREDENTIAL);
+    expect(result).toEqual({ ok: false, failure: 'provider_error' });
+  });
+
+  it('asks the model in the draft prompt for the 5.1 parts, including the name, the 15-30 minute request and the optional reply', async () => {
+    const { calls, fetchImpl } = scriptedFetch([() => geminiOk(DRAFT_JSON)]);
+    await createGeminiAdapter({ config: config(), fetch: fetchImpl }).draft(draftRequest(), CREDENTIAL);
+    const { prompt } = sentDraft(calls);
+    expect(prompt).toContain('sender.businessName');
+    expect(prompt).toContain('one or two');
+    expect(prompt).toContain('primaryAxis');
+    expect(prompt).toContain('15 to 30 minute');
+    expect(prompt).toContain('返信は任意');
   });
 });
 

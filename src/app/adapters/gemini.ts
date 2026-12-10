@@ -14,6 +14,7 @@ import type {
 } from '../../core/ports';
 import {
   AXES,
+  OBSERVATION_ITEM_CATEGORY,
   OBSERVATION_ITEM_IDS,
   type Claim,
   type DraftResult,
@@ -71,12 +72,18 @@ const FAILURE_OF: Readonly<Record<GeminiErrorCode, AiFailureKind>> = {
   invalid_output: 'provider_error',
 };
 
+/** Observation points per draft: one or two (requirements 5.1, item 3). */
+const MIN_CLAIMS = 1;
+const MAX_CLAIMS = 2;
+
 const DRAFT_SCHEMA = {
   type: 'OBJECT',
   properties: {
     body: { type: 'STRING' },
     claims: {
       type: 'ARRAY',
+      minItems: MIN_CLAIMS,
+      maxItems: MAX_CLAIMS,
       items: {
         type: 'OBJECT',
         properties: {
@@ -165,6 +172,7 @@ function claimOf(value: unknown): Claim {
 export function parseDraftOutput(text: string): DraftResult {
   const record = parseJsonObject(text);
   if (typeof record.body !== 'string' || !Array.isArray(record.claims)) return invalidOutput();
+  if (record.claims.length < MIN_CLAIMS || record.claims.length > MAX_CLAIMS) return invalidOutput();
   return { body: record.body, claims: record.claims.map(claimOf) };
 }
 
@@ -234,11 +242,15 @@ function draftPrompt(request: DraftAttempt, config: GeminiConfig): string {
         evidence: diagnosis.axes[axis].evidence,
       })),
     },
+    // Observation points (3) and the proposal (4) both concern the primary axis only.
     observations: OBSERVATION_ITEM_IDS.flatMap((itemId) => {
       const observation = request.observations[itemId];
+      if (OBSERVATION_ITEM_CATEGORY[itemId] !== request.primaryAxis) return [];
       return observation.status === 'confirmed' ? [{ itemId, value: observation.value }] : [];
     }),
-    services: request.services.map(({ id, axis, description }) => ({ id, axis, description })),
+    services: request.services
+      .filter((service) => service.axis === request.primaryAxis)
+      .map(({ id, axis, description }) => ({ id, axis, description })),
     sender: request.sender,
     previousViolations: request.previousViolations ?? [],
   };
