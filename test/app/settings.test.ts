@@ -230,7 +230,10 @@ describe('service definition (Owner)', () => {
 describe('service definition change recalculates fit (4.5)', () => {
   // Seeds one lead with observations, a valid diagnosis (fit under discovery), one unsent and one sent draft.
   function seedLead(ws: string): void {
-    db.prepare("INSERT INTO stores (normalized_url, trade_name, industry, municipality) VALUES ('https://shop.example.jp/', 'Test Salon', 'hair_salon', 'Test City')").run();
+    db.prepare("INSERT INTO stores (normalized_url) VALUES ('https://shop.example.jp/')").run();
+    db.prepare(
+      "INSERT INTO workspace_store_profiles (workspace_id, store_url, trade_name, industry, municipality) VALUES (?, 'https://shop.example.jp/', 'Test Salon', 'hair_salon', 'Test City')",
+    ).run(ws);
     db.prepare("INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash) VALUES ('lead-1', ?, 'https://shop.example.jp/', 'rep-1', 'Ready', 'hash-1')").run(ws);
     const observe = db.prepare('INSERT INTO observations (id, lead_id, item_id, value, evidence_url, observed_on) VALUES (?, ?, ?, ?, ?, ?)');
     observe.run('o-1', 'lead-1', 'D1', '"no"', 'https://shop.example.jp/', '2026-12-01');

@@ -16,6 +16,8 @@ const MIGRATION = [
   '0007_weekly_retroactive.sql',
   '0008_reply_manual_classification.sql',
   '0009_draft_ai_body.sql',
+
+  '0010_workspace_store_profiles.sql',
 ]
   .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
   .join('\n');
@@ -32,7 +34,7 @@ function at(iso: string): void {
 }
 
 async function addLead(id: string, rep = 'rep-1', url = `https://${id}.example.jp/`, workspace = 'ws-1') {
-  await new D1StoreRepository(d1Over(db)).upsertStore({
+  await new D1StoreRepository(d1Over(db)).upsertStore(workspace, {
     normalizedUrl: url,
     tradeName: id,
     industry: 'hair_salon',

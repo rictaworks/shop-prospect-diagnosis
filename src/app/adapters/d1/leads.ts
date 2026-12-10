@@ -204,23 +204,31 @@ function toLead(row: LeadRow): Lead {
 export class D1StoreRepository {
   constructor(private readonly db: D1Like) {}
 
-  async upsertStore(store: StoreIdentity): Promise<void> {
+  /** Writes the store URL identity and this workspace's details for it. Other workspaces' details are untouched. */
+  async upsertStore(workspaceId: string, store: StoreIdentity): Promise<void> {
+    await this.db
+      .prepare('INSERT INTO stores (normalized_url) VALUES (?) ON CONFLICT (normalized_url) DO NOTHING')
+      .bind(store.normalizedUrl)
+      .run();
     await this.db
       .prepare(
-        `INSERT INTO stores (normalized_url, trade_name, industry, municipality) VALUES (?, ?, ?, ?)
-         ON CONFLICT (normalized_url) DO UPDATE SET
+        `INSERT INTO workspace_store_profiles (workspace_id, store_url, trade_name, industry, municipality) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (workspace_id, store_url) DO UPDATE SET
            trade_name = excluded.trade_name,
            industry = excluded.industry,
            municipality = excluded.municipality`,
       )
-      .bind(store.normalizedUrl, store.tradeName, store.industry, store.municipality)
+      .bind(workspaceId, store.normalizedUrl, store.tradeName, store.industry, store.municipality)
       .run();
   }
 
-  async getStore(normalizedUrl: string): Promise<StoreIdentity | null> {
+  /** The store details as this workspace knows them. Null when the workspace has no profile for the store. */
+  async getStore(workspaceId: string, normalizedUrl: string): Promise<StoreIdentity | null> {
     const row = await this.db
-      .prepare('SELECT normalized_url, trade_name, industry, municipality FROM stores WHERE normalized_url = ?')
-      .bind(normalizedUrl)
+      .prepare(
+        'SELECT store_url AS normalized_url, trade_name, industry, municipality FROM workspace_store_profiles WHERE workspace_id = ? AND store_url = ?',
+      )
+      .bind(workspaceId, normalizedUrl)
       .first<StoreRow>();
     return row === null
       ? null

@@ -133,9 +133,10 @@ function seedLead(options: SeedOptions = {}): string {
   counter += 1;
   const id = `lead-${counter}`;
   const storeUrl = options.storeUrl ?? STORE;
+  db.prepare('INSERT OR IGNORE INTO stores (normalized_url) VALUES (?)').run(storeUrl);
   db.prepare(
-    'INSERT OR IGNORE INTO stores (normalized_url, trade_name, industry, municipality) VALUES (?, ?, ?, ?)',
-  ).run(storeUrl, options.tradeName ?? 'Aoba Hair', options.industry ?? 'hair_salon', 'Setagaya');
+    'INSERT OR IGNORE INTO workspace_store_profiles (workspace_id, store_url, trade_name, industry, municipality) VALUES (?, ?, ?, ?, ?)',
+  ).run(options.workspaceId ?? W1, storeUrl, options.tradeName ?? 'Aoba Hair', options.industry ?? 'hair_salon', 'Setagaya');
   db.prepare(
     `INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, lock_until, dormant_count, optout_token_hash)
      VALUES (?, ?, ?, ?, ?, ?, 0, ?)`,
