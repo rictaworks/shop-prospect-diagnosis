@@ -3,8 +3,34 @@
 // screen text is rendered from i18n by kind. All reads and writes are scoped to a workspace (2).
 // UNIQUE (lead_id, kind, due_on, user_sub) makes repeated daily runs idempotent and allows one row per recipient.
 import type { CalendarDate, Instant } from '../../../core/types';
-import { type D1Like, NotInWorkspaceError, assertCalendarDate, assertJstInstant, isNotActiveMember } from './database';
+import { type D1Like, type D1Statement, NotInWorkspaceError, assertCalendarDate, assertJstInstant, isNotActiveMember } from './database';
 import { D1WorkspaceRepository } from './workspaces';
+
+/**
+ * A follow_up_due notice is still live only while its lead is in a follow-up state and the follow-up is due on the
+ * notice's date (6.2: a reply, a stop or a decline cancels the follow-up). SQL for the notice `n` joined to the lead `l`.
+ */
+export const LIVE_NOTICE_SQL = `
+  (n.kind <> 'follow_up_due' OR (l.state IN ('Contacted', 'FollowedUp1') AND l.next_due_on = n.due_on))`;
+
+/**
+ * Marks the lead's unread follow_up_due notices read once they are no longer live. Run AFTER the lead write, as its own
+ * statement, so the check sees the new lead state and a failure here never undoes the stop (6.3). Idempotent: it only
+ * touches unread stale notices of this lead.
+ */
+export function sweepCancelledFollowUpNotices(db: D1Like, workspaceId: string, leadId: string, readAt: Instant): D1Statement {
+  return db
+    .prepare(
+      `UPDATE notifications SET read_at = ?
+       WHERE workspace_id = ? AND lead_id = ? AND kind = 'follow_up_due' AND read_at IS NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM leads l
+            WHERE l.id = notifications.lead_id AND l.workspace_id = notifications.workspace_id
+              AND l.state IN ('Contacted', 'FollowedUp1') AND l.next_due_on = notifications.due_on
+         )`,
+    )
+    .bind(assertJstInstant(readAt, 'readAt'), workspaceId, leadId);
+}
 
 export const NOTIFICATION_KINDS = [
   'follow_up_due',

@@ -21,6 +21,8 @@ import type {
   WeeklyAggregates,
 } from '../../../core/types';
 import { OBSERVATION_ITEM_IDS } from '../../../core/types';
+import { formatJst } from '../../logger';
+import { sweepCancelledFollowUpNotices } from './notifications';
 import {
   type D1Like,
   type D1Statement,
@@ -293,14 +295,17 @@ export class D1LeadRepository {
     return results.map(toLead);
   }
 
+  /** Writes the lead status, then marks the follow-up notices the change has cancelled as read (6.2). */
   async updateLeadStatus(workspaceId: string, leadId: string, patch: LeadStatusPatch): Promise<void> {
     await this.requireLead(workspaceId, leadId);
     await this.statusStatement(workspaceId, leadId, patch, '').run();
+    await sweepCancelledFollowUpNotices(this.db, workspaceId, leadId, formatJst(this.now())).run();
   }
 
   /**
    * Moves the lead to its stopped status and voids its unsent active drafts in ONE batch (6.3, 10): a draft prepared
-   * before the stop must never be sent afterwards. Sent drafts are history and stay as they are.
+   * before the stop must never be sent afterwards. Sent drafts are history and stay as they are. The cancelled
+   * follow-up notices are read afterwards, outside the batch, so a notice failure never undoes the stop.
    */
   async stopLead(workspaceId: string, leadId: string, patch: LeadStatusPatch): Promise<void> {
     await this.requireLead(workspaceId, leadId);
@@ -310,6 +315,7 @@ export class D1LeadRepository {
         .prepare("UPDATE drafts SET status = 'voided' WHERE lead_id = ? AND sent_at IS NULL AND status = 'active'")
         .bind(leadId),
     ]);
+    await sweepCancelledFollowUpNotices(this.db, workspaceId, leadId, formatJst(this.now())).run();
   }
 
   /** The lead status UPDATE as a statement (not run). `extraWhere` is a fixed SQL fragment, never user input. */
