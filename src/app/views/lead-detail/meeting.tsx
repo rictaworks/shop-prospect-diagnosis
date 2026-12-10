@@ -49,6 +49,8 @@ export interface MeetingPanelProps {
   /** Null when the brief cannot be built; `unavailable` then says so. */
   readonly brief: MeetingBrief | null;
   readonly showBrief: boolean;
+  /** The phone or visit channel is usable and a valid diagnosis is stored (4.6). The contact form needs both. */
+  readonly phoneVisitUsable: boolean;
   readonly meetings: readonly MeetingRecord[];
   readonly paths: { readonly schedule: string; readonly held: string; readonly outcome: string; readonly contact: string };
 }
@@ -264,7 +266,7 @@ const MeetingList: FC<{ shell: Shell; meetings: readonly MeetingRecord[] }> = ({
   );
 };
 
-export const MeetingPanel: FC<MeetingPanelProps> = ({ shell, canAct, state, today, brief, showBrief, meetings, paths }) => {
+export const MeetingPanel: FC<MeetingPanelProps> = ({ shell, canAct, state, today, brief, showBrief, phoneVisitUsable, meetings, paths }) => {
   const t = shell.t;
   return (
     <section class={classes('card', 'panel', 'meeting-card')} aria-labelledby="meeting-heading">
@@ -282,7 +284,7 @@ export const MeetingPanel: FC<MeetingPanelProps> = ({ shell, canAct, state, toda
       <MeetingList shell={shell} meetings={meetings} />
       {canAct ? (
         <div class="meeting-forms">
-          {PHONE_VISIT_STATES.includes(state) ? <ContactForm shell={shell} action={paths.contact} today={today} /> : null}
+          {phoneVisitUsable && PHONE_VISIT_STATES.includes(state) ? <ContactForm shell={shell} action={paths.contact} today={today} /> : null}
           {state === 'Engaged' ? <ScheduleForm shell={shell} action={paths.schedule} today={today} /> : null}
           {state === 'MeetingSet' ? <HeldForm shell={shell} action={paths.held} /> : null}
           {state === 'MeetingDone' ? <OutcomeForm shell={shell} action={paths.outcome} today={today} /> : null}

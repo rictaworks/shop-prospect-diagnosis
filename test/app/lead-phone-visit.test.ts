@@ -152,6 +152,20 @@ describe('phone or visit contact screens (4.6, 8)', () => {
     expect(html).toContain(`action="${path(leadId)}"`);
   });
 
+  it('shows no contact form on an ineligible Candidate, or one with no diagnosis or an expired one', async () => {
+    const yes = fx.seedLead({ state: 'Candidate' });
+    seedEligibleDiagnosis(fx, yes);
+    fx.db.prepare("UPDATE observations SET value = '\"yes\"' WHERE id = ?").run(`${yes}:E1`);
+    const none = fx.seedLead({ state: 'Candidate' });
+    const expired = fx.seedLead({ state: 'Candidate' });
+    seedEligibleDiagnosis(fx, expired);
+    fx.db.prepare("UPDATE observations SET observed_on = '2026-10-01' WHERE lead_id = ?").run(expired);
+    for (const leadId of [yes, none, expired]) {
+      const html = await (await getAs(fx, detailPath(leadId), REP_A)).text();
+      expect(html).not.toContain(`action="${path(leadId)}"`);
+    }
+  });
+
   it('shows no contact form to an Owner or after the first contact', async () => {
     const candidate = fx.seedLead({ state: 'Candidate' });
     seedEligibleDiagnosis(fx, candidate);
@@ -200,6 +214,29 @@ describe('record a phone or visit contact', () => {
     const leadId = fx.seedLead({ state: 'Candidate' });
     expect((await postFormAs(fx, path(leadId), REP_A, { date: '2026-12-10' })).status).toBe(409);
     expect(leadRow(fx, leadId).state).toBe('Candidate');
+  });
+
+  it('refuses a lead whose E1 is yes or unobserved, and writes nothing (4.6)', async () => {
+    const withYes = fx.seedLead({ state: 'Candidate' });
+    seedEligibleDiagnosis(fx, withYes);
+    fx.db.prepare("UPDATE observations SET value = '\"yes\"' WHERE id = ?").run(`${withYes}:E1`);
+    const unobserved = fx.seedLead({ state: 'Candidate' });
+    seedEligibleDiagnosis(fx, unobserved);
+    fx.db.prepare('DELETE FROM observations WHERE id = ?').run(`${unobserved}:E1`);
+    for (const leadId of [withYes, unobserved]) {
+      expect((await postFormAs(fx, path(leadId), REP_A, { date: '2026-12-10' })).status).toBe(409);
+      expect(leadRow(fx, leadId).state).toBe('Candidate');
+    }
+    expect(rowsOf(fx, 'contact_events')).toHaveLength(0);
+  });
+
+  it('refuses a lead whose stored diagnosis is past validUntil (the oldest observation is over 30 days old), and writes nothing', async () => {
+    const leadId = fx.seedLead({ state: 'Candidate' });
+    seedEligibleDiagnosis(fx, leadId);
+    fx.db.prepare("UPDATE observations SET observed_on = '2026-10-01' WHERE lead_id = ?").run(leadId);
+    expect((await postFormAs(fx, path(leadId), REP_A, { date: '2026-12-10' })).status).toBe(409);
+    expect(leadRow(fx, leadId).state).toBe('Candidate');
+    expect(rowsOf(fx, 'contact_events')).toHaveLength(0);
   });
 
   it('guards origin, role and ownership', async () => {

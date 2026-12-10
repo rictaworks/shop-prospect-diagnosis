@@ -178,6 +178,16 @@ export function evaluateStored(access: Access, context: LeadContext, now: string
   return { evaluation: { ...evaluation, diagnosis }, channels };
 }
 
+/**
+ * True when a phone or visit contact can be recorded now (4.6): the channel is usable (E1 is no, so the store is
+ * eligible) and a stored diagnosis is still valid. The record route enforces the same rule.
+ */
+export function phoneVisitUsable(access: Access, context: LeadContext, now: string): boolean {
+  const { evaluation, channels } = evaluateStored(access, context, now);
+  const channelUsable = channels.channels.some((entry) => entry.channel === 'phone_visit' && entry.available);
+  return channelUsable && evaluation.diagnosis !== null && evaluation.diagnosis.status !== 'expired';
+}
+
 /** Renders the detail page for the stored lead state and the given observation values. */
 export async function renderPage(c: Context<AuthEnvironment>, shell: ReturnType<typeof shellOf>, args: PageArgs) {
   const { access, context, now, saved, values, errors, openedAt, lower } = args;
@@ -260,6 +270,7 @@ export function createLeadDetailRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
         observations: context.observations,
         catalog: context.catalog,
         today: toJstCalendarDate(nowJst(deps)),
+        phoneVisitUsable: phoneVisitUsable(access, context, nowJst(deps)),
         notice: c.req.query('notice'),
       }),
       draftNotice: draftNoticeOf(c.req.query('draft')),
@@ -304,6 +315,7 @@ export function createLeadDetailRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
           observations: context.observations,
           catalog: context.catalog,
           today,
+          phoneVisitUsable: phoneVisitUsable(access, context, now),
           notice: undefined,
         }),
       });

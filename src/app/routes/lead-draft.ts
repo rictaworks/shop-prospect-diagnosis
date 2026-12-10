@@ -58,6 +58,7 @@ import { errorResponse } from './leads';
 import {
   type Access,
   evaluateStored,
+  phoneVisitUsable,
   type LeadContext,
   loadContext,
   renderPage,
@@ -466,6 +467,7 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
           observations: p.context.observations,
           catalog: p.context.catalog,
           today: toJstCalendarDate(p.now),
+          phoneVisitUsable: phoneVisitUsable(p.access, p.context, p.now),
           notice: undefined,
         }),
         draftNotice: 'notSendable',
