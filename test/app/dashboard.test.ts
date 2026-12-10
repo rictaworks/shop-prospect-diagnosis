@@ -7,6 +7,7 @@ import en from '../../src/app/i18n/en.json';
 import { LEAD_STATES } from '../../src/core/types';
 import { createSessionToken } from '../../src/app/auth/session';
 import { SESSION_COOKIE, SESSION_SECRET, ORIGIN, createTestApp, createTestDb, testEnv, type TestEnv } from './auth/harness';
+import { replyReasonOf } from '../../src/app/views/dashboard';
 import { createDashboardRoutes, loadDashboardConfig } from '../../src/app/routes/dashboard';
 import { createLeadRoutes } from '../../src/app/routes/leads';
 import type { AppEnvironment } from '../../src/app/env';
@@ -440,13 +441,13 @@ function seedContact(leadId: string, kind: 'sent_initial' | 'sent_follow_up' | '
 
 function seedClassification(
   leadId: string,
-  row: { intent: string; confidence: number; stopProbability: number; classifiedAt?: string },
+  row: { intent: string; confidence: number | null; stopProbability: number | null; classifiedAt?: string; model?: string },
 ): void {
   counter += 1;
   db.prepare(
     `INSERT INTO reply_classifications (id, lead_id, intent, confidence, stop_probability, model, human_confirmed, classified_at)
-     VALUES (?, ?, ?, ?, ?, 'jev-1.13.0', 0, ?)`,
-  ).run(`rc-${counter}`, leadId, row.intent, row.confidence, row.stopProbability, row.classifiedAt ?? NOW_JST);
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(`rc-${counter}`, leadId, row.intent, row.confidence, row.stopProbability, row.model ?? 'jev-1.13.0', row.model === 'manual' ? 1 : 0, row.classifiedAt ?? NOW_JST);
 }
 
 /** The table row of a due-today lead, found by its store name. */
@@ -539,12 +540,50 @@ describe('dashboard: reason for a reply waiting for confirmation (requirements 7
     expect(replyItemOf(html, 'Decline Cafe')).toContain('data-reply-reason="decline"');
   });
 
+  it('a manual decline (no confidence, no stop probability) shows the decline reason', async () => {
+    const id = seedLead({ storeUrl: 'mandecline.jp', state: 'Replied', tradeName: 'Manual Decline Cafe' });
+    seedClassification(id, { intent: 'decline', confidence: null, stopProbability: null, model: 'manual' });
+    const html = await (await get(DASHBOARD_PATH, OWNER)).text();
+    expect(replyItemOf(html, 'Manual Decline Cafe')).toContain('data-reply-reason="decline"');
+  });
+
+  it('a manual other (no confidence) is unclassified', async () => {
+    const id = seedLead({ storeUrl: 'manother.jp', state: 'Replied', tradeName: 'Manual Other Cafe' });
+    seedClassification(id, { intent: 'other', confidence: null, stopProbability: null, model: 'manual' });
+    const html = await (await get(DASHBOARD_PATH, OWNER)).text();
+    expect(replyItemOf(html, 'Manual Other Cafe')).toContain('data-reply-reason="unclassified"');
+  });
+
   it('uses the latest classification of the lead', async () => {
     const id = seedLead({ storeUrl: 'latest.jp', state: 'Replied', tradeName: 'Latest Classification Cafe' });
     seedClassification(id, { intent: 'interested', confidence: 0.6, stopProbability: 0.05, classifiedAt: '2026-12-09T10:00:00+09:00' });
     seedClassification(id, { intent: 'stop', confidence: 0.9, stopProbability: 0.8, classifiedAt: '2026-12-10T08:00:00+09:00' });
     const html = await (await get(DASHBOARD_PATH, OWNER)).text();
     expect(replyItemOf(html, 'Latest Classification Cafe')).toContain('data-reply-reason="possible_stop_request"');
+  });
+});
+
+describe('replyReasonOf (pure, injected thresholds)', () => {
+  const thresholds = { stopProbabilityThreshold: 0.5, confidenceThreshold: 0.8 };
+  const reason = (intent: string, confidence: number | null, stopProbability: number | null) =>
+    replyReasonOf({ intent, confidence, stopProbability } as never, thresholds);
+
+  it('no classification is unclassified', () => {
+    expect(replyReasonOf(null, thresholds)).toBe('unclassified');
+  });
+  it('a confidence exactly at the threshold is not low confidence; just under is', () => {
+    expect(reason('interested', 0.8, 0.1)).toBe('unclassified');
+    expect(reason('interested', 0.79, 0.1)).toBe('low_confidence');
+  });
+  it('a stop probability just under the threshold is not a stop request; at it is', () => {
+    expect(reason('interested', 0.9, 0.49)).not.toBe('possible_stop_request');
+    expect(reason('interested', 0.9, 0.5)).toBe('possible_stop_request');
+  });
+  it('manual classifications (null confidence) decide on intent', () => {
+    expect(reason('decline', null, null)).toBe('decline');
+    expect(reason('stop', null, null)).toBe('possible_stop_request');
+    expect(reason('other', null, null)).toBe('unclassified');
+    expect(reason('interested', null, null)).toBe('unclassified');
   });
 });
 

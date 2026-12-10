@@ -19,8 +19,8 @@ export function replyReasonOf(reply: DashboardReplyClassification | null, thresh
   if ((reply.stopProbability !== null && reply.stopProbability >= thresholds.stopProbabilityThreshold) || reply.intent === 'stop') {
     return 'possible_stop_request';
   }
-  if (reply.confidence === null) return 'unclassified';
-  if (reply.confidence < thresholds.confidenceThreshold) return 'low_confidence';
+  // A manual classification has no confidence: its intent alone decides, so a manual decline is still a decline.
+  if (reply.confidence !== null && reply.confidence < thresholds.confidenceThreshold) return 'low_confidence';
   if (reply.intent === 'decline') return 'decline';
   return 'unclassified';
 }
