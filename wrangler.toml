@@ -7,6 +7,10 @@ compatibility_date = "2026-12-10"
 [vars]
 APP_ENV = "production"
 
+# Workers Logs: the admin Worker reads structured logs from here (incident lookup).
+[observability]
+enabled = true
+
 # Daily at JST 00:05 (UTC 15:05): follow-up deadlines, dormant detection, lock release, diagnosis expiry.
 [triggers]
 crons = ["5 15 * * *"]

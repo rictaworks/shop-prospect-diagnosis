@@ -1,6 +1,8 @@
 # Admin Worker (developer console). Protected by Cloudflare Access.
 name = "shop-prospect-diagnosis-admin"
 main = "src/admin/index.ts"
+# Reachable only through the Access-protected custom domain; *.workers.dev would bypass Access.
+workers_dev = false
 compatibility_date = "2026-12-10"
 
 [vars]
