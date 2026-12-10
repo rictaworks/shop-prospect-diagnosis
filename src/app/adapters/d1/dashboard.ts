@@ -3,6 +3,7 @@
 // Notifications are always filtered to the signed-in recipient. Values are bound; nothing is stored here.
 import type { CalendarDate, Instant, LeadState } from '../../../core/types';
 import { type D1Like, assertCalendarDate, assertJstInstant } from './database';
+import { LIVE_NOTICE_SQL } from './notifications';
 
 /** Follow-up sends are due in these states. FollowedUp2 timeouts and Dormant re-engagement are not sends. */
 const FOLLOW_UP_STATES = ['Contacted', 'FollowedUp1'] as const;
@@ -116,10 +117,17 @@ export class D1DashboardRepository {
     return { rows, total };
   }
 
-  /** Unread in-app notifications of one recipient in one workspace, newest first. */
+  /**
+   * Unread in-app notifications of one recipient in one workspace, newest first. A follow_up_due notice is shown only
+   * while its follow-up is still due (6.2), so a notice left unread by a cancelled follow-up is not shown.
+   */
   async unreadNotifications(workspaceId: string, userSub: string, limit: number): Promise<Counted<DashboardNotificationRow>> {
     const countRow = await this.db
-      .prepare('SELECT COUNT(*) AS n FROM notifications WHERE workspace_id = ? AND user_sub = ? AND read_at IS NULL')
+      .prepare(
+        `SELECT COUNT(*) AS n FROM notifications n
+           JOIN leads l ON l.id = n.lead_id AND l.workspace_id = n.workspace_id
+          WHERE n.workspace_id = ? AND n.user_sub = ? AND n.read_at IS NULL AND ${LIVE_NOTICE_SQL}`,
+      )
       .bind(workspaceId, userSub)
       .first<{ n: number }>();
     const { results } = await this.db
@@ -129,7 +137,7 @@ export class D1DashboardRepository {
            FROM notifications n
            JOIN leads l ON l.id = n.lead_id AND l.workspace_id = n.workspace_id
            JOIN workspace_store_profiles s ON s.workspace_id = l.workspace_id AND s.store_url = l.store_url
-          WHERE n.workspace_id = ? AND n.user_sub = ? AND n.read_at IS NULL
+          WHERE n.workspace_id = ? AND n.user_sub = ? AND n.read_at IS NULL AND ${LIVE_NOTICE_SQL}
           ORDER BY n.created_at DESC, n.id
           LIMIT ?`,
       )
