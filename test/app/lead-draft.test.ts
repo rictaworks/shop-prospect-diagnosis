@@ -78,6 +78,19 @@ const ELIGIBLE: Record<string, string> = {
   R1: 'yes',
 };
 const ADDRESSEE = 'Aoba Hair ご担当者様';
+const INTRO = 'Sample Sender Co. here.';
+const REPLY_OPTIONAL = '返信は任意です。';
+/** Puts the F5 fixed prose (introduction right after the addressee, optional-reply line) into a skeleton. */
+function withProse(body: string): string {
+  return body.replace(`${ADDRESSEE}\n`, `${ADDRESSEE}\n${INTRO}\n${REPLY_OPTIONAL}\n`);
+}
+const HAND_SENTENCE = 'Business hours are not listed on the profile.';
+const claimForm = (sentence: string, itemId: string, figure: string) => ({
+  claimsSubmitted: '1',
+  claimSentence: sentence,
+  claimItemId: itemId,
+  claimFigure: figure,
+});
 const SENDER = ['Sample Sender Co.', 'https://sender.example.com', 'https://sender.example.com/contact'] as const;
 
 let db: DatabaseSync;
@@ -260,7 +273,7 @@ function aiDraft(extra = ''): AiResult<DraftResult> {
   return {
     ok: true,
     value: {
-      body: `${ADDRESSEE}\n\nWe saw that business hours are not listed on the profile.${extra}`,
+      body: `${ADDRESSEE}\n${INTRO}\n\nWe saw that business hours are not listed on the profile.${extra}\n${REPLY_OPTIONAL}`,
       claims: [{ sentence: 'We saw that business hours are not listed on the profile.', itemId: 'D3', figure: null }],
     },
   };
@@ -496,8 +509,8 @@ describe('save and F5 (requirements 5.2, 5.3, 11.6)', () => {
 
   it('a valid hand-written text is saved, checked, and moves the lead to Ready', async () => {
     const { leadId, draftId, body } = await withDraft();
-    const edited = body.replace('\n\n', '\n\nHello, we help stores like yours.\n\n');
-    const res = await post(savePath(leadId, draftId), REP_A, { body: edited });
+    const edited = `${withProse(body)}\n${HAND_SENTENCE}`;
+    const res = await post(savePath(leadId, draftId), REP_A, { body: edited, ...claimForm(HAND_SENTENCE, 'D3', '') });
     expect(res.status).toBe(303);
     expect(res.headers.get('location')).toBe(`${detail(leadId)}?draft=saved#draft`);
     expect(draftRows(leadId)[0]?.body).toBe(edited);
@@ -512,8 +525,11 @@ describe('save and F5 (requirements 5.2, 5.3, 11.6)', () => {
 
   it('a phone number, a number without a claim and a banned phrase are all reported and measured, and the lead is not Ready', async () => {
     const { leadId, draftId, body } = await withDraft();
+    // The bare skeleton already records its own violations (no prose, no claims); count only the ones of this save.
+    db.prepare("DELETE FROM metric_events WHERE lead_id = ? AND name = 'draft_violation'").run(leadId);
     const res = await post(savePath(leadId, draftId), REP_A, {
-      body: `${body}\nCall 03-1234-5678. We raise sales 30 percent. ${BANNED_WORD}.`,
+      body: `${withProse(body)}\n${HAND_SENTENCE} Call 03-1234-5678. We raise sales 30 percent. ${BANNED_WORD}.`,
+      ...claimForm(HAND_SENTENCE, 'D3', ''),
     });
     expect(res.status).toBe(303);
     const validation = JSON.parse(draftRows(leadId)[0]?.validation ?? '{}');
@@ -581,7 +597,9 @@ describe('mark as sent (requirements 5.4, 6.2, 11.6, 1.4)', () => {
     const leadId = await diagnosedLead();
     await post(`${detail(leadId)}/draft/manual`, REP_A, { channel: 'contact_form' });
     const [row] = draftRows(leadId);
-    const text = (row?.body ?? '').replace('\n\n', '\n\nHello there.\n\n');
+    const text = `${withProse(row?.body ?? '')}\n${HAND_SENTENCE}`;
+    await post(`${detail(leadId)}/draft/${row?.id ?? ''}/save`, REP_A, { body: text, ...claimForm(HAND_SENTENCE, 'D3', '') });
+    db.prepare("DELETE FROM metric_events WHERE lead_id = ? AND name = 'draft_violation'").run(leadId);
     const res = await post(sentPath(leadId, row?.id ?? ''), REP_A, { body: text });
     expect(res.status).toBe(303);
     expect(draftRows(leadId)[0]?.edit_ratio).toBeNull();
@@ -875,7 +893,6 @@ describe('follow-ups and re-engagement (requirements 4.6, 6.2)', () => {
 });
 
 describe('claims re-entered for an edited or hand-written text (requirements 5.2, 5.3)', () => {
-  const HAND_SENTENCE = 'Business hours are not listed on the profile.';
   async function handWritten(): Promise<{ leadId: string; draftId: string; body: string }> {
     const leadId = await diagnosedLead();
     await post(`${detail(leadId)}/draft/manual`, REP_A, { channel: 'contact_form' });
@@ -883,16 +900,10 @@ describe('claims re-entered for an edited or hand-written text (requirements 5.2
     return { leadId, draftId: row?.id ?? '', body: row?.body ?? '' };
   }
   const savePath = (leadId: string, draftId: string) => `${detail(leadId)}/draft/${draftId}/save`;
-  const claimForm = (sentence: string, itemId: string, figure: string) => ({
-    claimsSubmitted: '1',
-    claimSentence: sentence,
-    claimItemId: itemId,
-    claimFigure: figure,
-  });
 
   it('a hand-written sentence with its re-entered claim passes and the claim is stored with the text', async () => {
     const { leadId, draftId, body } = await handWritten();
-    const edited = `${body}\n${HAND_SENTENCE}`;
+    const edited = `${withProse(body)}\n${HAND_SENTENCE}`;
     const res = await post(savePath(leadId, draftId), REP_A, { body: edited, ...claimForm(HAND_SENTENCE, 'D3', '') });
     expect(res.status).toBe(303);
     const [row] = draftRows(leadId);
@@ -904,7 +915,7 @@ describe('claims re-entered for an edited or hand-written text (requirements 5.2
 
   it('a re-entered claim whose sentence is not in the text is a failed evidence check and the lead is not Ready', async () => {
     const { leadId, draftId, body } = await handWritten();
-    const edited = `${body}\n${HAND_SENTENCE}`;
+    const edited = `${withProse(body)}\n${HAND_SENTENCE}`;
     await post(savePath(leadId, draftId), REP_A, { body: edited, ...claimForm('Not written in the text.', 'D3', '') });
     const validation = JSON.parse(draftRows(leadId)[0]?.validation ?? '{}');
     expect(validation.sendable).toBe(false);
@@ -915,7 +926,7 @@ describe('claims re-entered for an edited or hand-written text (requirements 5.2
   it('a malformed figure is a bad request and nothing is written', async () => {
     const { leadId, draftId, body } = await handWritten();
     const res = await post(savePath(leadId, draftId), REP_A, {
-      body: `${body}\n${HAND_SENTENCE}`,
+      body: `${withProse(body)}\n${HAND_SENTENCE}`,
       ...claimForm(HAND_SENTENCE, 'D3', 'many'),
     });
     expect(res.status).toBe(400);

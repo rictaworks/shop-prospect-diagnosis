@@ -19,6 +19,7 @@ import {
   type Diagnosis,
   type DraftChannel,
   type DraftResult,
+  type Observation,
   type ObservationSet,
   type SenderProfile,
   type WeeklyAggregates,
@@ -65,11 +66,15 @@ function geminiStatus(status: number): Response {
 
 const DRAFT_JSON = JSON.stringify({
   body: `${ADDRESSEE}\n\nこんにちは。\n${OPT_OUT_URL}`,
-  claims: [],
+  claims: [{ sentence: '予約が見つかりにくい', itemId: 'D1', figure: null }],
 });
 
 function config(overrides: Partial<GeminiConfig> = {}): GeminiConfig {
   return { ...parseGeminiConfig(rawGemini), ...overrides };
+}
+
+function confirmed<V>(value: V): Observation<V> {
+  return { status: 'confirmed', value, evidenceUrl: 'https://maps.example.jp/store/1', observedOn: '2026-12-01' };
 }
 
 function observations(): ObservationSet {
@@ -305,6 +310,84 @@ describe('Gemini output and response limits (config)', () => {
   });
 });
 
+/** The request body the adapter sent: the prompt text, its JSON payload (after the last blank line) and the schema. */
+function sentDraft(calls: Call[]): {
+  prompt: string;
+  payload: Record<string, unknown>;
+  schema: { properties: { claims: { minItems?: number; maxItems?: number } } };
+} {
+  const call = calls[0];
+  if (call === undefined) throw new Error('no call recorded');
+  const body = JSON.parse(String(call.init.body)) as {
+    contents: Array<{ parts: Array<{ text: string }> }>;
+    generationConfig: { responseSchema: { properties: { claims: { minItems?: number; maxItems?: number } } } };
+  };
+  const prompt = body.contents[0]?.parts[0]?.text ?? '';
+  const payload = JSON.parse(prompt.slice(prompt.lastIndexOf('\n\n') + 2)) as Record<string, unknown>;
+  return { prompt, payload, schema: body.generationConfig.responseSchema };
+}
+
+const SERVICES_BOTH_AXES: DraftAttempt['services'] = [
+  { id: 's1', axis: 'discovery', priority: 1, description: 'Listing support' },
+  { id: 's2', axis: 'selection', priority: 2, description: 'Menu photo support' },
+];
+
+describe('F4 draft structure (requirements 5.1)', () => {
+  it('sends only the service of the primary axis (4. 提案は主課題の軸のサービス定義)', async () => {
+    const { calls, fetchImpl } = scriptedFetch([() => geminiOk(DRAFT_JSON)]);
+    const request: DraftAttempt = { ...draftRequest(), services: SERVICES_BOTH_AXES };
+    await createGeminiAdapter({ config: config(), fetch: fetchImpl }).draft(request, CREDENTIAL);
+    expect(sentDraft(calls).payload.services).toEqual([
+      { id: 's1', axis: 'discovery', description: 'Listing support' },
+    ]);
+  });
+
+  it('sends only the observations of the primary axis (3. 観察は主課題の軸について)', async () => {
+    const { calls, fetchImpl } = scriptedFetch([() => geminiOk(DRAFT_JSON)]);
+    const observed = {
+      ...observations(),
+      D1: { status: 'confirmed', value: 3 },
+      C1: { status: 'confirmed', value: 2 },
+    } as unknown as ObservationSet;
+    const request: DraftAttempt = { ...draftRequest(), observations: observed };
+    await createGeminiAdapter({ config: config(), fetch: fetchImpl }).draft(request, CREDENTIAL);
+    expect(sentDraft(calls).payload.observations).toEqual([{ itemId: 'D1', value: 3 }]);
+  });
+
+  it('constrains the claim list to one or two observation points in the output schema', async () => {
+    const { calls, fetchImpl } = scriptedFetch([() => geminiOk(DRAFT_JSON)]);
+    await createGeminiAdapter({ config: config(), fetch: fetchImpl }).draft(draftRequest(), CREDENTIAL);
+    const { schema } = sentDraft(calls);
+    expect(schema.properties.claims.minItems).toBe(1);
+    expect(schema.properties.claims.maxItems).toBe(2);
+  });
+
+  it.each([
+    ['no observation point', 0],
+    ['three observation points', 3],
+  ])('lets a draft with %s through so that F5 can check it (not invalid_output)', async (_label, count) => {
+    const claims = Array.from({ length: count }, (_, index) => ({
+      sentence: `point ${index}`,
+      itemId: 'D1',
+      figure: null,
+    }));
+    const { fetchImpl } = scriptedFetch([() => geminiOk(JSON.stringify({ body: 'x', claims }))]);
+    const result = await createGeminiAdapter({ config: config(), fetch: fetchImpl }).draft(draftRequest(), CREDENTIAL);
+    expect(result).toEqual({ ok: true, value: { body: 'x', claims } });
+  });
+
+  it('asks the model in the draft prompt for the 5.1 parts, including the name, the 15-30 minute request and the optional reply', async () => {
+    const { calls, fetchImpl } = scriptedFetch([() => geminiOk(DRAFT_JSON)]);
+    await createGeminiAdapter({ config: config(), fetch: fetchImpl }).draft(draftRequest(), CREDENTIAL);
+    const { prompt } = sentDraft(calls);
+    expect(prompt).toContain('sender.businessName');
+    expect(prompt).toContain('one or two');
+    expect(prompt).toContain('primaryAxis');
+    expect(prompt).toContain('15 to 30 minute');
+    expect(prompt).toContain('返信は任意');
+  });
+});
+
 describe('F4 draft flow (requirements 5.2)', () => {
   function drafterReturning(results: DraftResult[]): MessageDrafter & { requests: DraftAttempt[] } {
     const requests: DraftAttempt[] = [];
@@ -320,11 +403,19 @@ describe('F4 draft flow (requirements 5.2)', () => {
     };
   }
 
-  const GOOD: DraftResult = { body: `${ADDRESSEE}\n\n${OPT_OUT_URL}`, claims: [] };
-  const BAD: DraftResult = { body: `別の宛名\n\n${OPT_OUT_URL}`, claims: [] };
+  const POINT = '予約が見つかりにくい状況です。';
+  const CLAIM_D1 = { sentence: POINT, itemId: 'D1' as const, figure: null };
+  const proseBody = (addressee: string, intro: string) =>
+    `${addressee}\n${intro}\n${POINT}\nオンラインで15〜30分のご説明をお願いできませんか。返信は任意です。\n${OPT_OUT_URL}`;
+  const GOOD: DraftResult = { body: proseBody(ADDRESSEE, `${SENDER.businessName}です。`), claims: [CLAIM_D1] };
+  const BAD: DraftResult = { body: proseBody('別の宛名', `${SENDER.businessName}です。`), claims: [CLAIM_D1] };
 
   function verify() {
-    return { context: VALIDATION, rules: RULES, bannedPhrases: BANNED };
+    return {
+      context: { ...VALIDATION, observations: { ...observations(), D1: confirmed<'yes'>('yes') } },
+      rules: RULES,
+      bannedPhrases: BANNED,
+    };
   }
 
   it('returns usable on the first attempt when F5 passes', async () => {
@@ -346,6 +437,24 @@ describe('F4 draft flow (requirements 5.2)', () => {
     const outcome = await draftWithVerification(drafter, draftRequest(), CREDENTIAL, verify());
     expect(outcome).toEqual({ status: 'manual_edit', draft: BAD, violations: [{ rule: 'addressee' }] });
     expect(drafter.requests).toHaveLength(2);
+  });
+
+  it.each([
+    ['no observation point', [] as DraftResult['claims']],
+    ['three observation points', [CLAIM_D1, CLAIM_D1, CLAIM_D1] as DraftResult['claims']],
+  ])('a draft with %s fails F5, is regenerated once with the violation, and a second failure goes to manual editing', async (_label, claims) => {
+    const wrongCount: DraftResult = { ...GOOD, claims };
+    const drafter = drafterReturning([wrongCount, wrongCount]);
+    const outcome = await draftWithVerification(drafter, draftRequest(), CREDENTIAL, verify());
+    expect(outcome).toEqual({ status: 'manual_edit', draft: wrongCount, violations: [{ rule: 'claim_count' }] });
+    expect(drafter.requests).toHaveLength(2);
+    expect(drafter.requests[1]?.previousViolations).toEqual([{ rule: 'claim_count' }]);
+  });
+
+  it('recovers when the regenerated draft has the right number of observation points', async () => {
+    const drafter = drafterReturning([{ ...GOOD, claims: [] }, GOOD]);
+    const outcome = await draftWithVerification(drafter, draftRequest(), CREDENTIAL, verify());
+    expect(outcome).toEqual({ status: 'usable', draft: GOOD, attempts: 2 });
   });
 
   it('stops with the explicit failure kind and does not retry a key or provider failure', async () => {

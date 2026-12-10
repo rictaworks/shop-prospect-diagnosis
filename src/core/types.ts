@@ -254,12 +254,15 @@ export interface DraftResult {
 }
 
 export const VALIDATION_RULES = [
+  'claim_count',
   'evidence',
   'figures',
   'main_axis',
   'banned_phrase',
   'personal_info',
   'addressee',
+  'sender_intro',
+  'optional_reply',
   'opt_out_notice',
   'length',
 ] as const;

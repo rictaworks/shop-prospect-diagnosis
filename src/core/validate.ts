@@ -308,6 +308,26 @@ function checkAddressee(body: string, context: ValidationContext, rules: Rules):
   return firstLine === addresseeLineOf(rules, context.tradeName) ? [] : [{ rule: 'addressee' }];
 }
 
+/** The draft carries the number of observation points that 5.1 asks for (1 or 2). Hand-edited texts use the re-entered claims. */
+function checkClaimCount(claims: readonly Claim[], rules: Rules): Violation[] {
+  const { min, max } = rules.fixedElements.claimCount;
+  return claims.length < min || claims.length > max ? [{ rule: 'claim_count' }] : [];
+}
+
+/** The first non-empty line after the addressee line names the sender (5.1 self-introduction). */
+function checkSenderIntro(body: string, context: ValidationContext): Violation[] {
+  const name = normalizeForChecks(context.sender.businessName);
+  const [, ...rest] = normalizeForChecks(body).replace(/\r/g, '').split('\n');
+  const intro = rest.find((line) => line.trim() !== '');
+  return name !== '' && intro !== undefined && intro.includes(name) ? [] : [{ rule: 'sender_intro' }];
+}
+
+/** The request tells the reader that a reply is optional (5.1 request). */
+function checkOptionalReply(body: string, rules: Rules): Violation[] {
+  const phrase = normalizeForChecks(rules.fixedElements.meetingRequest.optionalReplyPhrase);
+  return normalizeForChecks(body).includes(phrase) ? [] : [{ rule: 'optional_reply' }];
+}
+
 function checkOptOutNotice(body: string, context: ValidationContext): Violation[] {
   const required = [context.optOutUrl];
   if (context.channel === 'email') {
@@ -336,6 +356,7 @@ export function validateMessage(
   const [overLength] = lengthViolations;
   if (overLength !== undefined) return { sendable: false, violations: [overLength] };
   const violations: Violation[] = [
+    ...checkClaimCount(claims, rules),
     ...checkEvidence(claims, context),
     ...checkClaimSentences(claims, body),
     ...checkFigures(claims, body, context, rules),
@@ -343,6 +364,8 @@ export function validateMessage(
     ...checkBannedPhrases(body, bannedPhrases),
     ...checkPersonalInfo(body, context, rules),
     ...checkAddressee(body, context, rules),
+    ...checkSenderIntro(body, context),
+    ...checkOptionalReply(body, rules),
     ...checkOptOutNotice(body, context),
   ];
   const [first, ...rest] = violations;
