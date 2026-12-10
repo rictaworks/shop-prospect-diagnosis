@@ -95,7 +95,8 @@ export function createLeadMeetingRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
     }
     const db = c.env.DB as unknown as D1Like;
     const repo = new D1LeadRepository(db);
-    await repo.createMeeting(workspaceId, lead.id, { id: crypto.randomUUID(), scheduledOn });
+    // One meeting open at a time: a double submit is refused here instead of creating a second open meeting.
+    if (!(await repo.createMeeting(workspaceId, lead.id, { id: crypto.randomUUID(), scheduledOn }))) return failure('conflict');
     await repo.updateLeadStatus(workspaceId, lead.id, {
       state: next.state,
       lockUntil: next.lockUntil,

@@ -1,7 +1,7 @@
 // Public stop-contact routes (requirements.md 10, 14.3, 11.6). Mounted by the App Worker.
 //   GET  /opt-out?token=...   the form (no login). The token is read from the query string.
 //   POST /opt-out             token (hidden field) and the Turnstile response (form body).
-// Logs never carry the token: the request logger redacts ?token= from the logged path, and the
+// Logs never carry the token: the request logger drops the whole query string from the logged path, and the
 // POST body is never logged. Only the token hash is looked up or stored (10).
 import { Hono } from 'hono';
 import rulesJson from '../../../config/rules.json';
@@ -154,7 +154,7 @@ async function stopLead(
 
   await repo.recordOptOut(outcome.ledger);
   if (outcome.outcome === 'stopped') {
-    await repo.updateLeadStatus(lead.workspaceId, lead.id, {
+    await repo.stopLead(lead.workspaceId, lead.id, {
       state: outcome.lead.state,
       lockUntil: outcome.lead.lockUntil,
       nextDueOn: outcome.lead.nextDueOn,

@@ -91,6 +91,16 @@ describe('set the meeting date', () => {
     expect(rowsOf(fx, 'meetings')).toHaveLength(0);
   });
 
+  it('refuses a second meeting while one is still open for the lead and keeps the first', async () => {
+    const leadId = fx.seedLead({ state: 'Engaged', nextDueOn: null });
+    fx.db.prepare("INSERT INTO meetings (id, lead_id, scheduled_on) VALUES ('m-open', ?, '2026-12-15')").run(leadId);
+    const res = await postFormAs(fx, path(leadId, 'schedule'), REP_A, { date: '2026-12-18' });
+    expect(res.status).toBe(409);
+    expect(await res.text()).toContain(en['status.conflict.title']);
+    expect(rowsOf(fx, 'meetings')).toHaveLength(1);
+    expect(leadRow(fx, leadId).state).toBe('Engaged');
+  });
+
   it('guards origin, role and ownership', async () => {
     const leadId = fx.seedLead({ state: 'Engaged', repSub: REP_B });
     const form = { date: '2026-12-15' };
@@ -139,7 +149,7 @@ describe('record the meeting held and its outcome', () => {
     expect((await postFormAs(fx, path(leadId, 'outcome'), REP_A, { result: 'continued' })).status).toBe(400);
     expect((await postFormAs(fx, path(leadId, 'outcome'), REP_A, { result: 'continued', nextOn: '2026-12-01' })).status).toBe(400);
     expect((await postFormAs(fx, path(leadId, 'outcome'), REP_A, { result: 'continued', nextOn: '2026-12-20' })).status).toBe(303);
-    expect(leadRow(fx, leadId).state).toBe('MeetingSet');
+    expect(leadRow(fx, leadId)).toMatchObject({ state: 'MeetingSet', next_due_on: '2026-12-20' });
     const meetings = rowsOf(fx, 'meetings');
     expect(meetings).toHaveLength(2);
     expect(meetings.find((m) => m.id === 'm1')).toMatchObject({ outcome: 'continued', next_on: '2026-12-20' });

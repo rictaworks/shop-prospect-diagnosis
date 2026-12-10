@@ -188,6 +188,7 @@ describe('transitions allowed by 16 (state diagram)', () => {
 
     const next = transitionLead(done.lead, { type: 'meeting_outcome', outcome: { result: 'continued', nextOn: '2026-04-01' } }, context(at('2026-03-20')));
     expect(next.lead.state).toBe('MeetingSet');
+    expect(next.lead.nextDueOn).toBe('2026-04-01');
   });
 
   it('Replied moves to Declined after the decline is confirmed, and Engaged moves to Lost without progress', () => {

@@ -55,6 +55,12 @@ const LEAD_JOIN_SQL = `
   JOIN stores s ON s.normalized_url = l.store_url
   JOIN users u ON u.sub = l.rep_sub`;
 
+/** A COUNT(*) query always answers one row. A missing row is a broken answer: explicit error, never a silent 0. */
+function countOf(row: { n: number } | null): number {
+  if (row === null) throw new Error('count_row_missing');
+  return row.n;
+}
+
 export class D1DashboardRepository {
   constructor(private readonly db: D1Like) {}
 
@@ -86,7 +92,7 @@ export class D1DashboardRepository {
       )
       .bind(...values)
       .first<{ n: number }>();
-    return row?.n ?? 0;
+    return countOf(row);
   }
 
   /** Follow-up sends whose JST due day is `today`. */
@@ -112,10 +118,10 @@ export class D1DashboardRepository {
 
   /** Unread in-app notifications of one recipient in one workspace, newest first. */
   async unreadNotifications(workspaceId: string, userSub: string, limit: number): Promise<Counted<DashboardNotificationRow>> {
-    const { results: countRows } = await this.db
+    const countRow = await this.db
       .prepare('SELECT COUNT(*) AS n FROM notifications WHERE workspace_id = ? AND user_sub = ? AND read_at IS NULL')
       .bind(workspaceId, userSub)
-      .all<{ n: number }>();
+      .first<{ n: number }>();
     const { results } = await this.db
       .prepare(
         `SELECT n.id AS id, n.kind AS kind, n.lead_id AS lead_id, s.trade_name AS trade_name,
@@ -130,7 +136,7 @@ export class D1DashboardRepository {
       .bind(workspaceId, userSub, limit)
       .all<NotificationDbRow>();
     return {
-      total: countRows[0]?.n ?? 0,
+      total: countOf(countRow),
       rows: results.map((row) => ({
         id: row.id,
         kind: row.kind,
@@ -147,7 +153,7 @@ export class D1DashboardRepository {
       .prepare(`SELECT COUNT(*) AS n ${LEAD_JOIN_SQL} WHERE ${filter}`)
       .bind(...values)
       .first<{ n: number }>();
-    return row?.n ?? 0;
+    return countOf(row);
   }
 
   private async leads(filter: string, values: unknown[], order: string, limit: number): Promise<DashboardLeadRow[]> {

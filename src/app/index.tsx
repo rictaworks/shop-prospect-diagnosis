@@ -27,124 +27,130 @@ import { redactPath, requestLogger } from './logger';
 import { t } from './i18n';
 import { ErrorPage } from './views/errors';
 
-const app = new Hono<AppEnvironment>();
+export function createApp(): Hono<AppEnvironment> {
+  const app = new Hono<AppEnvironment>();
 
-// Production uses the platform fetch and the real clock. Tests build the routers with their own mocks.
-const authDeps = { fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init), now: () => new Date() };
+  // Production uses the platform fetch and the real clock. Tests build the routers with their own mocks.
+  const authDeps = { fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init), now: () => new Date() };
 
-app.use('*', requestLogger());
+  app.use('*', requestLogger());
 
-// Same-origin only, plus the third-party hosts the layout loads: Font Awesome (cdnjs), Google Fonts,
-// Cloudflare Web Analytics and Turnstile. The inline stylesheet is allowed by a per-request nonce.
-app.use(
-  '*',
-  secureHeaders({
-    contentSecurityPolicy: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", NONCE, 'https://static.cloudflareinsights.com', 'https://challenges.cloudflare.com'],
-      styleSrc: ["'self'", NONCE, 'https://cdnjs.cloudflare.com', 'https://fonts.googleapis.com'],
-      fontSrc: ["'self'", 'https://cdnjs.cloudflare.com', 'https://fonts.gstatic.com'],
-      imgSrc: ["'self'", 'data:'],
-      connectSrc: ["'self'", 'https://cloudflareinsights.com'],
-      frameSrc: ['https://challenges.cloudflare.com'],
-      frameAncestors: ["'none'"],
-      objectSrc: ["'none'"],
-      baseUri: ["'self'"],
-      formAction: ["'self'"],
-    },
-    xContentTypeOptions: 'nosniff',
-    referrerPolicy: 'strict-origin-when-cross-origin',
-  }),
-);
-
-// Resolves APP_ENV for every request. An invalid value throws and is rendered as the 500 page.
-app.use('*', async (c, next) => {
-  const appEnv = resolveAppEnv(c.env.APP_ENV);
-  c.set('appEnv', appEnv);
-  c.set('user', resolveCurrentUser(appEnv, c.env.DEV_AUTH_AS));
-  await next();
-});
-
-// Public stop-contact page (F10). No login; Turnstile is verified server-side and fails closed.
-app.route('/', createOptOutRoutes({}));
-
-// Sign-in, workspaces and invitations. Each router guards its own pages (the dev bypass applies when APP_ENV=development).
-app.route('/', createAuthRoutes(authDeps));
-app.route('/', createWorkspaceRoutes(authDeps));
-app.route('/', createInviteRoutes(authDeps));
-app.route('/', createSettingsRoutes(authDeps));
-app.route('/', createLeadRoutes(authDeps));
-app.route('/', createDashboardRoutes(authDeps));
-
-// Weekly report (F9). Counts come from D1 per request; the summary is written by Gemini with the key the
-// browser sends with the request (BYOK). Limits come from config/rules.json, the Gemini settings from config/gemini.json.
-const rules = loadRules(rulesJson);
-const gemini = createGeminiAdapter({ config: parseGeminiConfig(geminiJson), fetch: (input, init) => fetch(input, init) });
-app.route(
-  '/',
-  createWeeklyReportRoutes(
-    authDeps,
-    (db: D1Like) => new D1WeeklyAggregateSource(db),
-    {
-      writer: gemini,
-      limits: rules.weeklyReport,
-      narrativeMaxChars: rules.weeklyReport.narrativeMaxChars,
-    },
-  ),
-);
-app.route('/', createLeadDetailRoutes(authDeps));
-// Message drafting on the lead detail (F4, F5). Gemini is the only drafter; the key comes from the browser per request.
-app.route('/', createLeadDraftRoutes(authDeps, { drafter: gemini }));
-
-// Reply classification (F7) and meeting records (F8): Jev classifies with the key the browser sends (BYOK); the reply
-// text is used for that one call only. There is no other classifier: a Jev failure is shown and the rep classifies by hand.
-app.route(
-  '/',
-  createLeadReplyRoutes(authDeps, new JevReplyClassifier({ fetch: (input, init) => fetch(input, init), timeoutMs: rules.ai.jevTimeoutMs })),
-);
-app.route('/', createLeadMeetingRoutes(authDeps));
-
-app.notFound((c) =>
-  c.html(
-    <>
-      {raw('<!DOCTYPE html>')}
-      <ErrorPage
-        kind="notFound"
-        t={t}
-        user={c.get('user') ?? null}
-        requestId={c.get('requestId')}
-        nonce={c.get('secureHeadersNonce')}
-        analyticsToken={resolveAnalyticsToken(c.env.WEB_ANALYTICS_TOKEN)}
-      />
-    </>,
-    404,
-  ),
-);
-
-app.onError((error, c) => {
-  c.get('log').error('request.failed', {
-    method: c.req.method,
-    path: redactPath(c.req.path),
-    errorName: error.name,
-  });
-  return c.html(
-    <>
-      {raw('<!DOCTYPE html>')}
-      <ErrorPage
-        kind="internal"
-        t={t}
-        user={c.get('user') ?? null}
-        requestId={c.get('requestId')}
-        nonce={c.get('secureHeadersNonce')}
-        analyticsToken={resolveAnalyticsToken(c.env?.WEB_ANALYTICS_TOKEN)}
-      />
-    </>,
-    500,
+  // Same-origin only, plus the third-party hosts the layout loads: Font Awesome (cdnjs), Google Fonts,
+  // Cloudflare Web Analytics and Turnstile. The inline stylesheet is allowed by a per-request nonce.
+  app.use(
+    '*',
+    secureHeaders({
+      contentSecurityPolicy: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", NONCE, 'https://static.cloudflareinsights.com', 'https://challenges.cloudflare.com'],
+        styleSrc: ["'self'", NONCE, 'https://cdnjs.cloudflare.com', 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://cdnjs.cloudflare.com', 'https://fonts.gstatic.com'],
+        imgSrc: ["'self'", 'data:'],
+        connectSrc: ["'self'", 'https://cloudflareinsights.com'],
+        frameSrc: ['https://challenges.cloudflare.com'],
+        frameAncestors: ["'none'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+      },
+      xContentTypeOptions: 'nosniff',
+      referrerPolicy: 'strict-origin-when-cross-origin',
+    }),
   );
-});
+
+  // Resolves APP_ENV for every request. An invalid value throws and is rendered as the 500 page.
+  app.use('*', async (c, next) => {
+    const appEnv = resolveAppEnv(c.env.APP_ENV);
+    c.set('appEnv', appEnv);
+    c.set('user', resolveCurrentUser(appEnv, c.env.DEV_AUTH_AS));
+    await next();
+  });
+
+  // Public stop-contact page (F10). No login; Turnstile is verified server-side and fails closed.
+  app.route('/', createOptOutRoutes({}));
+
+  // Sign-in, workspaces and invitations. Each router guards its own pages (the dev bypass applies when APP_ENV=development).
+  app.route('/', createAuthRoutes(authDeps));
+  app.route('/', createWorkspaceRoutes(authDeps));
+  app.route('/', createInviteRoutes(authDeps));
+  app.route('/', createSettingsRoutes(authDeps));
+  app.route('/', createLeadRoutes(authDeps));
+  app.route('/', createDashboardRoutes(authDeps));
+
+  // Weekly report (F9). Counts come from D1 per request; the summary is written by Gemini with the key the
+  // browser sends with the request (BYOK). Limits come from config/rules.json, the Gemini settings from config/gemini.json.
+  const rules = loadRules(rulesJson);
+  const gemini = createGeminiAdapter({ config: parseGeminiConfig(geminiJson), fetch: (input, init) => fetch(input, init) });
+  app.route(
+    '/',
+    createWeeklyReportRoutes(
+      authDeps,
+      (db: D1Like) => new D1WeeklyAggregateSource(db),
+      {
+        writer: gemini,
+        limits: rules.weeklyReport,
+        narrativeMaxChars: rules.weeklyReport.narrativeMaxChars,
+      },
+    ),
+  );
+  app.route('/', createLeadDetailRoutes(authDeps));
+  // Message drafting on the lead detail (F4, F5). Gemini is the only drafter; the key comes from the browser per request.
+  app.route('/', createLeadDraftRoutes(authDeps, { drafter: gemini }));
+
+  // Reply classification (F7) and meeting records (F8): Jev classifies with the key the browser sends (BYOK); the reply
+  // text is used for that one call only. There is no other classifier: a Jev failure is shown and the rep classifies by hand.
+  app.route(
+    '/',
+    createLeadReplyRoutes(authDeps, new JevReplyClassifier({ fetch: (input, init) => fetch(input, init), timeoutMs: rules.ai.jevTimeoutMs })),
+  );
+  app.route('/', createLeadMeetingRoutes(authDeps));
+
+  app.notFound((c) =>
+    c.html(
+      <>
+        {raw('<!DOCTYPE html>')}
+        <ErrorPage
+          kind="notFound"
+          t={t}
+          user={c.get('user') ?? null}
+          requestId={c.get('requestId')}
+          nonce={c.get('secureHeadersNonce')}
+          analyticsToken={resolveAnalyticsToken(c.env.WEB_ANALYTICS_TOKEN)}
+        />
+      </>,
+      404,
+    ),
+  );
+
+  app.onError((error, c) => {
+    c.get('log').error('request.failed', {
+      method: c.req.method,
+      path: redactPath(c.req.path),
+      errorName: error.name,
+    });
+    return c.html(
+      <>
+        {raw('<!DOCTYPE html>')}
+        <ErrorPage
+          kind="internal"
+          t={t}
+          user={c.get('user') ?? null}
+          requestId={c.get('requestId')}
+          nonce={c.get('secureHeadersNonce')}
+          analyticsToken={resolveAnalyticsToken(c.env?.WEB_ANALYTICS_TOKEN)}
+        />
+      </>,
+      500,
+    );
+  });
+
+  return app;
+}
+
+const worker = createApp();
 
 export default {
-  fetch: app.fetch,
+  fetch: worker.fetch,
   async scheduled(controller: ScheduledController, env: Bindings): Promise<void> {
     await handleScheduled(controller, env);
   },

@@ -35,12 +35,13 @@ function maskText(value: string): string {
 }
 
 const INVITE_SEGMENT = /^(\/invite\/)[^/?#]+/;
-const TOKEN_PARAM = /([?&]token=)[^&#]*/gi;
+const QUERY_OR_FRAGMENT = /[?#].*$/s;
 const REDACTED = '[redacted]';
 
-// Request paths can carry secrets: the /invite/<token> segment and any ?token= query value.
+// Request paths can carry secrets: the /invite/<token> segment, and query values such as next=,
+// code=, state= and token=. The whole query string and fragment are dropped; only the path is logged.
 export function redactPath(path: string): string {
-  return path.replace(INVITE_SEGMENT, `$1${REDACTED}`).replace(TOKEN_PARAM, `$1${REDACTED}`);
+  return path.replace(QUERY_OR_FRAGMENT, '').replace(INVITE_SEGMENT, `$1${REDACTED}`);
 }
 
 export function redactFields(fields: LogFields): LogFields {

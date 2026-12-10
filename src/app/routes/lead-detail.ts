@@ -8,6 +8,7 @@ import rawRules from '../../../config/rules.json';
 import { evaluateChannels } from '../../core/channels';
 import { loadRules, type Rules } from '../../core/config';
 import { ownHostOf, type EvidencePolicy, type HostRule } from '../../core/evidence-url';
+import { diagnose, type DiagnoseOutcome } from '../../core/diagnose';
 import { evaluateLead } from '../../core/lead-evaluation';
 import { toJstCalendarDate } from '../../core/lead-state';
 import {
@@ -54,6 +55,8 @@ export interface LeadContext {
   readonly catalog: ServiceCatalog;
   readonly sender: SenderProfile | null;
   readonly contactedBefore: boolean;
+  /** Day of the newest first message (the current contact round), or null before the first contact. */
+  readonly initialSentOn: string | null;
 }
 
 /** Evidence policy of one store. A store whose identity is a map URL has no own site to match. */
@@ -76,13 +79,15 @@ export async function loadContext(db: D1Like, workspaceId: string, lead: Lead): 
   const observations = await repo.getObservations(workspaceId, lead.id);
   if (observations === null) throw new Error('LEAD_NOT_IN_WORKSPACE');
   const workspaces = new D1WorkspaceRepository(db);
+  const events = await repo.listContactEvents(workspaceId, lead.id);
   return {
     observations,
     storeLeads: await new D1LeadRegistry(db).leadsForStore(workspaceId, lead.storeUrl),
     stopped: (await repo.getOptOut(workspaceId, lead.storeUrl)) !== null,
     catalog: await workspaces.listServiceOfferings(workspaceId),
     sender: await workspaces.getSenderProfile(workspaceId),
-    contactedBefore: (await repo.listContactEvents(workspaceId, lead.id)).length > 0,
+    contactedBefore: events.length > 0,
+    initialSentOn: events.filter((event) => event.kind === 'sent_initial').at(-1)?.occurredOn ?? null,
   };
 }
 
@@ -130,6 +135,24 @@ interface PageArgs {
   readonly status?: 200 | 400 | 422;
 }
 
+/**
+ * Re-observation is possible only before contact (6.1), and the 30-day validity (4.5) gates the first message.
+ * Follow-ups (6.2) fall due 7 and 21 days after it and may legitimately come later than the validity, so a
+ * contacted lead keeps the diagnosis as it stood on the day its first message was sent. A re-engaged lead
+ * has been re-observed before its new first message, so the newest first message is the reference.
+ */
+function diagnosisForContactRound(access: Access, context: LeadContext, current: DiagnoseOutcome | null): DiagnoseOutcome | null {
+  const followUpState = access.lead.state === 'Contacted' || access.lead.state === 'FollowedUp1';
+  if (!followUpState || current?.status !== 'expired' || context.initialSentOn === null) return current;
+  return diagnose({
+    observations: context.observations,
+    industry: access.store.industry as Industry,
+    catalog: context.catalog,
+    diagnosedOn: context.initialSentOn,
+    rules: RULES,
+  });
+}
+
 /** Judges the lead against its stored observations, and lists the usable channels (F1 to F3). */
 export function evaluateStored(access: Access, context: LeadContext, now: string) {
   const { lead, store } = access;
@@ -145,13 +168,14 @@ export function evaluateStored(access: Access, context: LeadContext, now: string
     now,
     rules: RULES,
   });
+  const diagnosis = diagnosisForContactRound(access, context, evaluation.diagnosis);
   const channels = evaluateChannels({
     eligibility: evaluation.eligibility,
     observations: context.observations,
     sender: context.sender,
     contactedBefore: context.contactedBefore,
   });
-  return { evaluation, channels };
+  return { evaluation: { ...evaluation, diagnosis }, channels };
 }
 
 /** Renders the detail page for the stored lead state and the given observation values. */

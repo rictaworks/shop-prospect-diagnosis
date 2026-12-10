@@ -3,7 +3,8 @@
 // screen text is rendered from i18n by kind. All reads and writes are scoped to a workspace (2).
 // UNIQUE (lead_id, kind, due_on, user_sub) makes repeated daily runs idempotent and allows one row per recipient.
 import type { CalendarDate, Instant } from '../../../core/types';
-import { type D1Like, NotInWorkspaceError, assertCalendarDate, assertJstInstant } from './database';
+import { type D1Like, NotInWorkspaceError, assertCalendarDate, assertJstInstant, isNotActiveMember } from './database';
+import { D1WorkspaceRepository } from './workspaces';
 
 export const NOTIFICATION_KINDS = [
   'follow_up_due',
@@ -73,6 +74,26 @@ export class D1NotificationRepository {
       .bind(input.id, input.workspaceId, input.userSub, input.kind, input.leadId, dueOn, createdAt)
       .first<{ id: string }>();
     return inserted !== null;
+  }
+
+  /**
+   * Notifies the lead's assigned Rep. When the Rep is no longer an active member (left the workspace), the active
+   * Owners are notified instead: the owner's responsibility, the same rule as the opt-out notice. `rerouted` tells the
+   * caller to log it. A workspace with no active Owner has nobody to notify: the original refusal is thrown.
+   */
+  async createForAssignedRep(input: NewNotification): Promise<{ created: boolean; rerouted: boolean }> {
+    try {
+      return { created: await this.create(input), rerouted: false };
+    } catch (error) {
+      if (!isNotActiveMember(error)) throw error;
+      const owners = await new D1WorkspaceRepository(this.db).listOwnerSubs(input.workspaceId);
+      if (owners.length === 0) throw error;
+      let created = false;
+      for (const userSub of owners) {
+        if (await this.create({ ...input, id: crypto.randomUUID(), userSub })) created = true;
+      }
+      return { created, rerouted: true };
+    }
   }
 
   async listUnread(workspaceId: string, userSub: string): Promise<NotificationRecord[]> {

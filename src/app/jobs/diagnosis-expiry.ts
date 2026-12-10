@@ -27,7 +27,7 @@ export async function detectExpiredDiagnoses(ctx: JobContext): Promise<JobOutcom
       return 'unchanged';
     }
     if (calendarDaysBetween(ctx.today, diagnosis.validUntil) >= 0) return 'unchanged';
-    const created = await notifications.create({
+    const { created, rerouted } = await notifications.createForAssignedRep({
       id: crypto.randomUUID(),
       workspaceId: ref.workspaceId,
       userSub: lead.repId,
@@ -36,6 +36,8 @@ export async function detectExpiredDiagnoses(ctx: JobContext): Promise<JobOutcom
       dueOn: diagnosis.validUntil,
       createdAt: ctx.now,
     });
+    // The assigned Rep left the workspace: the Owners were notified instead (owner's responsibility). Id only.
+    if (rerouted) ctx.log.warn('assigned_rep_not_member', { job: 'diagnosis_expiry', leadId: ref.id });
     if (!created) return 'unchanged';
     ctx.log.warn('diagnosis_expired', { job: 'diagnosis_expiry', leadId: ref.id });
     return 'flagged';

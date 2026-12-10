@@ -44,7 +44,9 @@ export async function markDormantLeads(ctx: JobContext): Promise<JobOutcome> {
     ctx,
     `SELECT id, workspace_id FROM leads WHERE state = 'Contacted' AND EXISTS (
        SELECT 1 FROM contact_events c
-       WHERE c.lead_id = leads.id AND c.kind = 'sent_initial' AND c.channel = 'instagram_dm' AND c.occurred_on <= ?
+       WHERE c.lead_id = leads.id AND c.channel = 'instagram_dm' AND c.occurred_on <= ?
+         AND c.id = (SELECT n.id FROM contact_events n WHERE n.lead_id = leads.id AND n.kind = 'sent_initial'
+                     ORDER BY n.occurred_on DESC, n.id DESC LIMIT 1)
      )`,
     [dmCutoff],
   );

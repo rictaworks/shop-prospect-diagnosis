@@ -8,6 +8,9 @@
 // D1 keeps no per-lead state history, so a lead's state is its stored state: exact for the week being
 // reported while it is current, and the best stored value for an older week.
 // Failures are thrown; nothing is replaced by zeros.
+import rawRules from '../../../../config/rules.json';
+import { loadRules, type Rules } from '../../../core/config';
+import { decideReplyAction } from '../../../core/reply-policy';
 import {
   DRAFT_CHANNELS,
   ELIGIBILITY_EXCLUSION_REASONS,
@@ -30,6 +33,7 @@ export interface WeeklyCounts {
   readonly retroactiveRecorded: number;
 }
 
+const RULES: Rules = loadRules(rawRules);
 const HOUR_MS = 3_600_000;
 const JST_HOURS = 9;
 
@@ -218,15 +222,33 @@ export class D1WeeklyAggregateSource {
     return out;
   }
 
-  // Only human-confirmed classifications count as replies (requirements 7). The reply text is not stored.
+  // A reply counts once its intent is settled (requirements 7): confirmed by the rep, or applied by the system
+  // itself (a confident interested/question/considering moves the lead to Engaged with no human step, so the row
+  // is never confirmed). Rows still waiting for the rep are not counted. The reply text is not stored.
   private async replies(workspaceId: string, repSub: string): Promise<WeeklyEventRecord[]> {
-    const { results } = await this.db
+    const { results: all } = await this.db
       .prepare(
-        `SELECT r.lead_id, r.intent, r.classified_at FROM reply_classifications r JOIN leads l ON l.id = r.lead_id
-         WHERE l.workspace_id = ? AND l.rep_sub = ? AND r.human_confirmed = 1`,
+        `SELECT r.lead_id, r.intent, r.confidence, r.stop_probability, r.human_confirmed, r.classified_at
+         FROM reply_classifications r JOIN leads l ON l.id = r.lead_id
+         WHERE l.workspace_id = ? AND l.rep_sub = ?`,
       )
       .bind(workspaceId, repSub)
-      .all<{ lead_id: string; intent: ReplyIntent; classified_at: string }>();
+      .all<{
+        lead_id: string;
+        intent: ReplyIntent;
+        confidence: number;
+        stop_probability: number;
+        human_confirmed: number;
+        classified_at: string;
+      }>();
+    const results = all.filter(
+      (row) =>
+        row.human_confirmed === 1 ||
+        decideReplyAction(
+          { intent: row.intent, confidence: row.confidence, stopProbability: row.stop_probability, model: 'jev-1.13.0' },
+          RULES.reply,
+        ) === 'mark_engaged',
+    );
     return results.flatMap((row): WeeklyEventRecord[] => {
       const base = { leadId: row.lead_id, occurredAt: row.classified_at, recordedAt: row.classified_at };
       const confirmed: WeeklyEventRecord = {

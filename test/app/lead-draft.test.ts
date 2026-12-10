@@ -362,17 +362,35 @@ describe('generate: Gemini (requirements 5.2, 11.3)', () => {
     expect(await (await generate(leadId)).json()).toEqual({ status: 'drafted', outcome: 'manual_edit' });
   });
 
-  it('a new draft voids the earlier unsent one and replaces the opt-out hash', async () => {
+  it('regenerating before the first send keeps the stop token and the earlier unsent draft', async () => {
     const leadId = await diagnosedLead();
     script = [aiDraft(), aiDraft()];
     await generate(leadId);
     const first = tokenIn(draftRows(leadId)[0]?.body ?? '');
+    const hashBefore = leadRow(leadId).optout_token_hash;
+    await generate(leadId);
+    const rows = draftRows(leadId);
+    expect(rows.map((row) => row.status)).toEqual(['active', 'active']);
+    expect(tokenIn(rows[1]?.body ?? '')).toBe(first);
+    expect(leadRow(leadId).optout_token_hash).toBe(hashBefore);
+    expect(leadRow(leadId).optout_token_hash).toBe(await sha256Hex(first));
+    // The earlier draft can still be saved (no 409), and sending the newer one voids the other.
+    const saved = await post(`${detail(leadId)}/draft/${rows[0]?.id}/save`, REP_A, { body: rows[0]?.body ?? '' });
+    expect(saved.status).toBe(303);
+    await post(`${detail(leadId)}/draft/${rows[1]?.id}/sent`, REP_A, {});
+    expect(draftRows(leadId).map((row) => row.status)).toEqual(['voided', 'active']);
+  });
+
+  it('a draft whose stop link was edited away cannot keep the token, so a fresh token replaces it and voids it', async () => {
+    const leadId = await diagnosedLead();
+    script = [aiDraft(), aiDraft()];
+    await generate(leadId);
+    const first = tokenIn(draftRows(leadId)[0]?.body ?? '');
+    db.prepare('UPDATE drafts SET body = ? WHERE lead_id = ?').run('no link', leadId);
     await generate(leadId);
     const rows = draftRows(leadId);
     expect(rows.map((row) => row.status)).toEqual(['voided', 'active']);
-    const second = tokenIn(rows[1]?.body ?? '');
-    expect(second).not.toBe(first);
-    expect(leadRow(leadId).optout_token_hash).toBe(await sha256Hex(second));
+    expect(tokenIn(rows[1]?.body ?? '')).not.toBe(first);
   });
 
   it('refuses a missing base URL in production with an explicit error and writes nothing', async () => {
@@ -691,6 +709,15 @@ describe('follow-ups and re-engagement (requirements 4.6, 6.2)', () => {
       { kind: 'sent_follow_up' },
     ]);
     expect(metricNames(leadId).filter((event) => event.name === 'sent')).toHaveLength(1);
+  });
+
+  it('a follow-up is still possible after the diagnosis expired, because it was valid at the initial send (4.5, 6.2)', async () => {
+    const { leadId } = await contactedLead();
+    // Observed 2026-11-05 (valid until 2026-12-05); first message sent 2026-11-20; today is later than the validity.
+    db.prepare("UPDATE observations SET observed_on = '2026-11-05' WHERE lead_id = ? AND observed_on IS NOT NULL").run(leadId);
+    ageContact(leadId, '2026-11-20', '2026-11-27');
+    script = [aiDraft()];
+    expect(await (await generate(leadId, 'contact_form')).json()).toEqual({ status: 'drafted', outcome: 'usable' });
   });
 
   it('a follow-up never uses Instagram DM, and a DM-only lead is refused with a reason', async () => {

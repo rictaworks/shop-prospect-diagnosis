@@ -12,7 +12,7 @@ import en from '../../src/app/i18n/en.json';
 import worker from '../../src/app/index';
 
 // Requirements 10 (F10), 14.3 (sequence), 11.5 (opt-out screen), 11.6 (measurement), 11.4.
-const MIGRATIONS = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0007_weekly_retroactive.sql']
+const MIGRATIONS = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0006_banned_phrases.sql', '0007_weekly_retroactive.sql']
   .map((name) => readFileSync(resolve(__dirname, '../../migrations', name), 'utf8'))
   .join('\n');
 
@@ -192,6 +192,23 @@ describe('GET /opt-out (public page, no login)', () => {
 });
 
 describe('POST /opt-out (stop request)', () => {
+  it('voids the lead\'s unsent active drafts when it stops, and keeps a sent draft as it was', async () => {
+    await seedLead('Engaged');
+    db.prepare(
+      "INSERT INTO drafts (id, lead_id, channel, body, claims, validation, status, sent_at) VALUES ('d-open', 'lead-1', 'email', 'b', '[]', '{}', 'active', NULL)",
+    ).run();
+    db.prepare(
+      "INSERT INTO drafts (id, lead_id, channel, body, claims, validation, status, sent_at) VALUES ('d-sent', 'lead-1', 'email', 'b', '[]', '{}', 'active', '2026-12-01T09:00:00+09:00')",
+    ).run();
+    passTurnstile();
+    await request('POST', '/opt-out', baseEnv(), { token: TOKEN, 'cf-turnstile-response': 'turnstile-ok' });
+    expect(leadState()).toBe('Stopped');
+    expect(rows('SELECT id, status FROM drafts ORDER BY id')).toEqual([
+      { id: 'd-open', status: 'voided' },
+      { id: 'd-sent', status: 'active' },
+    ]);
+  });
+
   it('stops the lead, writes the ledger by normalized URL, records the stop, and shows the received page', async () => {
     await seedLead('Engaged');
     passTurnstile();

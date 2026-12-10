@@ -416,13 +416,33 @@ describe('meetings', () => {
 
   it('keeps a separate next date for each continued meeting', async () => {
     await leads.createMeeting('ws-1', 'lead-1', { id: 'mt-1', scheduledOn: '2026-12-15' });
-    await leads.createMeeting('ws-1', 'lead-1', { id: 'mt-2', scheduledOn: '2026-12-22' });
     await leads.setMeetingOutcome('ws-1', 'mt-1', { result: 'continued', nextOn: '2026-12-22' });
+    await leads.createMeeting('ws-1', 'lead-1', { id: 'mt-2', scheduledOn: '2026-12-22' });
     await leads.setMeetingOutcome('ws-1', 'mt-2', { result: 'continued', nextOn: '2027-01-12' });
     expect(await leads.listMeetings('ws-1', 'lead-1')).toEqual([
       { id: 'mt-1', scheduledOn: '2026-12-15', outcome: { result: 'continued', nextOn: '2026-12-22' } },
       { id: 'mt-2', scheduledOn: '2026-12-22', outcome: { result: 'continued', nextOn: '2027-01-12' } },
     ]);
+  });
+
+  it('creates a meeting only while none is open for the lead (a second one is refused and writes nothing)', async () => {
+    expect(await leads.createMeeting('ws-1', 'lead-1', { id: 'mt-1', scheduledOn: '2026-12-15' })).toBe(true);
+    expect(await leads.createMeeting('ws-1', 'lead-1', { id: 'mt-2', scheduledOn: '2026-12-16' })).toBe(false);
+    expect((await leads.listMeetings('ws-1', 'lead-1')).map((m) => m.id)).toEqual(['mt-1']);
+    await leads.setMeetingOutcome('ws-1', 'mt-1', { result: 'lost', reason: 'budget' });
+    expect(await leads.createMeeting('ws-1', 'lead-1', { id: 'mt-3', scheduledOn: '2026-12-20' })).toBe(true);
+  });
+
+  it('lists meetings in the order they were created, not by id', async () => {
+    const created: [string, string][] = [
+      ['zz-first', '2026-12-01T00:00:00.000Z'],
+      ['aa-second', '2026-12-02T00:00:00.000Z'],
+      ['mm-third', '2026-12-03T00:00:00.000Z'],
+    ];
+    for (const [id, recordedAt] of created) {
+      db.prepare("INSERT INTO meetings (id, lead_id, scheduled_on, recorded_at, outcome) VALUES (?, 'lead-1', '2026-12-15', ?, 'won')").run(id, recordedAt);
+    }
+    expect((await leads.listMeetings('ws-1', 'lead-1')).map((m) => m.id)).toEqual(['zz-first', 'aa-second', 'mm-third']);
   });
 
   it('still lists a continued meeting after the lead next_due_on is cleared', async () => {
@@ -456,7 +476,7 @@ describe('atomic multi-write operations (guard failure aborts everything)', () =
 
   it('recordDraftSent marks the draft, appends the contact event and moves the lead in one go', async () => {
     await leads.createDraft('ws-1', 'lead-1', draft);
-    const done = await leads.recordDraftSent('ws-1', 'lead-1', 'dr-1', { sentAt: JST, editRatio: 0.1, event: sentEvent, status: contacted });
+    const done = await leads.recordDraftSent('ws-1', 'lead-1', 'dr-1', { expectedState: 'Candidate', sentAt: JST, editRatio: 0.1, event: sentEvent, status: contacted });
     expect(done).toBe(true);
     expect(count('contact_events')).toBe(1);
     expect(leadRow()).toEqual({ state: 'Contacted', next_due_on: '2026-12-17' });
@@ -465,8 +485,9 @@ describe('atomic multi-write operations (guard failure aborts everything)', () =
 
   it('recordDraftSent with a failed guard (already sent) writes nothing at all', async () => {
     await leads.createDraft('ws-1', 'lead-1', draft);
-    await leads.recordDraftSent('ws-1', 'lead-1', 'dr-1', { sentAt: JST, editRatio: null, event: sentEvent, status: contacted });
+    await leads.recordDraftSent('ws-1', 'lead-1', 'dr-1', { expectedState: 'Candidate', sentAt: JST, editRatio: null, event: sentEvent, status: contacted });
     const again = await leads.recordDraftSent('ws-1', 'lead-1', 'dr-1', {
+      expectedState: 'Contacted',
       sentAt: JST,
       editRatio: null,
       event: { ...sentEvent, id: 'ce-2' },
@@ -480,9 +501,31 @@ describe('atomic multi-write operations (guard failure aborts everything)', () =
   it('recordDraftSent with a voided draft writes nothing', async () => {
     await leads.createDraft('ws-1', 'lead-1', draft);
     db.prepare("UPDATE drafts SET status = 'voided' WHERE id = 'dr-1'").run();
-    expect(await leads.recordDraftSent('ws-1', 'lead-1', 'dr-1', { sentAt: JST, editRatio: null, event: sentEvent, status: contacted })).toBe(false);
+    expect(await leads.recordDraftSent('ws-1', 'lead-1', 'dr-1', { expectedState: 'Candidate', sentAt: JST, editRatio: null, event: sentEvent, status: contacted })).toBe(false);
     expect(count('contact_events')).toBe(0);
     expect(leadRow().state).toBe('Candidate');
+  });
+
+  it('recordDraftSent refuses when the lead is no longer in the expected state (stopped meanwhile) and writes nothing', async () => {
+    await leads.createDraft('ws-1', 'lead-1', draft);
+    db.prepare("UPDATE leads SET state = 'Stopped', next_due_on = NULL WHERE id = 'lead-1'").run();
+    const done = await leads.recordDraftSent('ws-1', 'lead-1', 'dr-1', { expectedState: 'Candidate', sentAt: JST, editRatio: null, event: sentEvent, status: contacted });
+    expect(done).toBe(false);
+    expect(count('contact_events')).toBe(0);
+    expect(leadRow()).toEqual({ state: 'Stopped', next_due_on: null });
+    expect((await leads.latestSentDraft('ws-1', 'lead-1'))).toBeNull();
+  });
+
+  it('stopLead moves the lead and voids its unsent active drafts in one batch, keeping sent ones', async () => {
+    await leads.createDraft('ws-1', 'lead-1', draft);
+    await leads.recordDraftSent('ws-1', 'lead-1', 'dr-1', { expectedState: 'Candidate', sentAt: JST, editRatio: null, event: sentEvent, status: contacted });
+    await leads.createDraft('ws-1', 'lead-1', { ...draft, id: 'dr-2' });
+    await leads.stopLead('ws-1', 'lead-1', { state: 'Stopped', lockUntil: null, nextDueOn: null, dormantCount: 0 });
+    expect(leadRow()).toEqual({ state: 'Stopped', next_due_on: null });
+    expect(db.prepare('SELECT id, status FROM drafts ORDER BY id').all()).toEqual([
+      { id: 'dr-1', status: 'active' },
+      { id: 'dr-2', status: 'voided' },
+    ]);
   });
 
   const done = { state: 'Won' as const, lockUntil: null, nextDueOn: null, dormantCount: 0 as const };

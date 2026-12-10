@@ -298,6 +298,20 @@ export class D1LeadRepository {
     await this.statusStatement(workspaceId, leadId, patch, '').run();
   }
 
+  /**
+   * Moves the lead to its stopped status and voids its unsent active drafts in ONE batch (6.3, 10): a draft prepared
+   * before the stop must never be sent afterwards. Sent drafts are history and stay as they are.
+   */
+  async stopLead(workspaceId: string, leadId: string, patch: LeadStatusPatch): Promise<void> {
+    await this.requireLead(workspaceId, leadId);
+    await this.db.batch([
+      this.statusStatement(workspaceId, leadId, patch, ''),
+      this.db
+        .prepare("UPDATE drafts SET status = 'voided' WHERE lead_id = ? AND sent_at IS NULL AND status = 'active'")
+        .bind(leadId),
+    ]);
+  }
+
   /** The lead status UPDATE as a statement (not run). `extraWhere` is a fixed SQL fragment, never user input. */
   private statusStatement(workspaceId: string, leadId: string, patch: LeadStatusPatch, extraWhere: string): D1Statement {
     return this.db
@@ -473,6 +487,8 @@ export class D1LeadRepository {
       readonly aiBody?: string | null;
       /** A new hash replaces the lead's; null keeps it (a follow-up reuses the token already sent). */
       readonly optOutTokenHash: string | null;
+      /** True when the token is unchanged and earlier unsent drafts stay valid (they are voided when one is sent). */
+      readonly keepEarlierDrafts?: boolean;
     },
   ): Promise<void> {
     await this.requireLead(workspaceId, leadId);
@@ -484,13 +500,15 @@ export class D1LeadRepository {
               .prepare('UPDATE leads SET optout_token_hash = ? WHERE id = ? AND workspace_id = ?')
               .bind(input.optOutTokenHash, leadId, workspaceId),
           ];
-    await this.db.batch([
-      this.db
-        .prepare("UPDATE drafts SET status = 'voided' WHERE lead_id = ? AND sent_at IS NULL AND status = 'active'")
-        .bind(leadId),
-      this.insertDraft(leadId, input),
-      ...hashUpdate,
-    ]);
+    const voidEarlier =
+      input.keepEarlierDrafts === true
+        ? []
+        : [
+            this.db
+              .prepare("UPDATE drafts SET status = 'voided' WHERE lead_id = ? AND sent_at IS NULL AND status = 'active'")
+              .bind(leadId),
+          ];
+    await this.db.batch([...voidEarlier, this.insertDraft(leadId, input), ...hashUpdate]);
   }
 
   /** The stored hash of the lead's stop-page token (never the token). Null when the lead is not in the workspace. */
@@ -599,6 +617,8 @@ export class D1LeadRepository {
     leadId: string,
     draftId: string,
     input: {
+      /** The state the send decision was made in. A lead that moved meanwhile (e.g. stopped) refuses the send. */
+      readonly expectedState: LeadState;
       readonly sentAt: Instant;
       readonly editRatio: number | null;
       readonly event: { readonly id: string; readonly kind: ContactKind; readonly channel: Channel | null; readonly occurredOn: CalendarDate };
@@ -609,9 +629,9 @@ export class D1LeadRepository {
       this.db
         .prepare(
           `UPDATE drafts SET sent_at = ?, edit_ratio = ? WHERE id = ? AND lead_id = ? AND sent_at IS NULL AND status = 'active'
-             AND lead_id IN (SELECT id FROM leads WHERE workspace_id = ?)`,
+             AND lead_id IN (SELECT id FROM leads WHERE workspace_id = ? AND state = ?)`,
         )
-        .bind(assertJstInstant(input.sentAt, 'sentAt'), input.editRatio, draftId, leadId, workspaceId),
+        .bind(assertJstInstant(input.sentAt, 'sentAt'), input.editRatio, draftId, leadId, workspaceId, input.expectedState),
       this.db
         .prepare(
           `INSERT INTO contact_events (id, lead_id, kind, channel, occurred_on, recorded_at)
@@ -619,6 +639,12 @@ export class D1LeadRepository {
         )
         .bind(input.event.id, leadId, input.event.kind, input.event.channel, assertCalendarDate(input.event.occurredOn, 'occurredOn'), this.stamp()),
       this.statusStatement(workspaceId, leadId, input.status, GATE_ON_PREVIOUS_WRITE),
+      // Other unsent drafts of this contact round must not be sent afterwards (as a stray duplicate or follow-up).
+      this.db
+        .prepare(
+          "UPDATE drafts SET status = 'voided' WHERE lead_id = ? AND sent_at IS NULL AND status = 'active' AND changes() = 1",
+        )
+        .bind(leadId),
     ]);
     const claimed = changesOf(results[0]) === 1;
     if (claimed && (changesOf(results[1]) !== 1 || changesOf(results[2]) !== 1)) {
@@ -738,16 +764,24 @@ export class D1LeadRepository {
 
   // -- Meetings (8). ------------------------------------------------------------------------------
 
+  /**
+   * Creates a meeting only while the lead has none open (no outcome yet): one conditional INSERT, so a double submit
+   * cannot create two. True when created; false when one is already open (the caller refuses as a conflict).
+   */
   async createMeeting(
     workspaceId: string,
     leadId: string,
     input: { readonly id: string; readonly scheduledOn: CalendarDate | null },
-  ): Promise<void> {
+  ): Promise<boolean> {
     await this.requireLead(workspaceId, leadId);
-    await this.db
-      .prepare('INSERT INTO meetings (id, lead_id, scheduled_on, recorded_at) VALUES (?, ?, ?, ?)')
-      .bind(input.id, leadId, assertOptionalCalendarDate(input.scheduledOn, 'scheduledOn'), this.stamp())
+    const result = await this.db
+      .prepare(
+        `INSERT INTO meetings (id, lead_id, scheduled_on, recorded_at)
+         SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM meetings WHERE lead_id = ? AND outcome IS NULL)`,
+      )
+      .bind(input.id, leadId, assertOptionalCalendarDate(input.scheduledOn, 'scheduledOn'), this.stamp(), leadId)
       .run();
+    return changesOf(result) === 1;
   }
 
   /**
@@ -833,7 +867,7 @@ export class D1LeadRepository {
       .prepare(
         `SELECT m.id, m.scheduled_on, m.outcome, m.lost_reason, m.next_on
          FROM meetings m JOIN leads l ON l.id = m.lead_id
-         WHERE m.lead_id = ? AND l.workspace_id = ? ORDER BY m.id`,
+         WHERE m.lead_id = ? AND l.workspace_id = ? ORDER BY m.recorded_at, m.rowid`,
       )
       .bind(leadId, workspaceId)
       .all<MeetingRow>();

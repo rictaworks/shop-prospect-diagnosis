@@ -75,7 +75,7 @@ export function findNativeDialogs(file: string, source: string): Finding[] {
   stripComments(source)
     .split('\n')
     .forEach((line, index) => {
-      const match = line.match(/(?<![\w.$])(?:window\.)?(alert|confirm|prompt)\s*\(/);
+      const match = line.match(/(?<![\w.$])(?:(?:window|globalThis|self)\.)?(alert|confirm|prompt)\s*\(/);
       if (match) findings.push({ file, line: index + 1, rule: 'native-dialog', text: match[0] });
     });
   return findings;

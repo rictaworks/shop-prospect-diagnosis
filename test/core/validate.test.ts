@@ -346,7 +346,7 @@ describe('validateMessage: personal information (5.3 個人情報)', () => {
     },
   );
 
-  it.each(['\u200B', '\u200C', '\u200D', '\u2060', '\uFEFF'])('sees through the invisible character %j in a phone, an email and a banned phrase', (_unused) => {
+  it.each(['\u200B', '\u200C', '\u200D', '\u2060', '\uFEFF', '\u00AD', '\u2061', '\u2062', '\u2063', '\u2064', '\u180E', '\u200E', '\u202E'])('sees through the invisible character %j in a phone, an email and a banned phrase', (_unused) => {
     const zw = _unused;
     const phone = run(draft(`${VALID_BODY}\n電話は03-12${zw}34-5678です。`));
     expect(violationsOf(phone)).toContainEqual({ rule: 'personal_info' });
@@ -354,6 +354,10 @@ describe('validateMessage: personal information (5.3 個人情報)', () => {
     expect(violationsOf(mail)).toContainEqual({ rule: 'personal_info' });
     const banned = run(draft(`${VALID_BODY}\n必${zw}ず`));
     expect(violationsOf(banned)).toContainEqual({ rule: 'banned_phrase', bannedCategory: 'guarantee' });
+  });
+
+  it('leaves ordinary Japanese text and punctuation untouched by the invisible-character strip', () => {
+    expect(run(draft(`${VALID_BODY}\n「ご都合のよい日時」をお知らせください。ー〜・`)).sendable).toBe(true);
   });
 
   it('does not flag a phone-like number inside the sender block', () => {
