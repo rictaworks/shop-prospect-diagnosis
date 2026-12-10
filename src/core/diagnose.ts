@@ -68,6 +68,11 @@ function dayNumber(date: CalendarDate): number {
   return ms / MS_PER_DAY;
 }
 
+/** Days from one YYYY-MM-DD date to another (to minus from). Rejects malformed and impossible dates. */
+export function daysBetween(from: CalendarDate, to: CalendarDate): number {
+  return dayNumber(to) - dayNumber(from);
+}
+
 function addDays(date: CalendarDate, days: number): CalendarDate {
   return new Date((dayNumber(date) + days) * MS_PER_DAY).toISOString().slice(0, 10);
 }
@@ -112,7 +117,8 @@ function complete(hits: readonly Hit[]): AxisRead {
   return { complete: true, hits };
 }
 
-function median(values: readonly number[]): number {
+/** Median of a non-empty list. Throws for an empty list, since no median exists. */
+export function median(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
   const upper = sorted[middle];
@@ -139,7 +145,7 @@ function readDiscovery(set: ObservationSet, rules: Rules): AxisRead {
   // D4 is judged against the date of its own observation (観察日).
   const d4 = confirmed(set, 'D4');
   if (d4 !== undefined) {
-    const daysBefore = dayNumber(d4.observedOn) - dayNumber(d4.value);
+    const daysBefore = daysBetween(d4.value, d4.observedOn);
     if (daysBefore >= rule.staleInstagramDays) hits.push({ severity: 'medium', refs: [refOf('D4', d4)] });
   }
   return complete(hits);

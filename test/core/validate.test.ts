@@ -534,3 +534,81 @@ describe('validateMessage: claims bound to the text (5.3 根拠の対応・数�
     expect(rulesOf(run(draft(body, claims)))).toContain('main_axis');
   });
 });
+
+describe('validateMessage: calculated figures and dates (5.3 数値の一致・算出値と日付)', () => {
+  const DISCOVERY_RUN = { channel: 'instagram_dm', primaryAxis: 'discovery' } as const;
+
+  it('accepts the median of the comparison counts as a claim figure', () => {
+    const sentence = '同じ地域の比較店舗の口コミ件数の中央値は25件です。';
+    const body = [ADDRESSEE, sentence, `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const claims: Claim[] = [{ sentence, itemId: 'C3', figure: 25 }];
+    expect(run(draft(body, claims), { channel: 'instagram_dm' })).toEqual({ sendable: true });
+  });
+
+  it('flags a comparison median that differs from the calculated value', () => {
+    const sentence = '同じ地域の比較店舗の口コミ件数の中央値は26件です。';
+    const body = [ADDRESSEE, sentence, `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const claims: Claim[] = [{ sentence, itemId: 'C3', figure: 26 }];
+    expect(violationsOf(run(draft(body, claims), { channel: 'instagram_dm' }))).toContainEqual({
+      rule: 'figures',
+      claimIndex: 0,
+    });
+  });
+
+  it('accepts a ratio of the review count to the comparison median', () => {
+    const sentence = '貴店の口コミ件数は同地域の中央値の140%です。';
+    const body = [ADDRESSEE, sentence, `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const claims: Claim[] = [{ sentence, itemId: 'C1', figure: 140 }];
+    expect(run(draft(body, claims), { channel: 'instagram_dm' })).toEqual({ sendable: true });
+  });
+
+  it('flags a ratio that differs from the calculated value', () => {
+    const sentence = '貴店の口コミ件数は同地域の中央値の150%です。';
+    const body = [ADDRESSEE, sentence, `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const claims: Claim[] = [{ sentence, itemId: 'C1', figure: 150 }];
+    expect(violationsOf(run(draft(body, claims), { channel: 'instagram_dm' }))).toContainEqual({
+      rule: 'figures',
+      claimIndex: 0,
+    });
+  });
+
+  it('accepts the days from the Instagram last post to its observation date', () => {
+    const sentence = 'Instagramの最終投稿から11日が経過しています。';
+    const body = [ADDRESSEE, sentence, `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const claims: Claim[] = [{ sentence, itemId: 'D4', figure: 11 }];
+    expect(run(draft(body, claims), DISCOVERY_RUN)).toEqual({ sendable: true });
+  });
+
+  it('flags a day count that differs from the calculated value', () => {
+    const sentence = 'Instagramの最終投稿から12日が経過しています。';
+    const body = [ADDRESSEE, sentence, `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const claims: Claim[] = [{ sentence, itemId: 'D4', figure: 12 }];
+    expect(violationsOf(run(draft(body, claims), DISCOVERY_RUN))).toContainEqual({
+      rule: 'figures',
+      claimIndex: 0,
+    });
+  });
+
+  it.each(['Instagramの最終投稿は11月20日です。', 'Instagramの最終投稿は2026年11月20日です。'])(
+    'accepts the observed last-post date written in the text: %s',
+    (sentence) => {
+      const body = [ADDRESSEE, sentence, `配信停止: ${OPT_OUT_URL}`].join('\n');
+      const claims: Claim[] = [{ sentence, itemId: 'D4', figure: null }];
+      expect(run(draft(body, claims), DISCOVERY_RUN)).toEqual({ sendable: true });
+    },
+  );
+
+  it('accepts the observation date written in the text', () => {
+    const sentence = '確認日は12月1日です。';
+    const body = [ADDRESSEE, sentence, `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const claims: Claim[] = [{ sentence, itemId: 'D1', figure: null }];
+    expect(run(draft(body, claims), DISCOVERY_RUN)).toEqual({ sendable: true });
+  });
+
+  it('flags a date that is neither the last-post date nor an observation date', () => {
+    const sentence = 'Instagramの最終投稿は12月8日です。';
+    const body = [ADDRESSEE, sentence, `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const claims: Claim[] = [{ sentence, itemId: 'D4', figure: null }];
+    expect(violationsOf(run(draft(body, claims), DISCOVERY_RUN))).toContainEqual({ rule: 'figures' });
+  });
+});
