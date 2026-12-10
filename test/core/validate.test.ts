@@ -62,6 +62,9 @@ function observations(overrides: Partial<ObservationSet> = {}): ObservationSet {
   return { ...base, ...overrides };
 }
 
+const INTRO = 'テスト株式会社です。';
+const REPLY_OPTIONAL = '返信は任意です。';
+
 const VALID_BODY = [
   ADDRESSEE,
   'テスト株式会社です。',
@@ -121,7 +124,7 @@ describe('validateMessage: passing draft', () => {
   });
 
   it('accepts an instagram DM without the sender block when the stop URL is present', () => {
-    const body = [ADDRESSEE, '貴店の口コミは35件です。', `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const body = [ADDRESSEE, INTRO, '貴店の口コミは35件です。', REPLY_OPTIONAL, `配信停止: ${OPT_OUT_URL}`].join('\n');
     const claims = [VALID_CLAIMS[0] as Claim];
     expect(run(draft(body, claims), { channel: 'instagram_dm' })).toEqual({
       sendable: true,
@@ -177,7 +180,13 @@ describe('validateMessage: figures (5.3 数値の一致)', () => {
   });
 
   it('accepts a claim figure taken from a comparison count', () => {
-    const body = [ADDRESSEE, '同じ地域の比較店舗の口コミは20件です。', `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const body = [
+      ADDRESSEE,
+      INTRO,
+      '同じ地域の比較店舗の口コミは20件です。',
+      REPLY_OPTIONAL,
+      `配信停止: ${OPT_OUT_URL}`,
+    ].join('\n');
     const claims: Claim[] = [
       {
         sentence: '同じ地域の比較店舗の口コミは20件です。',
@@ -375,7 +384,10 @@ describe('validateMessage: personal information (5.3 個人情報)', () => {
     const mail = run(draft(`${VALID_BODY}\n連絡先は staff@exa${zw}mple.jp です。`));
     expect(violationsOf(mail)).toContainEqual({ rule: 'personal_info' });
     const banned = run(draft(`${VALID_BODY}\n必${zw}ず`));
-    expect(violationsOf(banned)).toContainEqual({ rule: 'banned_phrase', bannedCategory: 'guarantee' });
+    expect(violationsOf(banned)).toContainEqual({
+      rule: 'banned_phrase',
+      bannedCategory: 'guarantee',
+    });
   });
 
   it('leaves ordinary Japanese text and punctuation untouched by the invisible-character strip', () => {
@@ -408,6 +420,65 @@ describe('validateMessage: addressee (5.3 宛名)', () => {
   });
 });
 
+describe('validateMessage: structure of 5.1 (introduction, request, observation points)', () => {
+  const CHANNELS: readonly DraftChannel[] = ['email', 'contact_form', 'instagram_dm'];
+  const bodyFor = (channel: DraftChannel, intro: string, reply: string): string => {
+    const footer =
+      channel === 'email'
+        ? ['送信者: テスト株式会社 / https://example.com/company / https://example.com/contact']
+        : [];
+    return [ADDRESSEE, intro, '貴店の口コミは35件です。', reply, ...footer, `配信停止: ${OPT_OUT_URL}`]
+      .filter((line) => line !== '')
+      .join('\n');
+  };
+  const claims = [VALID_CLAIMS[0] as Claim];
+
+  it.each(CHANNELS)('accepts the introduction and the optional-reply request on %s', (channel) => {
+    expect(run(draft(bodyFor(channel, INTRO, REPLY_OPTIONAL), claims), { channel })).toEqual({ sendable: true });
+  });
+
+  it.each(CHANNELS)('flags a text without the sender name right after the addressee on %s', (channel) => {
+    const result = run(draft(bodyFor(channel, 'はじめまして。', REPLY_OPTIONAL), claims), { channel });
+    expect(violationsOf(result)).toContainEqual({ rule: 'sender_intro' });
+  });
+
+  it('flags a sender name that appears only further down, not as the introduction', () => {
+    const body = [ADDRESSEE, 'はじめまして。', INTRO, REPLY_OPTIONAL, `配信停止: ${OPT_OUT_URL}`].join('\n');
+    expect(violationsOf(run(draft(body, claims), { channel: 'contact_form' }))).toContainEqual({
+      rule: 'sender_intro',
+    });
+  });
+
+  it('uses the registered sender name, not a fixed one', () => {
+    const other: SenderProfile = { ...SENDER, businessName: '別の送信者株式会社' };
+    const result = run(draft(bodyFor('contact_form', INTRO, REPLY_OPTIONAL), claims), {
+      channel: 'contact_form',
+      sender: other,
+    });
+    expect(violationsOf(result)).toContainEqual({ rule: 'sender_intro' });
+    const own = bodyFor('contact_form', '別の送信者株式会社です。', REPLY_OPTIONAL);
+    expect(run(draft(own, claims), { channel: 'contact_form', sender: other })).toEqual({ sendable: true });
+  });
+
+  it.each(CHANNELS)('flags a text that does not say the reply is optional on %s', (channel) => {
+    const result = run(draft(bodyFor(channel, INTRO, ''), claims), { channel });
+    expect(violationsOf(result)).toContainEqual({ rule: 'optional_reply' });
+  });
+
+  it('flags zero and three observation points as claim_count', () => {
+    const three = [VALID_CLAIMS[0] as Claim, VALID_CLAIMS[0] as Claim, VALID_CLAIMS[0] as Claim];
+    expect(violationsOf(run(draft(VALID_BODY, [])))).toContainEqual({ rule: 'claim_count' });
+    expect(violationsOf(run(draft(VALID_BODY, three)))).toContainEqual({ rule: 'claim_count' });
+  });
+
+  it('accepts one and two observation points', () => {
+    expect(run(draft(bodyFor('contact_form', INTRO, REPLY_OPTIONAL), claims), { channel: 'contact_form' })).toEqual({
+      sendable: true,
+    });
+    expect(run(draft(VALID_BODY, VALID_CLAIMS))).toEqual({ sendable: true });
+  });
+});
+
 describe('validateMessage: stop notice (5.3 停止の案内)', () => {
   it('flags a message without the stop page URL', () => {
     const body = VALID_BODY.replace(OPT_OUT_URL, 'https://example.com/none');
@@ -424,7 +495,7 @@ describe('validateMessage: stop notice (5.3 停止の案内)', () => {
   });
 
   it('does not require the sender block for instagram DM', () => {
-    const body = [ADDRESSEE, '貴店の口コミは35件です。', `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const body = [ADDRESSEE, INTRO, '貴店の口コミは35件です。', REPLY_OPTIONAL, `配信停止: ${OPT_OUT_URL}`].join('\n');
     const claims = [VALID_CLAIMS[0] as Claim];
     expect(rulesOf(run(draft(body, claims), { channel: 'instagram_dm' }))).not.toContain('opt_out_notice');
   });
@@ -494,18 +565,27 @@ describe('validateMessage: claims bound to the text (5.3 根拠の対応・数�
   it('flags a claim whose sentence was deleted from the text', () => {
     const body = VALID_BODY.replace('貴店の口コミは35件です。', '');
     const result = run(draft(body));
-    expect(violationsOf(result)).toContainEqual({ rule: 'evidence', claimIndex: 0 });
+    expect(violationsOf(result)).toContainEqual({
+      rule: 'evidence',
+      claimIndex: 0,
+    });
   });
 
   it('flags a claim whose sentence was edited in the text', () => {
     const body = VALID_BODY.replace('貴店の口コミは35件です。', '貴店の口コミは36件です。');
     const result = run(draft(body));
-    expect(violationsOf(result)).toContainEqual({ rule: 'evidence', claimIndex: 0 });
+    expect(violationsOf(result)).toContainEqual({
+      rule: 'evidence',
+      claimIndex: 0,
+    });
   });
 
   it('flags a claim with an empty sentence', () => {
     const result = run(draft(VALID_BODY, [{ sentence: '', itemId: 'C1', figure: 35 }, VALID_CLAIMS[1] as Claim]));
-    expect(violationsOf(result)).toContainEqual({ rule: 'evidence', claimIndex: 0 });
+    expect(violationsOf(result)).toContainEqual({
+      rule: 'evidence',
+      claimIndex: 0,
+    });
   });
 
   it('accepts a claim sentence that matches the text after full-width normalization', () => {
@@ -533,4 +613,190 @@ describe('validateMessage: claims bound to the text (5.3 根拠の対応・数�
     const claims: Claim[] = [...VALID_CLAIMS, { sentence: '写真は6枚です。', itemId: 'E1', figure: null }];
     expect(rulesOf(run(draft(body, claims)))).toContain('main_axis');
   });
+});
+
+describe('validateMessage: calculated figures and dates (5.3 数値の一致・算出値と日付)', () => {
+  const DISCOVERY_RUN = {
+    channel: 'instagram_dm',
+    primaryAxis: 'discovery',
+  } as const;
+
+  it('accepts the median of the comparison counts as a claim figure', () => {
+    const sentence = '同じ地域の比較店舗の口コミ件数の中央値は25件です。';
+    const body = [ADDRESSEE, INTRO, sentence, REPLY_OPTIONAL, `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const claims: Claim[] = [{ sentence, itemId: 'C3', figure: 25 }];
+    expect(run(draft(body, claims), { channel: 'instagram_dm' })).toEqual({
+      sendable: true,
+    });
+  });
+
+  it('flags a comparison median that differs from the calculated value', () => {
+    const sentence = '同じ地域の比較店舗の口コミ件数の中央値は26件です。';
+    const body = [ADDRESSEE, INTRO, sentence, REPLY_OPTIONAL, `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const claims: Claim[] = [{ sentence, itemId: 'C3', figure: 26 }];
+    expect(violationsOf(run(draft(body, claims), { channel: 'instagram_dm' }))).toContainEqual({
+      rule: 'figures',
+      claimIndex: 0,
+    });
+  });
+
+  it('accepts a ratio of the review count to the comparison median', () => {
+    const sentence = '貴店の口コミ件数は同地域の中央値の140%です。';
+    const body = [ADDRESSEE, INTRO, sentence, REPLY_OPTIONAL, `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const claims: Claim[] = [{ sentence, itemId: 'C1', figure: 140 }];
+    expect(run(draft(body, claims), { channel: 'instagram_dm' })).toEqual({
+      sendable: true,
+    });
+  });
+
+  it('flags a ratio that differs from the calculated value', () => {
+    const sentence = '貴店の口コミ件数は同地域の中央値の150%です。';
+    const body = [ADDRESSEE, INTRO, sentence, REPLY_OPTIONAL, `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const claims: Claim[] = [{ sentence, itemId: 'C1', figure: 150 }];
+    expect(violationsOf(run(draft(body, claims), { channel: 'instagram_dm' }))).toContainEqual({
+      rule: 'figures',
+      claimIndex: 0,
+    });
+  });
+
+  it('accepts the days from the Instagram last post to its observation date', () => {
+    const sentence = 'Instagramの最終投稿から11日が経過しています。';
+    const body = [ADDRESSEE, INTRO, sentence, REPLY_OPTIONAL, `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const claims: Claim[] = [{ sentence, itemId: 'D4', figure: 11 }];
+    expect(run(draft(body, claims), DISCOVERY_RUN)).toEqual({ sendable: true });
+  });
+
+  it('flags a day count that differs from the calculated value', () => {
+    const sentence = 'Instagramの最終投稿から12日が経過しています。';
+    const body = [ADDRESSEE, INTRO, sentence, REPLY_OPTIONAL, `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const claims: Claim[] = [{ sentence, itemId: 'D4', figure: 12 }];
+    expect(violationsOf(run(draft(body, claims), DISCOVERY_RUN))).toContainEqual({
+      rule: 'figures',
+      claimIndex: 0,
+    });
+  });
+
+  it.each(['Instagramの最終投稿は11月20日です。', 'Instagramの最終投稿は2026年11月20日です。'])(
+    'accepts the observed last-post date written in the text: %s',
+    (sentence) => {
+      const body = [ADDRESSEE, INTRO, sentence, REPLY_OPTIONAL, `配信停止: ${OPT_OUT_URL}`].join('\n');
+      const claims: Claim[] = [{ sentence, itemId: 'D4', figure: null }];
+      expect(run(draft(body, claims), DISCOVERY_RUN)).toEqual({
+        sendable: true,
+      });
+    },
+  );
+
+  it('accepts the observation date written in the text', () => {
+    const sentence = '確認日は12月1日です。';
+    const body = [ADDRESSEE, INTRO, sentence, REPLY_OPTIONAL, `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const claims: Claim[] = [{ sentence, itemId: 'D1', figure: null }];
+    expect(run(draft(body, claims), DISCOVERY_RUN)).toEqual({ sendable: true });
+  });
+
+  it('flags a date that is neither the last-post date nor an observation date', () => {
+    const sentence = 'Instagramの最終投稿は12月8日です。';
+    const body = [ADDRESSEE, INTRO, sentence, REPLY_OPTIONAL, `配信停止: ${OPT_OUT_URL}`].join('\n');
+    const claims: Claim[] = [{ sentence, itemId: 'D4', figure: null }];
+    expect(violationsOf(run(draft(body, claims), DISCOVERY_RUN))).toContainEqual({ rule: 'figures' });
+  });
+  const imRun = { channel: 'instagram_dm' } as const;
+  function onlyClaim(
+    sentence: string,
+    itemId: ObservationItemId,
+    figure: number | null,
+    overrides: Partial<ValidationContext> = {},
+  ) {
+    const body = [ADDRESSEE, INTRO, sentence, REPLY_OPTIONAL, `配信停止: ${OPT_OUT_URL}`].join('\n');
+    return run(draft(body, [{ sentence, itemId, figure }]), {
+      ...imRun,
+      ...overrides,
+    });
+  }
+  const MEDIAN_SENTENCE = (n: string) => `同じ地域の比較店舗の口コミ件数の中央値は${n}件です。`;
+  const RATIO_SENTENCE = (n: number) => `貴店の口コミ件数は同地域の中央値の${n}%です。`;
+
+  it('flags the ratio when C3 has fewer stores than the comparison minimum', () => {
+    const set = observations({ C3: observed([25] as const) });
+    expect(violationsOf(onlyClaim(RATIO_SENTENCE(140), 'C1', 140, { observations: set }))).toContainEqual({
+      rule: 'figures',
+      claimIndex: 0,
+    });
+  });
+
+  it('flags the ratio when every comparison count is zero', () => {
+    const set = observations({ C3: observed([0, 0, 0] as const) });
+    expect(violationsOf(onlyClaim(RATIO_SENTENCE(0), 'C1', 0, { observations: set }))).toContainEqual({
+      rule: 'figures',
+      claimIndex: 0,
+    });
+  });
+
+  it('allows no calculated figure when C3 is unconfirmed', () => {
+    const set = observations({ C3: UNCONFIRMED });
+    expect(rulesOf(onlyClaim(RATIO_SENTENCE(140), 'C1', 140, { observations: set }))).toContain('figures');
+  });
+
+  it('allows no calculated ratio when C1 is unconfirmed', () => {
+    const set = observations({ C1: UNCONFIRMED });
+    expect(rulesOf(onlyClaim(RATIO_SENTENCE(140), 'C1', 140, { observations: set }))).toContain('figures');
+  });
+
+  it('uses the average of the middle two counts for an even number of stores', () => {
+    const set = observations({ C3: observed([10, 20, 25, 40] as const) });
+    expect(onlyClaim(MEDIAN_SENTENCE('22.5'), 'C3', 22.5, { observations: set })).toEqual({ sendable: true });
+  });
+
+  it('uses the middle count for an odd number of stores', () => {
+    const set = observations({ C3: observed([40, 10, 22] as const) });
+    expect(onlyClaim(MEDIAN_SENTENCE('22'), 'C3', 22, { observations: set })).toEqual({ sendable: true });
+  });
+
+  it('rounds the ratio to a whole percent (35 / 30 = 116.67 -> 117)', () => {
+    const set = observations({ C3: observed([30, 30] as const) });
+    expect(onlyClaim(RATIO_SENTENCE(117), 'C1', 117, { observations: set })).toEqual({ sendable: true });
+    expect(violationsOf(onlyClaim(RATIO_SENTENCE(116), 'C1', 116, { observations: set }))).toContainEqual({
+      rule: 'figures',
+      claimIndex: 0,
+    });
+  });
+
+  it('flags the median claimed under C1 and the day count claimed under C3', () => {
+    expect(violationsOf(onlyClaim(MEDIAN_SENTENCE('25'), 'C1', 25))).toContainEqual({ rule: 'figures', claimIndex: 0 });
+    expect(violationsOf(onlyClaim('比較店舗の口コミは11件です。', 'C3', 11))).toContainEqual({
+      rule: 'figures',
+      claimIndex: 0,
+    });
+  });
+
+  it('flags a date whose year differs from the observed one', () => {
+    const result = run(
+      draft([ADDRESSEE, INTRO, 'Instagramの最終投稿は2025年11月20日です。', REPLY_OPTIONAL, `配信停止: ${OPT_OUT_URL}`].join('\n'), [
+        {
+          sentence: 'Instagramの最終投稿は2025年11月20日です。',
+          itemId: 'D4',
+          figure: null,
+        },
+      ]),
+      DISCOVERY_RUN,
+    );
+    expect(violationsOf(result)).toContainEqual({ rule: 'figures' });
+  });
+
+  it.each([
+    'Instagramの最終投稿は2026-11-20です。',
+    'Instagramの最終投稿は2026/11/20です。',
+    'Instagramの最終投稿は２０２６年１１月２０日です。',
+  ])('accepts the observed date in this form: %s', (sentence) => {
+    expect(onlyClaim(sentence, 'D4', null, DISCOVERY_RUN)).toEqual({
+      sendable: true,
+    });
+  });
+
+  it.each(['Instagramの最終投稿は2025-11-20です。', 'Instagramの最終投稿は2026/11/21です。'])(
+    'flags a date in this form that is not observed: %s',
+    (sentence) => {
+      expect(violationsOf(onlyClaim(sentence, 'D4', null, DISCOVERY_RUN))).toContainEqual({ rule: 'figures' });
+    },
+  );
 });

@@ -45,7 +45,12 @@
     "addresseeFormat": "{tradeName} ご担当者様",
     "meetingRequest": {
       "minMinutes": 15,
-      "maxMinutes": 30
+      "maxMinutes": 30,
+      "optionalReplyPhrase": "返信は任意"
+    },
+    "claimCount": {
+      "min": 1,
+      "max": 2
     }
   },
   "optOut": {

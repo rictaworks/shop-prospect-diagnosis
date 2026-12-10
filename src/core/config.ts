@@ -53,7 +53,14 @@ export interface Rules {
   readonly messageLimits: Readonly<Record<DraftChannel, number>>;
   readonly fixedElements: {
     readonly addresseeFormat: string;
-    readonly meetingRequest: { readonly minMinutes: number; readonly maxMinutes: number };
+    readonly meetingRequest: {
+      readonly minMinutes: number;
+      readonly maxMinutes: number;
+      /** Phrase that tells the reader a reply is optional (5.1 request). */
+      readonly optionalReplyPhrase: string;
+    };
+    /** Number of observation claims a message must carry (5.1 observation points). */
+    readonly claimCount: { readonly min: number; readonly max: number };
   };
   readonly optOut: { readonly tokenMinBytes: number };
   readonly ai: { readonly jevTimeoutMs: number };
@@ -218,8 +225,9 @@ export function loadRules(raw: unknown): Rules {
   const dormant = root.section('dormant', ['noReplyDays', 'reengageAfterDays']);
   const reply = root.section('reply', ['stopProbabilityThreshold', 'confidenceThreshold']);
   const limits = root.section('messageLimits', DRAFT_CHANNELS);
-  const fixed = root.section('fixedElements', ['addresseeFormat', 'meetingRequest']);
-  const meeting = fixed.section('meetingRequest', ['minMinutes', 'maxMinutes']);
+  const fixed = root.section('fixedElements', ['addresseeFormat', 'meetingRequest', 'claimCount']);
+  const meeting = fixed.section('meetingRequest', ['minMinutes', 'maxMinutes', 'optionalReplyPhrase']);
+  const claimCountSection = fixed.section('claimCount', ['min', 'max']);
   const optOut = root.section('optOut', ['tokenMinBytes']);
   const ai = root.section('ai', ['jevTimeoutMs']);
   const weekly = root.section('weeklyReport', ['summaryMinSentences', 'summaryMaxSentences', 'narrativeMaxChars']);
@@ -238,6 +246,10 @@ export function loadRules(raw: unknown): Rules {
   const minMinutes = meeting.integer('minMinutes', 1, 240);
   const maxMinutes = meeting.integer('maxMinutes', 1, 240);
   if (minMinutes > maxMinutes) throw new ConfigError('range', meeting.pathOf('maxMinutes'));
+  const optionalReplyPhrase = meeting.text('optionalReplyPhrase');
+  const claimMin = claimCountSection.integer('min', 0, 10);
+  const claimMax = claimCountSection.integer('max', 1, 10);
+  if (claimMin > claimMax) throw new ConfigError('range', claimCountSection.pathOf('max'));
 
   const messageLimits = {} as Record<DraftChannel, number>;
   for (const channel of DRAFT_CHANNELS) {
@@ -268,7 +280,8 @@ export function loadRules(raw: unknown): Rules {
     messageLimits,
     fixedElements: {
       addresseeFormat,
-      meetingRequest: { minMinutes, maxMinutes },
+      meetingRequest: { minMinutes, maxMinutes, optionalReplyPhrase },
+      claimCount: { min: claimMin, max: claimMax },
     },
     optOut: { tokenMinBytes: optOut.integer('tokenMinBytes', 16, 1024) },
     ai: { jevTimeoutMs: ai.integer('jevTimeoutMs', 1000, 120000) },
