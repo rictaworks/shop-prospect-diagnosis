@@ -1,0 +1,10 @@
+{
+  "model": "jev-1.13.0",
+  "choice": "veliora-sales",
+  "confidence": 0.46,
+  "top": {
+    "veliora-sales": 0.47,
+    "veliora-business": 0.16,
+    "veyra-dog": 0.13
+  }
+}

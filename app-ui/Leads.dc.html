@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Leads</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@600;700;800&amp;family=Noto+Sans+JP:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#f5f7fa}
+a{color:#0a1628}a:hover{color:#c25a0a}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:14px}
+.t th{text-align:left;font-weight:500;color:#4a5b78;font-size:12px;letter-spacing:.04em;text-transform:uppercase;padding:10px 12px;border-bottom:1px solid #dde3ec}
+.t td{padding:12px;border-bottom:1px solid #eef1f6;color:#0a1628;vertical-align:middle}
+.t tbody tr:last-child td{border-bottom:0}
+.nav a{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:6px;color:#c8d4e8;text-decoration:none;font-size:14px;min-height:24px}
+.nav a:hover{background:#122245;color:#fff}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; font-family: 'Noto Sans JP', sans-serif; color: #0a1628; background: #f5f7fa">
+  <nav aria-label="Main" class="nav" style="flex: 1 1 220px; max-width: 260px; background: #0a1628; padding: 24px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 8px 20px">
+      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path d="M4 6l10 16L24 6" fill="none" stroke="#f47c20" stroke-width="3.5" stroke-linejoin="round"/></svg>
+      <span style="font-family: Barlow, sans-serif; font-weight: 800; font-size: 18px; color: #fff; letter-spacing: .02em">Prospect Diagnosis</span>
+    </div>
+    <label for="ws" style="font-size: 11px; color: #7a90b0; padding: 0 8px; letter-spacing: .06em; text-transform: uppercase">Workspace</label>
+    <select id="ws" style="margin: 4px 8px 16px; padding: 8px 10px; border-radius: 6px; border: 1px solid #1d3460; background: #0d1f3c; color: #fff; font: inherit; font-size: 13px">
+      <option>[Agency name]</option>
+    </select>
+    <a href="Main.dc.html"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Dashboard</a>
+    <a href="Leads.dc.html" aria-current="page" style="background: #122245; color: #fff; box-shadow: inset 3px 0 0 #f47c20"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 5h18M3 12h18M3 19h18"/></svg>Leads</a>
+    <a href="WeeklyReport.dc.html"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Weekly report</a>
+    <a href="Settings.dc.html"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</a>
+    <div style="margin-top: auto; padding: 16px 8px 0; border-top: 1px solid #1d3460; font-size: 13px; color: #c8d4e8">[Display name]<br><span style="color: #7a90b0; font-size: 12px">Rep</span></div>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 32px 40px 48px; box-sizing: border-box">
+    <div style="max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px">
+      <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+        <div>
+          <h1 style="margin: 0; font-family: Barlow, sans-serif; font-weight: 800; font-size: 32px">Leads</h1>
+          <div style="width: 50px; height: 3px; background: #f47c20; margin: 8px 0 8px"></div>
+          <p style="margin: 0; color: #4a5b78; font-size: 14px">56 leads in this workspace · showing leads assigned to you</p>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 12px"><a href="LeadDetail.dc.html" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: 6px; background: #f47c20; color: #0a1628; font-weight: 700; font-size: 14px; text-decoration: none; border: 0; font-family: inherit; cursor: pointer">Register store</a></div>
+      </header>
+      <form aria-label="Filters" style="background: #fff; border: 1px solid #dde3ec; border-radius: 12px; padding: 20px; display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end">
+        <div style="flex: 1 1 180px"><label for="f-state" style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px">State</label><select id="f-state" style="box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #b8c4d6; border-radius: 6px; font: inherit; font-size: 14px; color: #0a1628; background: #fff"><option>All states</option><option>Candidate</option><option>On hold</option><option>Not a fit</option><option>Ready</option><option>Contacted</option><option>Follow-up 1 sent</option><option>Follow-up 2 sent</option><option>Replied</option><option>Engaged</option><option>Meeting set</option><option>Dormant</option></select></div>
+        <div style="flex: 1 1 180px"><label for="f-axis" style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px">Primary issue</label><select id="f-axis" style="box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #b8c4d6; border-radius: 6px; font: inherit; font-size: 14px; color: #0a1628; background: #fff"><option>All axes</option><option>Discovery</option><option>Choice</option><option>Action</option><option>Return</option></select></div>
+        <div style="flex: 1 1 180px"><label for="f-due" style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px">Due</label><select id="f-due" style="box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #b8c4d6; border-radius: 6px; font: inherit; font-size: 14px; color: #0a1628; background: #fff"><option>Any time</option><option>Overdue</option><option>Today</option><option>Next 7 days</option></select></div>
+        <div style="flex: 2 1 240px"><label for="f-q" style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px">Store name</label><input id="f-q" type="search" placeholder="Search" style="box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #b8c4d6; border-radius: 6px; font: inherit; font-size: 14px; color: #0a1628; background: #fff"></div>
+      </form>
+      <section style="background: #fff; border: 1px solid #dde3ec; border-radius: 12px; padding: 20px">
+        <h2 style="margin: 0 0 12px; font-size: 16px; font-weight: 700">8 leads</h2>
+        <div style="overflow-x: auto">
+          <table class="t" style="min-width: 760px">
+            <thead><tr><th scope="col" style="width: 28%">Store</th><th scope="col" style="width: 17%">State</th><th scope="col" style="width: 20%">Primary issue</th><th scope="col" style="width: 20%">Next due</th><th scope="col" style="width: 15%">Rep</th></tr></thead>
+            <tbody>
+<tr><th scope="row" style="text-align: left; font-weight: 500"><a href="LeadDetail.dc.html">Hair Salon Aoba</a><div style="font-size: 12px; color: #4a5b78; font-weight: 400">Beauty salon · Setagaya</div></th><td><span style="display: inline-block; padding: 3px 10px; border-radius: 999px; background: #e6ecf5; font-size: 12px; font-weight: 500">Ready</span></td><td>Discovery · High</td><td>-</td><td>[Rep A]</td></tr>
+<tr><th scope="row" style="text-align: left; font-weight: 500"><a href="LeadDetail.dc.html">Trattoria Kurumi</a><div style="font-size: 12px; color: #4a5b78; font-weight: 400">Restaurant · Meguro</div></th><td><span style="display: inline-block; padding: 3px 10px; border-radius: 999px; background: #e6ecf5; font-size: 12px; font-weight: 500">Follow-up 1 sent</span></td><td>Action · Medium</td><td>Dec 10</td><td>[Rep A]</td></tr>
+<tr><th scope="row" style="text-align: left; font-weight: 500"><a href="LeadDetail.dc.html">Esthe Room Lumi</a><div style="font-size: 12px; color: #4a5b78; font-weight: 400">Esthetic salon · Shibuya</div></th><td><span style="display: inline-block; padding: 3px 10px; border-radius: 999px; background: #e6ecf5; font-size: 12px; font-weight: 500">Contacted</span></td><td>Choice · High</td><td>Dec 10</td><td>[Rep B]</td></tr>
+<tr><th scope="row" style="text-align: left; font-weight: 500"><a href="LeadDetail.dc.html">Cafe Hinata</a><div style="font-size: 12px; color: #4a5b78; font-weight: 400">Restaurant · Setagaya</div></th><td><span style="display: inline-block; padding: 3px 10px; border-radius: 999px; background: #e6ecf5; font-size: 12px; font-weight: 500">Replied</span></td><td>Return · Medium</td><td>Confirm reply</td><td>[Rep A]</td></tr>
+<tr><th scope="row" style="text-align: left; font-weight: 500"><a href="LeadDetail.dc.html">Nail Studio Mint</a><div style="font-size: 12px; color: #4a5b78; font-weight: 400">Beauty salon · Meguro</div></th><td><span style="display: inline-block; padding: 3px 10px; border-radius: 999px; background: #e6ecf5; font-size: 12px; font-weight: 500">Replied</span></td><td>Discovery · Medium</td><td>Classify reply</td><td>[Rep B]</td></tr>
+<tr><th scope="row" style="text-align: left; font-weight: 500"><a href="LeadDetail.dc.html">Barber Kotobuki</a><div style="font-size: 12px; color: #4a5b78; font-weight: 400">Beauty salon · Ota</div></th><td><span style="display: inline-block; padding: 3px 10px; border-radius: 999px; background: #e6ecf5; font-size: 12px; font-weight: 500">On hold</span></td><td>-</td><td>Confirm E1-E3</td><td>[Rep A]</td></tr>
+<tr><th scope="row" style="text-align: left; font-weight: 500"><a href="LeadDetail.dc.html">Soba Tsuki</a><div style="font-size: 12px; color: #4a5b78; font-weight: 400">Restaurant · Shinagawa</div></th><td><span style="display: inline-block; padding: 3px 10px; border-radius: 999px; background: #e6ecf5; font-size: 12px; font-weight: 500">Not a fit</span></td><td>Issue too small</td><td>-</td><td>[Rep B]</td></tr>
+<tr><th scope="row" style="text-align: left; font-weight: 500"><a href="LeadDetail.dc.html">Salon de Fuji</a><div style="font-size: 12px; color: #4a5b78; font-weight: 400">Beauty salon · Nerima</div></th><td><span style="display: inline-block; padding: 3px 10px; border-radius: 999px; background: #e6ecf5; font-size: 12px; font-weight: 500">Meeting set</span></td><td>Action · High</td><td>Dec 14 meeting</td><td>[Rep A]</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>
