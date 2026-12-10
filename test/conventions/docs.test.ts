@@ -1,0 +1,133 @@
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { LEAD_STATES } from '../../src/core/types';
+import { listFiles } from './scanner';
+
+const ROOT = resolve(__dirname, '../..');
+const read = (relative: string): string => readFileSync(resolve(ROOT, relative), 'utf8');
+const rel = (file: string): string => file.slice(ROOT.length + 1).replace(/\\/g, '/');
+
+// Path constants used in route registrations instead of a string literal.
+const PATH_CONSTANTS: Readonly<Record<string, string>> = { OPT_OUT_PATH: '/opt-out' };
+
+function routesIn(dir: string): string[] {
+  const found = new Set<string>();
+  for (const file of listFiles(resolve(ROOT, dir), ['.ts', '.tsx'])) {
+    const text = readFileSync(file, 'utf8');
+    for (const match of text.matchAll(/\b(?:router|app|routes)\.(?:get|post)\(\s*(?:'([^']+)'|([A-Z_]+))/g)) {
+      const path = match[1] ?? PATH_CONSTANTS[match[2] ?? ''];
+      if (path === undefined) throw new Error(`unknown route path constant in ${rel(file)}: ${match[2]}`);
+      found.add(path);
+    }
+  }
+  return [...found].sort();
+}
+
+// The README may write a route in full or, inside a row of its page, as ".../tail" after the lead or workspace prefix.
+function tailOf(path: string): string {
+  for (const prefix of ['/workspaces/:id/leads/:leadId', '/workspaces/:id']) {
+    if (path.startsWith(`${prefix}/`)) return path.slice(prefix.length);
+  }
+  return path;
+}
+
+describe('README lists every page route', () => {
+  const readme = read('README.md');
+
+  it('finds the routes it is meant to check', () => {
+    expect(routesIn('src/app').length).toBeGreaterThan(30);
+    expect(routesIn('src/admin')).toEqual(['/incidents', '/stops']);
+  });
+
+  it.each(routesIn('src/app'))('App Worker route %s is in the README', (path) => {
+    expect(readme.includes(path) || readme.includes(tailOf(path))).toBe(true);
+  });
+
+  it.each(routesIn('src/admin'))('admin Worker route %s is in the Admin Worker pages table', (path) => {
+    const section = readme.slice(readme.indexOf('## Admin Worker pages'), readme.indexOf('## API'));
+    expect(section).toContain(`\`${path}\``);
+    expect(section).toContain('Cloudflare Access');
+  });
+
+  it('says that the reply classify button sends the Jev key in X-Jev-Key', () => {
+    const row = readme.split('\n').find((line) => line.includes('/assets/byok-client.js')) ?? '';
+    expect(row).toContain('X-Jev-Key');
+    expect(row).toContain('X-Gemini-Key');
+    expect(row).toContain('reply/classify');
+  });
+});
+
+describe('byok-client.ts header comment', () => {
+  it('names the Jev key request, not only the Gemini ones', () => {
+    const header = read('src/app/static/byok-client.ts').split('\n').slice(0, 6).join('\n');
+    expect(header).toContain('X-Jev-Key');
+    expect(header).toContain('reply/classify');
+    expect(header).toContain('X-Gemini-Key');
+  });
+});
+
+describe('SPEC', () => {
+  const specFiles = readdirSync(resolve(ROOT, 'SPEC')).filter((name) => name.endsWith('.md') && name !== 'README.md');
+  const index = read('SPEC/README.md');
+
+  it('has the diagram files the issue asks for', () => {
+    for (const name of ['er.md', 'dfd.md', 'sequence.md', 'class.md', 'state.md', 'usecase.md']) {
+      expect(specFiles).toContain(name);
+    }
+  });
+
+  it('README lists exactly the files that exist', () => {
+    const linked = [...index.matchAll(/\]\(([^)]+)\)/g)].map((match) => match[1] ?? '');
+    const local = linked.filter((target) => !target.startsWith('..'));
+    for (const target of local) expect(existsSync(resolve(ROOT, 'SPEC', target)), target).toBe(true);
+    expect(local.filter((target) => target.endsWith('.md')).sort()).toEqual([...specFiles].sort());
+    expect(local).toContain('api/');
+  });
+
+  it.each(specFiles)('%s has a Mermaid diagram and a Sources section naming existing files', (name) => {
+    const text = read(`SPEC/${name}`);
+    expect(text).toContain('```mermaid');
+    const sources = text.slice(text.lastIndexOf('## Sources'));
+    expect(sources.startsWith('## Sources')).toBe(true);
+    const cited = [...sources.matchAll(/`((?:src|migrations|config)\/[^`]+|wrangler[^`]*\.toml)`/g)].map((m) => m[1] ?? '');
+    expect(cited.length).toBeGreaterThan(0);
+    for (const path of cited) expect(existsSync(resolve(ROOT, path)), `${name}: ${path}`).toBe(true);
+  });
+});
+
+describe('SPEC/er.md', () => {
+  const er = read('SPEC/er.md');
+  const migrations = readdirSync(resolve(ROOT, 'migrations')).filter((name) => name.endsWith('.sql')).sort();
+
+  it('cites every migration as a source', () => {
+    expect(migrations.length).toBeGreaterThanOrEqual(11);
+    for (const name of migrations) expect(er, name).toContain(`migrations/${name}`);
+  });
+
+  it('has an entity for every table the migrations leave behind', () => {
+    const created = migrations.flatMap((name) =>
+      [...read(`migrations/${name}`).matchAll(/^CREATE TABLE (\w+)/gm)].map((match) => match[1] ?? ''),
+    );
+    // A rebuilt table is created as <name>_new and renamed (0005, 0008); the name that stays is the one without _new.
+    const tables = created.filter((name) => !name.endsWith('_new'));
+    for (const table of tables) expect(er, table).toMatch(new RegExp(`^    ${table} \\{`, 'm'));
+  });
+
+  it('has every column added by an ALTER TABLE', () => {
+    for (const name of migrations) {
+      for (const match of read(`migrations/${name}`).matchAll(/^ALTER TABLE (\w+) ADD COLUMN (\w+)/gm)) {
+        const [, table, column] = match;
+        const block = er.match(new RegExp(`^    ${table} \\{[\\s\\S]*?^    \\}`, 'm'))?.[0] ?? '';
+        expect(block, `${table}.${column}`).toMatch(new RegExp(`\\s${column}[\\s"]`));
+      }
+    }
+  });
+});
+
+describe('SPEC/state.md', () => {
+  it('draws every lead state', () => {
+    const diagram = read('SPEC/state.md').split('```mermaid')[1] ?? '';
+    for (const state of LEAD_STATES) expect(diagram, state).toMatch(new RegExp(`\\b${state}\\b`));
+  });
+});

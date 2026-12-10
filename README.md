@@ -29,21 +29,32 @@ npm run dev:seed
 | Google sign-in start | `/auth/google` | Redirects to Google (authorization code flow with PKCE) |
 | Google sign-in callback | `/auth/google/callback` | Creates the session |
 | Sign out | `POST /logout` | Button in the sidebar of every signed-in page |
-| Workspaces | `/workspaces` | List and create workspaces |
+| Workspaces | `/workspaces` | List workspaces; `POST /workspaces` creates one |
+| Workspace switch | `/workspaces/switch?ws=<id>` | Target of the sidebar workspace selector: a member is redirected to that workspace's dashboard, anyone else gets 404 |
 | Workspace | `/workspaces/:id` | Workspace home |
-| Members | `/workspaces/:id/members` | Owner: create invitation links, remove Reps |
-| Invitation | `/invite/:token` | Accept an invitation (sign-in required, Turnstile) |
+| Members | `/workspaces/:id/members` | Owner: create invitation links (`POST /workspaces/:id/invitations`), remove Reps (`POST /workspaces/:id/members/:sub/remove`) |
+| Invitation | `/invite/:token` | Invitation page (sign-in required, Turnstile); `POST /invite/:token/accept` accepts it |
 | Stop contact | `/opt-out?token=...` | Public (no sign-in): a shop owner stops contact with one button (Turnstile); `POST /opt-out` records it |
 | Settings | `/settings` | Opens the first workspace's settings; the sidebar Settings link goes straight to `/workspaces/:id/settings` while a workspace is open |
 | Workspace settings | `/workspaces/:id/settings` | Owner: service definition (`POST .../settings/service`), sender profile (`POST .../settings/sender`), banned phrases (`POST .../settings/banned-phrases`), member list. Everyone: personal AI keys, stored only in the browser |
-| Personal AI keys script | `/assets/byok-client.js` | Browser script for the AI keys; Settings screen stores keys only in the browser; the weekly report page and the lead detail draft button also send the Gemini key and model in request headers of one same-origin POST |
+| AI provider terms | `/settings/ai-terms/:provider` | Sign-in required: data-use notes for an AI provider (`gemini` or `jev`); any other provider is 404 |
+| Personal AI keys script | `/assets/byok-client.js` | Browser script for the AI keys. The Settings screen stores keys only in the browser (`localStorage`) and sends nothing. Three buttons send a key, each in request headers of one same-origin POST: the weekly report summary button (`POST .../weekly-report/summary`) and the lead detail draft button (`POST .../draft/generate`) send the Gemini key and model (`X-Gemini-Key`, `X-Gemini-Model`); the lead detail reply classify button (`POST .../reply/classify`) sends the Jev key (`X-Jev-Key`) and the pasted reply in the JSON body |
 | Dashboard | `/workspaces/:id/dashboard` | Key figures (follow-ups due today, replies to confirm, ready to send, meetings this week, unread notifications, leads), today's follow-ups, replies to confirm and unread notifications (`POST .../dashboard/notifications/:notificationId/read` marks one as read); `/dashboard` redirects to the workspace chooser. A Rep sees own leads, an Owner sees all |
 | Leads | `/workspaces/:id/leads` | Lead list with filters (state, primary issue, due date, store name); each store name links to its lead detail page; a Rep sees own leads, an Owner sees all |
-| Weekly report | `/workspaces/:id/weekly-report` | Rep: own report for the current week (`?week=YYYY-MM-DD`), confirm (`POST .../confirm`), summary (`POST .../summary`, key in `X-Gemini-Key` / `X-Gemini-Model` headers). Owner: landing with Reps and their confirmed weeks (week selector), each linking to `?rep=<id>&week=...`; drafts are never shown |
+| Weekly report | `/workspaces/:id/weekly-report` | Rep: own report for the current week (`?week=YYYY-MM-DD`), confirm (`POST .../weekly-report/confirm`), summary (`POST .../weekly-report/summary`, key in `X-Gemini-Key` / `X-Gemini-Model` headers). Owner: landing with Reps and their confirmed weeks (week selector), each linking to `?rep=<id>&week=...`; drafts are never shown |
 | New lead | `/workspaces/:id/leads/new` | Rep only: register a store from its own-site or Google Maps URL (`POST` creates a Candidate lead) |
 | Lead detail | `/workspaces/:id/leads/:leadId` | Observation checklist (value, evidence URL, observed date, or unconfirmed), eligibility, diagnosis and usable contact channels; a Rep edits own pre-contact leads (`POST /workspaces/:id/leads/:leadId/observations` saves and judges), an Owner reads them; the History panel lists the lead's events (registered, diagnosed, sent, replies, meetings) newest first |
-| Lead detail: message draft | `/workspaces/:id/leads/:leadId` (draft area) | Rep: choose a channel and draft with Gemini (`POST .../draft/generate`, form body, JSON response, key and model in the `X-Gemini-Key` / `X-Gemini-Model` headers) or write by hand (`POST .../draft/manual`); save with the F5 checks (`POST .../draft/:draftId/save`); record a send done outside the app (`POST .../draft/:draftId/sent`); start a 90-day re-engagement (`POST .../reengage`). The app never sends messages. Production requires `APP_BASE_URL` for the stop-contact link in drafts. An Owner reads them |
-| Lead detail: reply, stop, meeting | `/workspaces/:id/leads/:leadId` (lower half) | Rep: paste a store reply and classify it with Jev (`POST .../reply/classify`, JSON body, key in the `X-Jev-Key` header; the text is never stored), choose the outcome by hand (`POST .../reply/resolve`), stop contact (`POST .../stop`); meeting brief and selection-only records (`POST .../meeting/schedule`, `.../meeting/held`, `.../meeting/outcome`). An Owner reads them |
+| Lead detail: message draft | `/workspaces/:id/leads/:leadId` (draft area) | Rep: choose a channel and draft with Gemini (`POST .../draft/generate`, form body, JSON response, key and model in the `X-Gemini-Key` / `X-Gemini-Model` headers) or write by hand (`POST .../draft/manual`); save with the F5 checks (`POST .../draft/:draftId/save`); record a send done outside the app (`POST .../draft/:draftId/sent`); start a 90-day re-engagement (`POST .../reengage`); record a first contact by phone or visit, with no message (`POST .../contact/phone-visit`). The app never sends messages. Production requires `APP_BASE_URL` for the stop-contact link in drafts. An Owner reads them |
+| Lead detail: reply, stop, meeting | `/workspaces/:id/leads/:leadId` (lower half) | Rep: paste a store reply and classify it with Jev (`POST .../reply/classify`, JSON body, key in the `X-Jev-Key` header; the text is never stored), choose the outcome by hand (`POST .../reply/resolve`), stop contact (`POST .../stop`); meeting brief and selection-only records (`POST .../meeting/schedule`, `.../meeting/held`, `.../meeting/outcome`); record a lost lead with no progress (`POST .../meeting/no-progress`). An Owner reads them |
+
+## Admin Worker pages
+
+The developer console is a separate Worker (`shop-prospect-diagnosis-admin`, `wrangler.admin.toml`) and is protected by Cloudflare Access: every request must carry a valid `Cf-Access-Jwt-Assertion` header (checked against the Access team domain and audience), except when `APP_ENV=development`. Both pages are read-only and never show tokens, reply bodies, contact details, store URLs or keys.
+
+| Page | URL | Notes |
+|---|---|---|
+| Stop-list audit | `/stops` | Stop ledger (`opt_outs`) counts and first/last times per JST day and source (`opt_out_page`, `reply`) |
+| Audit and incident lookup | `/incidents` | Recent error counts from the structured logs; `?requestId=<id>` (8 to 64 letters, digits or hyphens) shows the log timeline of one request. Answers 503 when no log source is configured |
 
 ## API
 

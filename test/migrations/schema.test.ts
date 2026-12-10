@@ -44,6 +44,7 @@ const TABLES = [
   'notifications',
   'invitations',
   'workspace_banned_phrases',
+  'lead_state_history',
 ] as const;
 
 const LEAD_STATES = [
