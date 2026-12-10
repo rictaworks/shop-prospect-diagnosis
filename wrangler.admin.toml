@@ -1,0 +1,12 @@
+# Admin Worker (developer console). Protected by Cloudflare Access.
+name = "shop-prospect-diagnosis-admin"
+main = "src/admin/index.ts"
+compatibility_date = "2026-12-10"
+
+[vars]
+APP_ENV = "production"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "shop-prospect-diagnosis"
+database_id = "de0fe90f-2c83-4dab-b815-8f297068931b"

@@ -24,7 +24,11 @@ jobs:
           cache: npm
       - name: Install
         run: timeout 300 npm ci
+      - name: Lint
+        run: timeout 120 npm run lint
       - name: Typecheck
         run: timeout 120 npm run typecheck
       - name: Test
         run: timeout 300 npm test
+      - name: Build
+        run: timeout 300 npm run build
