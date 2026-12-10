@@ -129,6 +129,14 @@ export function median(values: readonly number[]): number {
   return (lower + upper) / 2;
 }
 
+/**
+ * True when the comparison counts (C3) allow a comparison: at least comparisonMinimumCount stores and at least one
+ * count above zero (requirements.md 4.3). Shared by the diagnosis and the message validation.
+ */
+export function isComparable(counts: readonly number[], rules: Rules): boolean {
+  return counts.length >= rules.severity.selection.comparisonMinimumCount && counts.some((count) => count > 0);
+}
+
 function readDiscovery(set: ObservationSet, rules: Rules): AxisRead {
   const rule = rules.severity.discovery;
   const d1 = confirmed(set, 'D1');
@@ -155,8 +163,7 @@ function readSelection(set: ObservationSet, rules: Rules): AxisRead {
   const rule = rules.severity.selection;
   // An unconfirmed C3 leaves the comparison unevaluated; C2 alone can still decide the axis (4.3).
   const c3 = confirmed(set, 'C3');
-  const comparable =
-    c3 !== undefined && c3.value.length >= rule.comparisonMinimumCount && c3.value.some((count) => count > 0);
+  const comparable = c3 !== undefined && isComparable(c3.value, rules);
   const hits: Hit[] = [];
 
   if (c3 !== undefined && comparable) {

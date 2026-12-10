@@ -19,7 +19,7 @@
 //   (name, address or source URL, contact URL) and the stop URL. The meeting-request minutes
 //   from config/rules.json (fixedElements.meetingRequest) are also allowed.
 import type { BannedPhraseConfig, Rules } from './config';
-import { daysBetween, median } from './diagnose';
+import { daysBetween, isComparable, median } from './diagnose';
 import {
   BANNED_PHRASE_CATEGORIES,
   OBSERVATION_ITEM_CATEGORY,
@@ -161,11 +161,13 @@ function numbersOf(value: unknown): number[] {
 /**
  * Values that code calculates from the observations (requirements.md 5.3): the median of the comparison counts
  * (C3), the ratio of the review count to that median in percent (C1), and the days from the Instagram last post
- * (D4) to its observation date. Empty when the inputs are not confirmed or the median is zero.
+ * (D4) to its observation date. The median and the ratio exist only when the diagnosis itself makes the comparison
+ * (isComparable: enough stores and a non-zero count); the ratio is rounded to a whole percent (Math.round).
+ * Empty when the inputs are not confirmed or the median is zero.
  */
-function calculatedFiguresFor(itemId: ObservationItemId, set: ObservationSet): number[] {
+function calculatedFiguresFor(itemId: ObservationItemId, set: ObservationSet, rules: Rules): number[] {
   const c3 = set.C3.status === 'confirmed' ? numbersOf(set.C3.value) : [];
-  const comparisonMedian = c3.length > 0 ? median(c3) : undefined;
+  const comparisonMedian = isComparable(c3, rules) ? median(c3) : undefined;
   if (itemId === 'C3') return comparisonMedian === undefined ? [] : [comparisonMedian];
   if (itemId === 'C1') {
     const c1 = set.C1.status === 'confirmed' ? numbersOf(set.C1.value) : [];
@@ -180,10 +182,10 @@ function calculatedFiguresFor(itemId: ObservationItemId, set: ObservationSet): n
 }
 
 /** Numbers that a claim may state: its observed numeric value, a count list element, or a calculated value. */
-function figuresAllowedFor(itemId: ObservationItemId, context: ValidationContext): readonly number[] {
+function figuresAllowedFor(itemId: ObservationItemId, context: ValidationContext, rules: Rules): readonly number[] {
   const observation = context.observations[itemId];
   if (observation?.status !== 'confirmed') return [];
-  return [...numbersOf(observation.value), ...calculatedFiguresFor(itemId, context.observations)];
+  return [...numbersOf(observation.value), ...calculatedFiguresFor(itemId, context.observations, rules)];
 }
 
 /** Every date the observations hold: the D4 value (last post) and each confirmed observation date. */
@@ -239,7 +241,7 @@ function checkFigures(claims: readonly Claim[], body: string, context: Validatio
   const violations: Violation[] = [];
   claims.forEach((claim, claimIndex) => {
     if (claim.figure === null) return;
-    const allowed = figuresAllowedFor(claim.itemId, context);
+    const allowed = figuresAllowedFor(claim.itemId, context, rules);
     if (!allowed.includes(claim.figure)) violations.push({ rule: 'figures', claimIndex });
   });
 
