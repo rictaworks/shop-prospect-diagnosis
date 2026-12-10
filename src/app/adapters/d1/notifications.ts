@@ -45,7 +45,7 @@ export class D1NotificationRepository {
 
   /**
    * Creates a notification. Returns false when the same (lead, kind, due date, recipient) already exists.
-   * The lead must belong to the workspace; otherwise the write is refused.
+   * The lead must belong to the workspace and the recipient must be an active member of it; otherwise the write is refused.
    */
   async create(input: NewNotification): Promise<boolean> {
     if (!(NOTIFICATION_KINDS as readonly string[]).includes(input.kind)) {
@@ -58,6 +58,11 @@ export class D1NotificationRepository {
       .bind(input.leadId, input.workspaceId)
       .first<{ id: string }>();
     if (lead === null) throw new NotInWorkspaceError('lead', input.leadId);
+    const member = await this.db
+      .prepare('SELECT id FROM memberships WHERE workspace_id = ? AND user_sub = ? AND left_at IS NULL')
+      .bind(input.workspaceId, input.userSub)
+      .first<{ id: string }>();
+    if (member === null) throw new NotInWorkspaceError('member', input.userSub);
     const inserted = await this.db
       .prepare(
         `INSERT INTO notifications (id, workspace_id, user_sub, kind, lead_id, due_on, created_at)

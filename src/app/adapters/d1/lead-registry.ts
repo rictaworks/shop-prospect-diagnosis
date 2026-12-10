@@ -185,19 +185,13 @@ export class D1LeadRegistry {
     readonly lockUntil: CalendarDate;
     readonly optOutTokenHash: string;
     readonly today: CalendarDate;
+    /** UTC instant of registration (ISO 8601, Z): the weekly report places the lead by it. */
+    readonly recordedAt: string;
   }): Promise<boolean> {
     const lockStates = LOCK_BY_STATE_STAGE.map(() => '?').join(', ');
     const dateStates = LOCK_BY_DATE_STATE.map(() => '?').join(', ');
-    const storeStatement = this.db
-      .prepare(
-        `INSERT INTO stores (normalized_url, trade_name, industry, municipality) VALUES (?, ?, ?, ?)
-         ON CONFLICT (normalized_url) DO NOTHING`,
-      )
-      .bind(input.store.normalizedUrl, input.store.tradeName, input.store.industry, input.store.municipality);
-    const leadStatement = this.db
-      .prepare(
-        `INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, lock_until, optout_token_hash)
-         SELECT ?, ?, ?, ?, 'Candidate', ?, ?
+    // The same guard gates the store row and the lead row, so a refused registration writes nothing.
+    const guardSql = `
           WHERE NOT EXISTS (SELECT 1 FROM opt_outs o WHERE o.workspace_id = ? AND o.store_url = ?)
             AND NOT EXISTS (
               SELECT 1 FROM leads x
@@ -206,7 +200,27 @@ export class D1LeadRegistry {
                    (x.state IN (${dateStates}) AND x.lock_until >= ?)
                    OR (x.state IN (${lockStates}) AND NOT (x.state = 'Dormant' AND x.dormant_count = 2))
                  )
-            )`,
+            )`;
+    const guardValues = [
+      input.workspaceId,
+      input.storeUrl,
+      input.workspaceId,
+      input.storeUrl,
+      ...LOCK_BY_DATE_STATE,
+      input.today,
+      ...LOCK_BY_STATE_STAGE,
+    ];
+    const storeStatement = this.db
+      .prepare(
+        `INSERT INTO stores (normalized_url, trade_name, industry, municipality)
+         SELECT ?, ?, ?, ? ${guardSql}
+         ON CONFLICT (normalized_url) DO NOTHING`,
+      )
+      .bind(input.store.normalizedUrl, input.store.tradeName, input.store.industry, input.store.municipality, ...guardValues);
+    const leadStatement = this.db
+      .prepare(
+        `INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, lock_until, optout_token_hash, recorded_at)
+         SELECT ?, ?, ?, ?, 'Candidate', ?, ?, ? ${guardSql}`,
       )
       .bind(
         input.leadId,
@@ -215,13 +229,8 @@ export class D1LeadRegistry {
         input.repSub,
         assertCalendarDate(input.lockUntil, 'lockUntil'),
         input.optOutTokenHash,
-        input.workspaceId,
-        input.storeUrl,
-        input.workspaceId,
-        input.storeUrl,
-        ...LOCK_BY_DATE_STATE,
-        input.today,
-        ...LOCK_BY_STATE_STAGE,
+        input.recordedAt,
+        ...guardValues,
       );
     await this.db.batch([storeStatement, leadStatement]);
     const created = await this.db

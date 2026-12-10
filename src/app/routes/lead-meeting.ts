@@ -153,16 +153,20 @@ export function createLeadMeetingRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
     const held = open[open.length - 1];
     if (held === undefined) return failure('conflict');
 
-    await repo.updateLeadStatus(workspaceId, lead.id, {
-      state: next.state,
-      lockUntil: next.lockUntil,
-      nextDueOn: next.nextDueOn,
-      dormantCount: next.dormantCount,
+    // One batch: the outcome, the next meeting and the lead move are all written or none is. A failed guard
+    // (already decided, or the lead moved on) writes nothing and is refused as a conflict.
+    const recorded = await repo.recordMeetingOutcome(workspaceId, lead.id, held.id, {
+      expectedState: lead.state,
+      outcome,
+      nextMeetingId: outcome.result === 'continued' ? crypto.randomUUID() : null,
+      status: {
+        state: next.state,
+        lockUntil: next.lockUntil,
+        nextDueOn: next.nextDueOn,
+        dormantCount: next.dormantCount,
+      },
     });
-    if (outcome.result === 'continued') {
-      await repo.createMeeting(workspaceId, lead.id, { id: crypto.randomUUID(), scheduledOn: outcome.nextOn });
-    }
-    await repo.setMeetingOutcome(workspaceId, held.id, outcome);
+    if (!recorded) return failure('conflict');
     if (outcome.result === 'won') await measure(db, workspaceId, lead.id, now, 'won');
     return c.redirect(detailUrl(workspaceId, lead.id, 'outcome'), 303);
   });

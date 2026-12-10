@@ -67,6 +67,7 @@ beforeEach(async () => {
   const workspaces = new D1WorkspaceRepository(handle);
   await workspaces.upsertUser({ sub: 'sub-rep', displayName: 'Rep' });
   await workspaces.upsertUser({ sub: 'sub-other', displayName: 'Other' });
+  await workspaces.upsertUser({ sub: 'sub-stranger', displayName: 'Stranger' });
   await workspaces.createWorkspace({ id: 'ws-1', name: 'One', createdAt: JST });
   await workspaces.createWorkspace({ id: 'ws-2', name: 'Two', createdAt: JST });
   await new D1StoreRepository(handle).upsertStore({
@@ -83,6 +84,8 @@ beforeEach(async () => {
     state: 'Contacted',
     optOutTokenHash: 'hash-lead-1',
   });
+  db.prepare("INSERT INTO memberships (id, workspace_id, user_sub, role, joined_at) VALUES ('m-1', 'ws-1', 'sub-rep', 'Rep', ?)").run(JST);
+  db.prepare("INSERT INTO memberships (id, workspace_id, user_sub, role, joined_at) VALUES ('m-2', 'ws-1', 'sub-other', 'Rep', ?)").run(JST);
   notifications = new D1NotificationRepository(handle);
 });
 
@@ -114,6 +117,13 @@ describe('D1NotificationRepository.create', () => {
     expect(await notifications.create(input({ id: 'n-3', dueOn: '2026-12-17' }))).toBe(true);
     expect(await notifications.create(input({ id: 'n-4', kind: 'diagnosis_expired' }))).toBe(true);
     expect((db.prepare('SELECT COUNT(*) AS c FROM notifications').get() as { c: number }).c).toBe(3);
+  });
+
+  it('refuses a recipient who is not an active member of the workspace', async () => {
+    await expect(notifications.create(input({ userSub: 'sub-stranger' }))).rejects.toBeInstanceOf(NotInWorkspaceError);
+    db.prepare("UPDATE memberships SET left_at = ? WHERE id = 'm-1'").run(JST);
+    await expect(notifications.create(input())).rejects.toBeInstanceOf(NotInWorkspaceError);
+    expect((db.prepare('SELECT COUNT(*) AS c FROM notifications').get() as { c: number }).c).toBe(0);
   });
 
   it('refuses a lead of another workspace', async () => {

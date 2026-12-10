@@ -442,6 +442,97 @@ describe('meetings', () => {
   });
 });
 
+describe('atomic multi-write operations (guard failure aborts everything)', () => {
+  const sentEvent = { id: 'ce-1', kind: 'sent_initial' as const, channel: 'email' as const, occurredOn: '2026-12-10' };
+  const contacted = { state: 'Contacted' as const, lockUntil: null, nextDueOn: '2026-12-17', dormantCount: 0 as const };
+  const leadRow = () => db.prepare("SELECT state, next_due_on FROM leads WHERE id = 'lead-1'").get() as { state: string; next_due_on: string | null };
+  const count = (table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+  const draft = {
+    id: 'dr-1',
+    channel: 'email' as const,
+    result: { body: 'hello', claims: [] },
+    validation: { sendable: true, checks: [], violations: [] } as never,
+  };
+
+  it('recordDraftSent marks the draft, appends the contact event and moves the lead in one go', async () => {
+    await leads.createDraft('ws-1', 'lead-1', draft);
+    const done = await leads.recordDraftSent('ws-1', 'lead-1', 'dr-1', { sentAt: JST, editRatio: 0.1, event: sentEvent, status: contacted });
+    expect(done).toBe(true);
+    expect(count('contact_events')).toBe(1);
+    expect(leadRow()).toEqual({ state: 'Contacted', next_due_on: '2026-12-17' });
+    expect((await leads.latestSentDraft('ws-1', 'lead-1'))?.id).toBe('dr-1');
+  });
+
+  it('recordDraftSent with a failed guard (already sent) writes nothing at all', async () => {
+    await leads.createDraft('ws-1', 'lead-1', draft);
+    await leads.recordDraftSent('ws-1', 'lead-1', 'dr-1', { sentAt: JST, editRatio: null, event: sentEvent, status: contacted });
+    const again = await leads.recordDraftSent('ws-1', 'lead-1', 'dr-1', {
+      sentAt: JST,
+      editRatio: null,
+      event: { ...sentEvent, id: 'ce-2' },
+      status: { ...contacted, state: 'FollowedUp1' as const },
+    });
+    expect(again).toBe(false);
+    expect(count('contact_events')).toBe(1);
+    expect(leadRow().state).toBe('Contacted');
+  });
+
+  it('recordDraftSent with a voided draft writes nothing', async () => {
+    await leads.createDraft('ws-1', 'lead-1', draft);
+    db.prepare("UPDATE drafts SET status = 'voided' WHERE id = 'dr-1'").run();
+    expect(await leads.recordDraftSent('ws-1', 'lead-1', 'dr-1', { sentAt: JST, editRatio: null, event: sentEvent, status: contacted })).toBe(false);
+    expect(count('contact_events')).toBe(0);
+    expect(leadRow().state).toBe('Candidate');
+  });
+
+  const done = { state: 'Won' as const, lockUntil: null, nextDueOn: null, dormantCount: 0 as const };
+
+  it('recordMeetingOutcome sets the outcome, creates the next meeting and moves the lead together', async () => {
+    db.prepare("UPDATE leads SET state = 'MeetingDone' WHERE id = 'lead-1'").run();
+    await leads.createMeeting('ws-1', 'lead-1', { id: 'mt-1', scheduledOn: '2026-12-15' });
+    const ok = await leads.recordMeetingOutcome('ws-1', 'lead-1', 'mt-1', {
+      expectedState: 'MeetingDone',
+      outcome: { result: 'continued', nextOn: '2026-12-22' },
+      nextMeetingId: 'mt-2',
+      status: { state: 'MeetingSet', lockUntil: null, nextDueOn: '2026-12-22', dormantCount: 0 },
+    });
+    expect(ok).toBe(true);
+    expect(count('meetings')).toBe(2);
+    expect(leadRow()).toEqual({ state: 'MeetingSet', next_due_on: '2026-12-22' });
+  });
+
+  it('recordMeetingOutcome with an already decided meeting writes nothing', async () => {
+    db.prepare("UPDATE leads SET state = 'MeetingDone' WHERE id = 'lead-1'").run();
+    await leads.createMeeting('ws-1', 'lead-1', { id: 'mt-1', scheduledOn: '2026-12-15' });
+    const input = {
+      expectedState: 'MeetingDone' as const,
+      outcome: { result: 'won' as const },
+      nextMeetingId: null,
+      status: done,
+    };
+    expect(await leads.recordMeetingOutcome('ws-1', 'lead-1', 'mt-1', input)).toBe(true);
+    db.prepare("UPDATE leads SET state = 'MeetingDone' WHERE id = 'lead-1'").run();
+    const second = await leads.recordMeetingOutcome('ws-1', 'lead-1', 'mt-1', {
+      ...input,
+      outcome: { result: 'continued', nextOn: '2026-12-30' },
+      nextMeetingId: 'mt-9',
+      status: { state: 'MeetingSet', lockUntil: null, nextDueOn: '2026-12-30', dormantCount: 0 },
+    });
+    expect(second).toBe(false);
+    expect(count('meetings')).toBe(1);
+    expect(leadRow().state).toBe('MeetingDone');
+  });
+
+  it('recordMeetingOutcome with the lead in another state writes nothing', async () => {
+    await leads.createMeeting('ws-1', 'lead-1', { id: 'mt-1', scheduledOn: '2026-12-15' });
+    expect(
+      await leads.recordMeetingOutcome('ws-1', 'lead-1', 'mt-1', { expectedState: 'MeetingDone', outcome: { result: 'won' }, nextMeetingId: null, status: done }),
+    ).toBe(false);
+    expect((await leads.listMeetings('ws-1', 'lead-1'))[0]?.outcome).toBeNull();
+    expect(leadRow().state).toBe('Candidate');
+  });
+});
+
 describe('stop ledger (opt_outs)', () => {
   const entry = {
     workspaceId: 'ws-1',

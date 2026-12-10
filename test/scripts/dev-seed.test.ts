@@ -37,6 +37,15 @@ describe('scripts/dev-seed.sql', () => {
     expect(count(db, 'sender_profiles')).toBe(1);
   });
 
+  it('stamps seeded leads with a real registration time, not the epoch default of legacy rows', () => {
+    const db = createTestDb();
+    db.exec(SEED);
+    db.exec(SEED);
+    const rows = db.prepare('SELECT recorded_at FROM leads').all() as { recorded_at: string }[];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(row.recorded_at > '2000-01-01').toBe(true);
+  });
+
   it('is idempotent: running twice changes nothing', () => {
     const db = createTestDb();
     db.exec(SEED);

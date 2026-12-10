@@ -10,6 +10,7 @@ import dashboardConfigRaw from '../../../config/dashboard.json';
 import type { D1Like } from '../adapters/d1/database';
 import { D1DashboardRepository } from '../adapters/d1/dashboard';
 import { toJstCalendarDate } from '../../core/lead-state';
+import { addDays, jstWeekStart } from '../../core/weekly-report';
 import { LEAD_STATES, type LeadState } from '../../core/types';
 import { htmlDocument } from '../views/render';
 import { DashboardPage, type DashboardViewModel } from '../views/dashboard';
@@ -69,11 +70,13 @@ export function createDashboardRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
     const repSub = membership.role === 'Rep' ? user.sub : null;
     const dashboard = new D1DashboardRepository(c.env.DB as unknown as D1Like);
 
-    const [countsByState, dueToday, replies, notifications] = await Promise.all([
+    const weekStart = jstWeekStart(`${today}T00:00:00+09:00`);
+    const [countsByState, dueToday, replies, notifications, meetingsThisWeek] = await Promise.all([
       dashboard.countByState(workspaceId, repSub),
       dashboard.followUpsDue(workspaceId, repSub, today, DASHBOARD_CONFIG.list.maxRows),
       dashboard.repliesToConfirm(workspaceId, repSub, DASHBOARD_CONFIG.list.maxRows),
       dashboard.unreadNotifications(workspaceId, user.sub, DASHBOARD_CONFIG.notifications.maxRows),
+      dashboard.meetingsScheduledBetween(workspaceId, repSub, weekStart, addDays(weekStart, 7)),
     ]);
 
     const stateCounts = LEAD_STATES.map((state: LeadState) => ({ state, count: countsByState.get(state) ?? 0 }));
@@ -87,6 +90,8 @@ export function createDashboardRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
       dueToday,
       replies,
       notifications,
+      readyToSend: countsByState.get('Ready') ?? 0,
+      meetingsThisWeek,
     };
     return htmlDocument(c, 200, DashboardPage(model));
   });

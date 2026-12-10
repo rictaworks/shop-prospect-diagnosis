@@ -65,6 +65,9 @@ async function seedLead(state: string, token = TOKEN, id = 'lead-1'): Promise<vo
   db.prepare(
     "INSERT OR IGNORE INTO memberships (id, workspace_id, user_sub, role, joined_at) VALUES ('m-owner', 'ws-1', 'owner-sub', 'Owner', '2026-12-01T09:00:00+09:00')",
   ).run();
+  db.prepare(
+    "INSERT OR IGNORE INTO memberships (id, workspace_id, user_sub, role, joined_at) VALUES ('m-rep', 'ws-1', 'rep-sub', 'Rep', '2026-12-01T09:00:00+09:00')",
+  ).run();
   db.prepare("INSERT OR IGNORE INTO stores (normalized_url) VALUES ('example-shop.jp/menu')").run();
   db.prepare(
     'INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash) VALUES (?, ?, ?, ?, ?, ?)',
@@ -354,6 +357,18 @@ describe('opt-out notices (6.3, 10)', () => {
     expect(res.status).toBe(500);
     expect(leadState()).toBe('Stopped');
     expect(rows('SELECT store_url FROM opt_outs')).toHaveLength(1);
+  });
+
+  it('a Rep who left the workspace: the stop applies, the Owner is notified, the page is the same and the log says so', async () => {
+    await seedLead('Engaged');
+    db.exec("UPDATE memberships SET left_at = '2026-12-05T09:00:00+09:00' WHERE id = 'm-rep'");
+    passTurnstile();
+    const lines = captureLogs();
+    const res = await request('POST', '/opt-out', baseEnv(), { token: TOKEN, 'cf-turnstile-response': 'ok' });
+    expect(res.status).toBe(200);
+    expect(leadState()).toBe('Stopped');
+    expect(noticeRows()).toEqual([{ workspace_id: 'ws-1', user_sub: 'owner-sub', kind: 'opt_out_received', lead_id: 'lead-1' }]);
+    expect(lines.some((line) => line.includes('opt_out.notice_recipient_not_member'))).toBe(true);
   });
 
   it('a retry after the stop adds no notice (no state change, no new notice)', async () => {

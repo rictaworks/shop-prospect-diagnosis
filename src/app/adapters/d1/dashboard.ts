@@ -73,6 +73,22 @@ export class D1DashboardRepository {
     return new Map(results.map((row) => [row.state, row.n]));
   }
 
+  /** Meetings scheduled from `fromDay` (inclusive) to `toDay` (exclusive), for the workspace or one Rep. */
+  async meetingsScheduledBetween(workspaceId: string, repSub: string | null, fromDay: CalendarDate, toDay: CalendarDate): Promise<number> {
+    const from = assertCalendarDate(fromDay, 'fromDay');
+    const to = assertCalendarDate(toDay, 'toDay');
+    const values: unknown[] = [workspaceId, from, to];
+    if (repSub !== null) values.push(repSub);
+    const row = await this.db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM meetings m JOIN leads l ON l.id = m.lead_id
+          WHERE l.workspace_id = ? AND m.scheduled_on >= ? AND m.scheduled_on < ?${repSub === null ? '' : ' AND l.rep_sub = ?'}`,
+      )
+      .bind(...values)
+      .first<{ n: number }>();
+    return row?.n ?? 0;
+  }
+
   /** Follow-up sends whose JST due day is `today`. */
   async followUpsDue(workspaceId: string, repSub: string | null, today: CalendarDate, limit: number): Promise<Counted<DashboardLeadRow>> {
     const day = assertCalendarDate(today, 'today');

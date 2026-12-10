@@ -3,7 +3,10 @@
 // hold them; each carries when it happened (occurredAt) and when it was entered (recordedAt, UTC).
 // Core then places each event: an event entered after its own week was confirmed is a retroactive
 // record, counted in the following report and never in the confirmed one.
-// Lead states and primary axes are the leads' current values (the report is frozen at confirmation).
+// Lead states and primary axes are counted for the leads that existed at the end of the report week
+// (leads registered later are left out) and the primary axis is that of the latest diagnosis made by then.
+// D1 keeps no per-lead state history, so a lead's state is its stored state: exact for the week being
+// reported while it is current, and the best stored value for an older week.
 // Failures are thrown; nothing is replaced by zeros.
 import {
   DRAFT_CHANNELS,
@@ -17,7 +20,7 @@ import {
   type ReplyIntent,
   type WeeklyAggregates,
 } from '../../../core/types';
-import { buildWeeklyReport, type LeadSnapshot, type WeeklyEventRecord } from '../../../core/weekly-report';
+import { addDays, buildWeeklyReport, type LeadSnapshot, type WeeklyEventRecord } from '../../../core/weekly-report';
 import { type D1Like, axisFromDb } from './database';
 import { type MeetingRow, toMeetingOutcome } from './leads';
 
@@ -69,7 +72,7 @@ export class D1WeeklyAggregateSource {
     const report = buildWeeklyReport({
       weekStart,
       events,
-      leads: await this.snapshots(workspaceId, repSub),
+      leads: await this.snapshots(workspaceId, repSub, weekStart),
       finalizedAt: await this.finalizedAt(workspaceId, repSub),
     });
     return { aggregates: report.aggregates, retroactiveRecorded: report.retroactiveRecorded };
@@ -88,15 +91,16 @@ export class D1WeeklyAggregateSource {
     return out;
   }
 
-  private async snapshots(workspaceId: string, repSub: string): Promise<LeadSnapshot[]> {
+  private async snapshots(workspaceId: string, repSub: string, weekStart: CalendarDate): Promise<LeadSnapshot[]> {
+    const weekEnd = startOfDay(addDays(weekStart, 7));
     const { results } = await this.db
       .prepare(
         `SELECT l.id, l.state,
-           (SELECT d.primary_axis FROM diagnoses d WHERE d.lead_id = l.id
+           (SELECT d.primary_axis FROM diagnoses d WHERE d.lead_id = l.id AND julianday(d.created_at) < julianday(?1)
             ORDER BY d.created_at DESC, d.id DESC LIMIT 1) AS primary_axis
-         FROM leads l WHERE l.workspace_id = ? AND l.rep_sub = ?`,
+         FROM leads l WHERE l.workspace_id = ?2 AND l.rep_sub = ?3 AND julianday(l.recorded_at) < julianday(?1)`,
       )
-      .bind(workspaceId, repSub)
+      .bind(weekEnd, workspaceId, repSub)
       .all<{ id: string; state: LeadState; primary_axis: string | null }>();
     return results.map((row) => ({
       leadId: row.id,

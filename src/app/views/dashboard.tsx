@@ -12,6 +12,9 @@ export const DASHBOARD_STYLES = `
 .dash-header p { margin: 0; color: #4a5b78; font-size: 14px; }
 .dash-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
 .stat-card { background: #ffffff; border: 1px solid #dde3ec; border-radius: 12px; padding: 20px; }
+.stat-card-accent { background: #0a1628; border-color: #0a1628; }
+.stat-card-accent .stat-label { color: #c8d4e8; }
+.stat-card-accent .stat-value { color: #f47c20; }
 .stat-label { font-size: 13px; color: #4a5b78; }
 .stat-value { font-family: Barlow, sans-serif; font-weight: 800; font-size: 32px; line-height: 1.2; margin-top: 4px; }
 .dash-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; align-items: start; }
@@ -57,6 +60,8 @@ export interface DashboardViewModel {
   readonly dueToday: Counted<DashboardLeadRow>;
   readonly replies: Counted<DashboardLeadRow>;
   readonly notifications: Counted<DashboardNotificationRow>;
+  readonly readyToSend: number;
+  readonly meetingsThisWeek: number;
 }
 
 function EmptyState(props: { icon: string; title: string; body?: string }) {
@@ -72,7 +77,7 @@ function EmptyState(props: { icon: string; title: string; body?: string }) {
 }
 
 export const DashboardPage: FC<DashboardViewModel> = (model) => {
-  const { shell, workspace, isOwnerView, today, stateCounts, totalLeads, dueToday, replies, notifications } = model;
+  const { shell, workspace, isOwnerView, today, stateCounts, totalLeads, dueToday, replies, notifications, readyToSend, meetingsThisWeek } = model;
   const t = shell.t;
   const leadHref = (leadId: string) => `/workspaces/${workspace.id}/leads/${leadId}`;
   const maxCount = Math.max(1, ...stateCounts.map((row) => row.count));
@@ -112,6 +117,14 @@ export const DashboardPage: FC<DashboardViewModel> = (model) => {
           <div class="stat-card">
             <div class="stat-label">{t('dashboard.figures.replies')}</div>
             <div class="stat-value">{replies.total}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">{t('dashboard.figures.ready')}</div>
+            <div class="stat-value" data-figure="ready">{readyToSend}</div>
+          </div>
+          <div class={classes('stat-card', 'stat-card-accent')}>
+            <div class="stat-label">{t('dashboard.figures.meetings')}</div>
+            <div class="stat-value" data-figure="meetings">{meetingsThisWeek}</div>
           </div>
           <div class="stat-card">
             <div class="stat-label">{t('dashboard.figures.notifications')}</div>

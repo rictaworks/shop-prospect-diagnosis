@@ -14,8 +14,8 @@ test('stop audit page shows totals and the daily table', async ({ page }) => {
   expect(response?.status()).toBe(200);
   await expect(page.getByRole('heading', { name: 'Totals by source' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Entries by day (JST)' })).toBeVisible();
-  await expect(page.getByText('Stop request page')).toBeVisible();
-  await expect(page.getByText('Reply classification')).toBeVisible();
+  await expect(page.getByText('Stop request page').first()).toBeVisible();
+  await expect(page.getByText('Reply classification').first()).toBeVisible();
 });
 
 test('incident lookup rejects a malformed request ID', async ({ request }) => {

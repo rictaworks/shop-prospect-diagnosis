@@ -141,7 +141,7 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
 async function stopLead(
   db: D1Like,
   lead: Lead,
-  log: { info(event: string, fields?: Record<string, unknown>): void },
+  log: { info(event: string, fields?: Record<string, unknown>): void; warn(event: string, fields?: Record<string, unknown>): void },
 ): Promise<void> {
   const repo = new D1LeadRepository(db);
   const now = formatJst(new Date());
@@ -168,6 +168,8 @@ async function stopLead(
       occurredAt: now,
     });
   }
-  await new D1OptOutNotifier(db).notify(lead.workspaceId, lead.id, now, outcome.notices);
+  const { notMembers } = await new D1OptOutNotifier(db).notify(lead.workspaceId, lead.id, now, outcome.notices);
+  // A Rep who left the workspace cannot be notified; the Owners still are. Logged explicitly (count only).
+  if (notMembers > 0) log.warn('opt_out.notice_recipient_not_member', { leadId: lead.id, count: notMembers });
   log.info('opt_out.processed', { outcome: outcome.outcome });
 }

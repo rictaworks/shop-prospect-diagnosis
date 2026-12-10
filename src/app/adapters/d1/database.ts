@@ -144,7 +144,10 @@ export function eligibilityStatusOf(value: string | null): EligibilityResult['st
 
 /** Thrown when a write names a row that does not belong to the given workspace (requirements 2). */
 export class NotInWorkspaceError extends Error {
-  constructor(entity: string, id: string) {
+  constructor(
+    readonly entity: string,
+    id: string,
+  ) {
     super(`${entity}_not_in_workspace:${id}`);
     this.name = 'NotInWorkspaceError';
   }

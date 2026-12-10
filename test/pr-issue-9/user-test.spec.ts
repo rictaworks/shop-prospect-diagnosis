@@ -3,14 +3,14 @@ import { expect, test } from '@playwright/test';
 // User test for issue #9. Requires the dev server: APP_ENV=development npx wrangler dev (port 8787).
 // Any unknown address shows the shared layout and the "Page not found" page.
 
-test('an unknown address shows the shared layout with the four sidebar items', async ({ page }) => {
+test('an unknown address shows the shared layout with the four sidebar items (outside a workspace the list links go to the workspace picker)', async ({ page }) => {
   const response = await page.goto('/this-page-does-not-exist');
   expect(response?.status()).toBe(404);
   await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
 
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav.getByRole('link')).toHaveText(['Dashboard', 'Leads', 'Weekly report', 'Settings']);
-  await expect(nav.getByRole('link', { name: 'Leads' })).toHaveAttribute('href', '/leads');
+  await expect(nav.getByRole('link', { name: 'Leads' })).toHaveAttribute('href', '/workspaces');
 });
 
 test('development mode shows the development user and a request ID', async ({ page }) => {

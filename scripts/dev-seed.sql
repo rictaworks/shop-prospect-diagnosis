@@ -36,12 +36,12 @@ VALUES ('flow-shop.example.jp', 'Flow Shop', 'hair_salon', 'Setagaya');
 INSERT OR IGNORE INTO stores (normalized_url, trade_name, industry, municipality)
 VALUES ('stop-shop.example.jp', 'Stop Shop', 'restaurant', 'Shibuya');
 
-INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, next_due_on, dormant_count, optout_token_hash)
-VALUES ('dev-lead-flow', 'dev-workspace', 'flow-shop.example.jp', 'development-rep', 'Contacted', '2026-12-20', 0, 'dev-seed-hash-flow')
-ON CONFLICT (id) DO UPDATE SET state = excluded.state, next_due_on = excluded.next_due_on, dormant_count = 0;
-INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, next_due_on, dormant_count, optout_token_hash)
-VALUES ('dev-lead-stop', 'dev-workspace', 'stop-shop.example.jp', 'development-rep', 'MeetingSet', NULL, 0, 'dev-seed-hash-stop')
-ON CONFLICT (id) DO UPDATE SET state = excluded.state, next_due_on = excluded.next_due_on, dormant_count = 0;
+INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, next_due_on, dormant_count, optout_token_hash, recorded_at)
+VALUES ('dev-lead-flow', 'dev-workspace', 'flow-shop.example.jp', 'development-rep', 'Contacted', '2026-12-20', 0, 'dev-seed-hash-flow', '2026-12-01T00:00:00.000Z')
+ON CONFLICT (id) DO UPDATE SET state = excluded.state, next_due_on = excluded.next_due_on, dormant_count = 0, recorded_at = excluded.recorded_at;
+INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, next_due_on, dormant_count, optout_token_hash, recorded_at)
+VALUES ('dev-lead-stop', 'dev-workspace', 'stop-shop.example.jp', 'development-rep', 'MeetingSet', NULL, 0, 'dev-seed-hash-stop', '2026-12-01T00:00:00.000Z')
+ON CONFLICT (id) DO UPDATE SET state = excluded.state, next_due_on = excluded.next_due_on, dormant_count = 0, recorded_at = excluded.recorded_at;
 
 INSERT OR IGNORE INTO observations (id, lead_id, item_id, value, evidence_url, observed_on)
 VALUES ('dev-lead-flow:D1', 'dev-lead-flow', 'D1', '"no"', 'https://maps.google.com/?cid=1', '2026-12-08');

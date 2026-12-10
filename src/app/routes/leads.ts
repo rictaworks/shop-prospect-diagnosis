@@ -288,6 +288,7 @@ export function createLeadRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
       lockUntil: registrationLockUntil(today, RULES),
       optOutTokenHash: await sha256Hex(randomToken(RULES.optOut.tokenMinBytes)),
       today,
+      recordedAt: deps.now().toISOString(),
     });
     if (!created) {
       const reason = await registrationRefusal(ledger, leads, workspaceId, storeUrl, now);

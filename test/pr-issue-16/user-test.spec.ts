@@ -65,6 +65,7 @@ test('an observation with a URL outside store, maps, booking and social pages is
   await page.locator('#date-E1').fill(todayJst());
   await page.getByRole('button', { name: 'Save and diagnose' }).click();
   await expect(page.getByRole('alert')).toContainText('could not be saved');
-  await expect(page).toHaveURL(leadUrl);
+  // The form is shown again on the same page (the POST address), with the errors; nothing was saved.
+  await expect(page).toHaveURL(new RegExp(`${leadUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(/observations)?$`));
   await expect(page.getByText('Observations saved and judged.')).toHaveCount(0);
 });

@@ -53,7 +53,7 @@ test('with no Gemini key the draft button stops with a message and nothing is cr
   await diagnosedLead(page);
   await expect(page.getByRole('heading', { name: 'Message draft' })).toBeVisible();
   await expect(page.getByText('No message yet.')).toBeVisible();
-  await page.getByLabel('Channel').selectOption('contact_form');
+  await page.getByLabel('Channel', { exact: true }).selectOption('contact_form');
   await page.getByRole('button', { name: 'Draft with Gemini' }).click();
   await expect(page.locator('#draft-status')).toContainText('No Gemini key or model is saved in this browser');
   await expect(page.getByText('No message yet.')).toBeVisible();
@@ -61,7 +61,7 @@ test('with no Gemini key the draft button stops with a message and nothing is cr
 
 test('write by hand, see the checks fail and pass, mark as sent, and the message is locked', async ({ page }) => {
   const { name } = await diagnosedLead(page);
-  await page.getByLabel('Channel').selectOption('contact_form');
+  await page.getByLabel('Channel', { exact: true }).selectOption('contact_form');
   await page.getByRole('button', { name: 'Write by hand' }).click();
   await expect(page.getByText('Starting text created.')).toBeVisible();
   const text = page.locator('#draft-text');
