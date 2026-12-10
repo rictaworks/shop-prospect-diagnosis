@@ -526,8 +526,8 @@
   "meeting.brief.confirm": "Confirm in the meeting",
   "meeting.brief.others": "Other Medium and High axes",
   "meeting.brief.noOthers": "None",
-  "meeting.brief.serviceable": "Your service covers it",
-  "meeting.brief.notServiceable": "Your service does not cover it",
+  "meeting.brief.othersServiceable": "Other axes your service covers",
+  "meeting.brief.othersNotServiceable": "Other axes your service does not cover",
   "meeting.brief.unavailable": "No usable diagnosis is stored for this lead, so no brief can be made. Save the observations to diagnose first.",
   "meeting.check.observations_match_current_state": "Observations still match the current state",
   "meeting.check.owner_sees_issue": "The store owner sees this as an issue",
@@ -657,5 +657,10 @@
   "leads.draft.blocked.token_unrecoverable": "The stop link of the message already sent could not be found, so no new message can be written.",
   "leads.draft.reengage": "Start re-engagement",
   "leads.draft.reengageFrom": "Re-engagement can start on",
-  "leads.draft.notice.reengaged": "Re-engagement started. Observe the store again, then write the draft."
+  "leads.draft.notice.reengaged": "Re-engagement started. Observe the store again, then write the draft.",
+  "meeting.noProgress.heading": "Close as lost (no progress)",
+  "meeting.noProgress.hint": "Use this when the store shows no progress after the reply. Pick one reason from the list. There is no free-text field.",
+  "meeting.noProgress.reason": "Lost reason",
+  "meeting.noProgress.reasonChoose": "Select a reason",
+  "meeting.noProgress.submit": "Mark as lost"
 }

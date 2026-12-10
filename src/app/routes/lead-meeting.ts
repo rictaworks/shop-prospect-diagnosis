@@ -3,6 +3,7 @@
 //  - POST .../meeting/schedule  Engaged -> MeetingSet, creates the meeting with its date
 //  - POST .../meeting/held      MeetingSet -> MeetingDone
 //  - POST .../meeting/outcome   MeetingDone -> Won / Lost (with a reason) / MeetingSet again (with the next date)
+//  - POST .../meeting/no-progress  Engaged -> Lost (no progress, with a reason from the same list)
 import { Hono } from 'hono';
 import rawRules from '../../../config/rules.json';
 import { loadRules, type Rules } from '../../core/config';
@@ -120,12 +121,15 @@ export function createLeadMeetingRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
       return transitionFailure(error, failure);
     }
     const db = c.env.DB as unknown as D1Like;
-    await new D1LeadRepository(db).updateLeadStatus(workspaceId, lead.id, {
+    // Guarded write: only while the lead is still in the state that was read, so a concurrent move
+    // (for example a meeting scheduled in another tab) is never overwritten.
+    const moved = await new D1LeadRepository(db).updateLeadStatusIfState(workspaceId, lead.id, lead.state, {
       state: next.state,
       lockUntil: next.lockUntil,
       nextDueOn: next.nextDueOn,
       dormantCount: next.dormantCount,
     });
+    if (!moved) return failure('conflict');
     await measure(db, workspaceId, lead.id, now, 'meeting_held');
     return c.redirect(detailUrl(workspaceId, lead.id, 'held'), 303);
   });
@@ -169,6 +173,36 @@ export function createLeadMeetingRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
     if (!recorded) return failure('conflict');
     if (outcome.result === 'won') await measure(db, workspaceId, lead.id, now, 'won');
     return c.redirect(detailUrl(workspaceId, lead.id, 'outcome'), 303);
+  });
+
+  router.post('/workspaces/:id/leads/:leadId/meeting/no-progress', session, async (c) => {
+    const guarded = await guardRepAction(c, (shell) => pageFailure(c, shell));
+    if (guarded instanceof Response) return guarded;
+    const { access, workspaceId, shell } = guarded;
+    const failure = pageFailure(c, shell);
+    const form = (await c.req.parseBody()) as Record<string, unknown>;
+    // A reason from the closed list is required: no free text (8).
+    const reason = parseReason(form.reason);
+    if (reason === null) return failure('badRequest');
+    const now = nowJst(deps);
+    const { lead } = access;
+    let next: Lead;
+    try {
+      next = transitionLead(lead, { type: 'no_progress_lost', reason }, { now, rules: RULES }).lead;
+    } catch (error) {
+      return transitionFailure(error, failure);
+    }
+    const db = c.env.DB as unknown as D1Like;
+    // Guarded write: only while the lead is still in the state that was read, so a concurrent move
+    // (for example a meeting scheduled in another tab) is never overwritten.
+    const moved = await new D1LeadRepository(db).updateLeadStatusIfState(workspaceId, lead.id, lead.state, {
+      state: next.state,
+      lockUntil: next.lockUntil,
+      nextDueOn: next.nextDueOn,
+      dormantCount: next.dormantCount,
+    });
+    if (!moved) return failure('conflict');
+    return c.redirect(`/workspaces/${workspaceId}/leads/${lead.id}`, 303);
   });
 
   return router;
