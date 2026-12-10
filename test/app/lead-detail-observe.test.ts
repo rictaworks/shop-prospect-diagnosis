@@ -267,6 +267,22 @@ describe('lead detail: roles and workspace isolation (requirements 2, 11.5)', ()
     expect(html).toContain(`action="${observationsPath(leadId)}"`);
   });
 
+  it('lays out observations full width above one wrapping row of eligibility, diagnosis and channels', async () => {
+    const leadId = seedLead({ tradeName: 'Aoba Hair' });
+    const html = await (await get(detailPath(leadId), REP_A)).text();
+    const obs = html.indexOf('id="observations-heading"');
+    const row = html.indexOf('class="detail-row"');
+    const elig = html.indexOf('id="eligibility-heading"');
+    const diag = html.indexOf('id="diagnosis-heading"');
+    const chan = html.indexOf('id="channels-heading"');
+    expect(obs).toBeGreaterThan(-1);
+    expect(row).toBeGreaterThan(obs);
+    expect(elig).toBeGreaterThan(row);
+    expect(diag).toBeGreaterThan(elig);
+    expect(chan).toBeGreaterThan(diag);
+    expect(html).not.toContain('detail-grid');
+  });
+
   it('an Owner sees the lead read-only and cannot save (403)', async () => {
     const leadId = seedLead({ repSub: REP_A });
     const html = await (await get(detailPath(leadId), OWNER)).text();

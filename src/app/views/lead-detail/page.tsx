@@ -18,8 +18,11 @@ export const LEAD_DETAIL_STYLES = `
 .detail-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .state-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #fde6d3; color: #0a1628; font-size: 12px; font-weight: 700; }
 .button-outline { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 6px; background: #ffffff; color: #0a1628; font-weight: 700; font-size: 14px; text-decoration: none; border: 1px solid #0a1628; }
-.detail-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 24px; align-items: start; }
-.detail-side { display: grid; gap: 24px; }
+.detail-board { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.detail-board > .observation-card { flex: 1 1 100%; min-width: 0; }
+.detail-row { flex: 1 1 100%; min-width: 0; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.detail-row > section { flex: 1 1 260px; min-width: 0; }
+.detail-row > section:nth-child(2) { flex: 1.4 1 340px; }
 .card-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: center; }
 .card-title { margin: 0; font-size: 16px; font-weight: 700; }
 .panel-title { margin: 0 0 12px; font-size: 14px; font-weight: 700; }
@@ -66,7 +69,6 @@ export const LEAD_DETAIL_STYLES = `
 .channel-blocked > i { color: #b42318; }
 .channel-name { font-weight: 700; }
 .plain-list li { margin: 2px 0; }
-@media (max-width: 880px) { .detail-grid { grid-template-columns: minmax(0, 1fr); } }
 `;
 
 export interface LeadDetailPageProps {
@@ -133,7 +135,7 @@ export const LeadDetailPage: FC<LeadDetailPageProps> = ({
             {t('leads.detail.saved')}
           </p>
         ) : null}
-        <div class="detail-grid">
+        <div class="detail-board">
           <ObservationForm
             shell={shell}
             action={`${detailPath}/observations`}
@@ -142,7 +144,7 @@ export const LeadDetailPage: FC<LeadDetailPageProps> = ({
             readOnly={readOnly}
             openedAt={observations.openedAt}
           />
-          <div class="detail-side">
+          <div class="detail-row">
             <EligibilityPanel shell={shell} eligibility={eligibility} />
             <DiagnosisPanel shell={shell} outcome={diagnosis} />
             <ChannelsPanel shell={shell} evaluation={channels} />

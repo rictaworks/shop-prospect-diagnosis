@@ -165,7 +165,11 @@ function readValue(
   const parts = field.value.split(',').map((part) => part.trim());
   if (parts.length < 2 || parts.length > ctx.limits.comparisonMaxCount) return { ok: false, code: 'value_invalid' };
   if (!parts.every((part) => WHOLE_NUMBER.test(part))) return { ok: false, code: 'value_invalid' };
-  return { ok: true, value: parts.map(Number) };
+  const counts = parts.map(Number);
+  if (!counts.every((count) => Number.isSafeInteger(count) && count <= ctx.limits.maxCount)) {
+    return { ok: false, code: 'value_invalid' };
+  }
+  return { ok: true, value: counts };
 }
 
 /** Validates one confirmed item. Returns the stored observation or the first problem. */

@@ -128,6 +128,13 @@ describe('parseObservationInput (requirements 4.1)', () => {
     expect(parse(input({ C3: field('', tooMany, MAPS, '2026-12-08') })).ok).toBe(false);
   });
 
+  it('rejects a C3 comparison value above the count cap or beyond safe integers', () => {
+    const just = String(LIMITS.maxCount + 1);
+    expect(parse(input({ C3: field('', `40, ${just}`, MAPS, '2026-12-08') })).ok).toBe(false);
+    expect(parse(input({ C3: field('', `40, ${'9'.repeat(400)}`, MAPS, '2026-12-08') })).ok).toBe(false);
+    expect(parse(input({ C3: field('', `40, ${LIMITS.maxCount}`, MAPS, '2026-12-08') })).ok).toBe(true);
+  });
+
   it('reports every invalid item, not only the first', () => {
     const result = parse(input({ E1: field('yes'), E2: field('no', '', 'https://news.example.jp/', '2026-12-08') }));
     expect(result.ok).toBe(false);
