@@ -15,6 +15,18 @@ describe('isHumanText', () => {
     expect(isHumanText("'<!-- Some text -->'")).toBe(true);
   });
 
+  it('allows SQL statements that start with an uppercase keyword', () => {
+    expect(isHumanText("'SELECT id, name FROM leads WHERE id = ?'")).toBe(false);
+    expect(isHumanText('`  INSERT INTO leads (id) VALUES (?)`')).toBe(false);
+    expect(isHumanText("'WITH t AS (SELECT 1) SELECT * FROM t'")).toBe(false);
+  });
+
+  it('still flags mixed-case and ordinary sentences', () => {
+    expect(isHumanText("'Select your lead'")).toBe(true);
+    expect(isHumanText("'Update your settings now'")).toBe(true);
+    expect(isHumanText("'Please select a lead'")).toBe(true);
+  });
+
   it('allows keys, codes, paths and identifiers', () => {
     expect(isHumanText("'lead.state.contacted'")).toBe(false);
     expect(isHumanText("'/api/leads'")).toBe(false);

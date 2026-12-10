@@ -1,0 +1,478 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { D1Like, D1Statement } from '../../../../src/app/adapters/d1/database';
+import { D1LeadRepository, D1StoreRepository } from '../../../../src/app/adapters/d1/leads';
+import { D1WorkspaceRepository } from '../../../../src/app/adapters/d1/workspaces';
+import type { Diagnosis, ObservationSet } from '../../../../src/core/types';
+
+// Requirements 4 (observations, diagnosis), 5 (drafts), 6 (states), 7 (reply), 8 (meeting),
+// 10 (stop ledger), 9 (weekly report), 11.4 (no reply body, no personal data), 2 (isolation).
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql']
+  .map((name) => readFileSync(resolve(__dirname, '../../../../migrations', name), 'utf8'))
+  .join('\n');
+
+function d1Over(db: DatabaseSync): D1Like {
+  return {
+    prepare(sql: string): D1Statement {
+      const stmt = db.prepare(sql);
+      let bound: SQLInputValue[] = [];
+      const statement: D1Statement = {
+        bind(...values: unknown[]) {
+          bound = values as SQLInputValue[];
+          return statement;
+        },
+        async first<T>() {
+          return (stmt.get(...bound) as T | undefined) ?? null;
+        },
+        async all<T>() {
+          return { results: stmt.all(...bound) as T[] };
+        },
+        async run() {
+          return stmt.run(...bound);
+        },
+      };
+      return statement;
+    },
+    async batch(statements: D1Statement[]) {
+      db.exec('BEGIN');
+      try {
+        const out: unknown[] = [];
+        for (const s of statements) out.push(await s.run());
+        db.exec('COMMIT');
+        return out;
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  };
+}
+
+const JST = '2026-12-10T09:00:00+09:00';
+const STORE_URL = 'https://shop.example.jp/';
+
+let db: DatabaseSync;
+let leads: D1LeadRepository;
+let stores: D1StoreRepository;
+
+function unconfirmedSet(): ObservationSet {
+  const ids = [
+    'E1',
+    'E2',
+    'E3',
+    'M1',
+    'M2',
+    'M3',
+    'D1',
+    'D2',
+    'D3',
+    'D4',
+    'C1',
+    'C2',
+    'C3',
+    'A1',
+    'A2',
+    'A3',
+    'R1',
+  ] as const;
+  return Object.fromEntries(ids.map((id) => [id, { status: 'unconfirmed' as const }])) as ObservationSet;
+}
+
+function confirmedSet(): ObservationSet {
+  return {
+    ...unconfirmedSet(),
+    E1: { status: 'confirmed', value: 'yes', evidenceUrl: STORE_URL, observedOn: '2026-12-09' },
+    M1: { status: 'confirmed', value: 'store_site', evidenceUrl: `${STORE_URL}contact`, observedOn: '2026-12-09' },
+    D2: { status: 'confirmed', value: 12, evidenceUrl: STORE_URL, observedOn: '2026-12-09' },
+    D4: { status: 'confirmed', value: '2026-11-01', evidenceUrl: STORE_URL, observedOn: '2026-12-09' },
+    C2: { status: 'confirmed', value: 3, evidenceUrl: STORE_URL, observedOn: '2026-12-09' },
+    C3: { status: 'confirmed', value: [40, 55], evidenceUrl: STORE_URL, observedOn: '2026-12-09' },
+  };
+}
+
+beforeEach(async () => {
+  db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  db.exec(MIGRATION);
+  const handle = d1Over(db);
+  const workspaces = new D1WorkspaceRepository(handle);
+  leads = new D1LeadRepository(handle);
+  stores = new D1StoreRepository(handle);
+  await workspaces.upsertUser({ sub: 'sub-rep', displayName: 'Rep' });
+  await workspaces.upsertUser({ sub: 'sub-rep-2', displayName: 'Rep Two' });
+  await workspaces.createWorkspace({ id: 'ws-1', name: 'One', createdAt: JST });
+  await workspaces.createWorkspace({ id: 'ws-2', name: 'Two', createdAt: JST });
+  await stores.upsertStore({
+    normalizedUrl: STORE_URL,
+    tradeName: 'Salon Example',
+    industry: 'hair_salon',
+    municipality: 'Sample City',
+  });
+  await leads.createLead({
+    id: 'lead-1',
+    workspaceId: 'ws-1',
+    storeUrl: STORE_URL,
+    repId: 'sub-rep',
+    state: 'Candidate',
+    optOutTokenHash: 'hash-lead-1',
+  });
+});
+
+afterEach(() => {
+  db.close();
+});
+
+describe('D1StoreRepository', () => {
+  it('upserts a store identity and reads it back', async () => {
+    await stores.upsertStore({
+      normalizedUrl: STORE_URL,
+      tradeName: 'Salon Renamed',
+      industry: 'hair_salon',
+      municipality: 'Sample City',
+    });
+    expect(await stores.getStore(STORE_URL)).toEqual({
+      normalizedUrl: STORE_URL,
+      tradeName: 'Salon Renamed',
+      industry: 'hair_salon',
+      municipality: 'Sample City',
+    });
+  });
+});
+
+describe('D1LeadRepository leads', () => {
+  it('reads a lead in Core shape and updates its state, due date and lock', async () => {
+    expect(await leads.getLead('ws-1', 'lead-1')).toEqual({
+      id: 'lead-1',
+      workspaceId: 'ws-1',
+      storeUrl: STORE_URL,
+      repId: 'sub-rep',
+      state: 'Candidate',
+      lockUntil: null,
+      nextDueOn: null,
+      dormantCount: 0,
+    });
+    await leads.updateLeadStatus('ws-1', 'lead-1', {
+      state: 'Contacted',
+      eligibility: 'eligible',
+      lockUntil: '2027-01-10',
+      nextDueOn: '2026-12-17',
+      dormantCount: 1,
+    });
+    expect(await leads.getLead('ws-1', 'lead-1')).toMatchObject({
+      state: 'Contacted',
+      lockUntil: '2027-01-10',
+      nextDueOn: '2026-12-17',
+      dormantCount: 1,
+    });
+  });
+
+  it('never returns a lead of another workspace', async () => {
+    expect(await leads.getLead('ws-2', 'lead-1')).toBeNull();
+    expect(await leads.listLeads('ws-2')).toEqual([]);
+    await expect(
+      leads.updateLeadStatus('ws-2', 'lead-1', {
+        state: 'Lost',
+        lockUntil: null,
+        nextDueOn: null,
+        dormantCount: 0,
+      }),
+    ).rejects.toThrow();
+    expect((await leads.getLead('ws-1', 'lead-1'))?.state).toBe('Candidate');
+  });
+
+  it('finds the lead by the hash of its opt-out token and stores only the hash', async () => {
+    expect((await leads.getLeadByOptOutTokenHash('hash-lead-1'))?.id).toBe('lead-1');
+    const columns = (db.prepare('PRAGMA table_info(leads)').all() as { name: string }[]).map((c) => c.name);
+    expect(columns).toContain('optout_token_hash');
+    expect(columns).not.toContain('optout_token');
+  });
+
+  it('rejects a non-date due day', async () => {
+    await expect(
+      leads.updateLeadStatus('ws-1', 'lead-1', {
+        state: 'Contacted',
+        lockUntil: null,
+        nextDueOn: '2026/12/17',
+        dormantCount: 0,
+      }),
+    ).rejects.toThrow(TypeError);
+  });
+});
+
+describe('observations', () => {
+  it('round-trips all 17 items, keeping unconfirmed distinct from a confirmed no', async () => {
+    await leads.saveObservations('ws-1', 'lead-1', confirmedSet());
+    const read = await leads.getObservations('ws-1', 'lead-1');
+    expect(read).toEqual(confirmedSet());
+    expect(read?.E2).toEqual({ status: 'unconfirmed' });
+  });
+
+  it('stores a confirmed "no" as a confirmed value, not as unconfirmed', async () => {
+    const set = unconfirmedSet();
+    await leads.saveObservations('ws-1', 'lead-1', {
+      ...set,
+      D1: { status: 'confirmed', value: 'no', evidenceUrl: STORE_URL, observedOn: '2026-12-09' },
+    });
+    expect((await leads.getObservations('ws-1', 'lead-1'))?.D1).toEqual({
+      status: 'confirmed',
+      value: 'no',
+      evidenceUrl: STORE_URL,
+      observedOn: '2026-12-09',
+    });
+  });
+
+  it('returns null for observations of a lead in another workspace and refuses to write them', async () => {
+    expect(await leads.getObservations('ws-2', 'lead-1')).toBeNull();
+    await expect(leads.saveObservations('ws-2', 'lead-1', confirmedSet())).rejects.toThrow();
+    expect((await leads.getObservations('ws-1', 'lead-1'))?.E1).toEqual({ status: 'unconfirmed' });
+  });
+});
+
+describe('diagnoses', () => {
+  const diagnosis: Diagnosis = {
+    industry: 'hair_salon',
+    diagnosedOn: '2026-12-10',
+    validUntil: '2027-03-10',
+    axes: {
+      discovery: { axis: 'discovery', severity: 'high', evidence: ['D1', 'D2'] },
+      selection: { axis: 'selection', severity: 'none', evidence: [] },
+      action: { axis: 'action', severity: 'cannot_assess', evidence: [] },
+      return: { axis: 'return', severity: 'low', evidence: ['R1'] },
+    },
+    fit: { status: 'fit', primaryAxis: 'discovery' },
+  };
+
+  it('round-trips a diagnosis with its axes and fit', async () => {
+    await leads.saveDiagnosis('ws-1', 'lead-1', { id: 'dg-1', diagnosis, createdAt: JST });
+    expect(await leads.latestDiagnosis('ws-1', 'lead-1')).toEqual(diagnosis);
+  });
+
+  it('maps not-fit reasons to the stored fit values', async () => {
+    const notFit: Diagnosis = {
+      ...diagnosis,
+      fit: { status: 'not_fit', reason: 'minor_issue', primaryAxis: 'return' },
+    };
+    await leads.saveDiagnosis('ws-1', 'lead-1', { id: 'dg-2', diagnosis: notFit, createdAt: JST });
+    const row = db.prepare("SELECT fit, primary_axis FROM diagnoses WHERE id = 'dg-2'").get() as {
+      fit: string;
+      primary_axis: string;
+    };
+    expect(row).toEqual({ fit: 'not_fit_low', primary_axis: 'repeat' });
+    expect(await leads.latestDiagnosis('ws-1', 'lead-1')).toEqual(notFit);
+  });
+
+  it('returns null for another workspace', async () => {
+    await leads.saveDiagnosis('ws-1', 'lead-1', { id: 'dg-1', diagnosis, createdAt: JST });
+    expect(await leads.latestDiagnosis('ws-2', 'lead-1')).toBeNull();
+  });
+});
+
+describe('drafts and contact events', () => {
+  const result = {
+    body: 'Hello {tradeName}',
+    claims: [{ sentence: 'A sentence', itemId: 'D2' as const, figure: 12 }],
+  };
+  const validation = { sendable: true as const };
+
+  it('creates a draft, marks it sent with the edit ratio, and reads it back', async () => {
+    await leads.createDraft('ws-1', 'lead-1', { id: 'dr-1', channel: 'email', result, validation });
+    await leads.markDraftSent('ws-1', 'dr-1', { sentAt: JST, editRatio: 0.25 });
+    expect(await leads.getDraft('ws-1', 'dr-1')).toEqual({
+      id: 'dr-1',
+      leadId: 'lead-1',
+      channel: 'email',
+      result,
+      validation,
+      editRatio: 0.25,
+      sentAt: JST,
+    });
+    expect(await leads.getDraft('ws-2', 'dr-1')).toBeNull();
+  });
+
+  it('records contact events and lists them for the lead in its workspace only', async () => {
+    await leads.appendContactEvent('ws-1', 'lead-1', {
+      id: 'ce-1',
+      kind: 'sent_initial',
+      channel: 'email',
+      occurredOn: '2026-12-10',
+    });
+    expect(await leads.listContactEvents('ws-1', 'lead-1')).toEqual([
+      { id: 'ce-1', kind: 'sent_initial', channel: 'email', occurredOn: '2026-12-10' },
+    ]);
+    expect(await leads.listContactEvents('ws-2', 'lead-1')).toEqual([]);
+  });
+});
+
+describe('reply classification', () => {
+  it('stores the classification without any reply body column', async () => {
+    await leads.saveReplyClassification('ws-1', 'lead-1', 'rc-1', {
+      intent: 'question',
+      confidence: 0.9,
+      stopProbability: 0.05,
+      model: 'jev-1.13.0',
+      classifiedAt: JST,
+      humanConfirmed: false,
+    });
+    expect(await leads.latestReplyClassification('ws-1', 'lead-1')).toEqual({
+      intent: 'question',
+      confidence: 0.9,
+      stopProbability: 0.05,
+      model: 'jev-1.13.0',
+      classifiedAt: JST,
+      humanConfirmed: false,
+    });
+    const columns = (db.prepare('PRAGMA table_info(reply_classifications)').all() as { name: string }[]).map(
+      (c) => c.name,
+    );
+    expect(columns.filter((c) => /body|text|content|email|phone/i.test(c))).toEqual([]);
+  });
+
+  it('marks a classification as human-confirmed only inside its workspace', async () => {
+    await leads.saveReplyClassification('ws-1', 'lead-1', 'rc-1', {
+      intent: 'interested',
+      confidence: 0.8,
+      stopProbability: 0.1,
+      model: 'jev-1.13.0',
+      classifiedAt: JST,
+      humanConfirmed: false,
+    });
+    await expect(leads.confirmReplyClassification('ws-2', 'rc-1')).rejects.toThrow();
+    expect((await leads.latestReplyClassification('ws-1', 'lead-1'))?.humanConfirmed).toBe(false);
+    await leads.confirmReplyClassification('ws-1', 'rc-1');
+    expect((await leads.latestReplyClassification('ws-1', 'lead-1'))?.humanConfirmed).toBe(true);
+  });
+});
+
+describe('meetings', () => {
+  it('maps lost reasons to stored values and reads the outcome back', async () => {
+    await leads.createMeeting('ws-1', 'lead-1', { id: 'mt-1', scheduledOn: '2026-12-15' });
+    await leads.setMeetingOutcome('ws-1', 'mt-1', { result: 'lost', reason: 'doubt_about_effect' });
+    const row = db.prepare("SELECT lost_reason FROM meetings WHERE id = 'mt-1'").get() as { lost_reason: string };
+    expect(row.lost_reason).toBe('doubts_on_effect');
+    expect(await leads.listMeetings('ws-1', 'lead-1')).toEqual([
+      { id: 'mt-1', scheduledOn: '2026-12-15', outcome: { result: 'lost', reason: 'doubt_about_effect' } },
+    ]);
+  });
+
+  it('keeps a separate next date for each continued meeting', async () => {
+    await leads.createMeeting('ws-1', 'lead-1', { id: 'mt-1', scheduledOn: '2026-12-15' });
+    await leads.createMeeting('ws-1', 'lead-1', { id: 'mt-2', scheduledOn: '2026-12-22' });
+    await leads.setMeetingOutcome('ws-1', 'mt-1', { result: 'continued', nextOn: '2026-12-22' });
+    await leads.setMeetingOutcome('ws-1', 'mt-2', { result: 'continued', nextOn: '2027-01-12' });
+    expect(await leads.listMeetings('ws-1', 'lead-1')).toEqual([
+      { id: 'mt-1', scheduledOn: '2026-12-15', outcome: { result: 'continued', nextOn: '2026-12-22' } },
+      { id: 'mt-2', scheduledOn: '2026-12-22', outcome: { result: 'continued', nextOn: '2027-01-12' } },
+    ]);
+  });
+
+  it('still lists a continued meeting after the lead next_due_on is cleared', async () => {
+    await leads.createMeeting('ws-1', 'lead-1', { id: 'mt-1', scheduledOn: '2026-12-15' });
+    await leads.setMeetingOutcome('ws-1', 'mt-1', { result: 'continued', nextOn: '2026-12-22' });
+    db.prepare("UPDATE leads SET next_due_on = NULL WHERE id = 'lead-1'").run();
+    expect((await leads.listMeetings('ws-1', 'lead-1'))[0]?.outcome).toEqual({
+      result: 'continued',
+      nextOn: '2026-12-22',
+    });
+  });
+
+  it('refuses to change a meeting of another workspace', async () => {
+    await leads.createMeeting('ws-1', 'lead-1', { id: 'mt-1', scheduledOn: '2026-12-15' });
+    await expect(leads.setMeetingOutcome('ws-2', 'mt-1', { result: 'won' })).rejects.toThrow();
+    expect((await leads.listMeetings('ws-1', 'lead-1'))[0]?.outcome).toBeNull();
+  });
+});
+
+describe('stop ledger (opt_outs)', () => {
+  const entry = {
+    workspaceId: 'ws-1',
+    storeUrl: STORE_URL,
+    source: 'opt_out_page' as const,
+    createdAt: JST,
+  };
+
+  it('records an entry once; a repeat is ignored', async () => {
+    await leads.recordOptOut(entry);
+    await leads.recordOptOut({ ...entry, source: 'reply_classification', createdAt: '2026-12-11T09:00:00+09:00' });
+    expect(await leads.getOptOut('ws-1', STORE_URL)).toEqual(entry);
+  });
+
+  it('is not shared with another workspace', async () => {
+    await leads.recordOptOut(entry);
+    expect(await leads.getOptOut('ws-2', STORE_URL)).toBeNull();
+  });
+});
+
+describe('weekly reports', () => {
+  const aggregates = {
+    newLeads: 3,
+    excludedByReason: { stop_requested: 0, refused: 0, closed_or_long_leave: 1, solicitation_refused: 0, duplicate: 0 },
+    hqRoute: 0,
+    notFitByReason: { minor_issue: 1, no_candidate: 0 },
+    sentByChannel: { email: 2, contact_form: 0, instagram_dm: 0 },
+    followUps: 0,
+    repliesByIntent: { interested: 1, question: 0, considering: 0, decline: 0, stop: 0, auto_reply: 0, other: 0 },
+    meetingsSet: 1,
+    meetingsHeld: 0,
+    outcomes: { won: 0, lost: 0, continued: 0 },
+    lostByReason: { budget: 0, timing: 0, doubt_about_effect: 0, existing_vendor: 0, not_seen_as_issue: 0, other: 0 },
+    stopRequests: 0,
+    declines: 0,
+    leadsByState: {},
+    primaryAxisCounts: { discovery: 2, selection: 0, action: 0, return: 0 },
+  } as unknown as import('../../../../src/core/types').WeeklyAggregates;
+
+  it('upserts one report per workspace, rep and week', async () => {
+    await leads.upsertWeeklyReport('ws-1', {
+      id: 'wr-1',
+      repSub: 'sub-rep',
+      weekStart: '2026-12-07',
+      aggregates,
+      narrative: null,
+      status: 'draft',
+    });
+    await leads.upsertWeeklyReport('ws-1', {
+      id: 'wr-2',
+      repSub: 'sub-rep',
+      weekStart: '2026-12-07',
+      aggregates,
+      narrative: 'Summary',
+      status: 'confirmed',
+    });
+    expect(await leads.getWeeklyReport('ws-1', 'sub-rep', '2026-12-07')).toMatchObject({
+      repSub: 'sub-rep',
+      weekStart: '2026-12-07',
+      narrative: 'Summary',
+      status: 'confirmed',
+      aggregates,
+    });
+    expect(await leads.getWeeklyReport('ws-2', 'sub-rep', '2026-12-07')).toBeNull();
+    const count = db.prepare('SELECT COUNT(*) AS n FROM weekly_reports').get() as { n: number };
+    expect(count.n).toBe(1);
+  });
+});
+
+describe('storage boundaries', () => {
+  it('stores no email, phone or reply text in any lead-related table', () => {
+    const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(
+      (t) => t.name,
+    );
+    const columns = tables.flatMap((table) =>
+      (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => `${table}.${c.name}`),
+    );
+    expect(columns.filter((c) => /email|phone|tel_|reply_text|reply_body|mail_address/i.test(c))).toEqual([]);
+  });
+
+  it('propagates D1 failures without swallowing them', async () => {
+    const failing: D1Like = {
+      prepare() {
+        throw new Error('D1 unavailable');
+      },
+      async batch() {
+        throw new Error('D1 unavailable');
+      },
+    };
+    await expect(new D1LeadRepository(failing).getLead('ws-1', 'lead-1')).rejects.toThrow('D1 unavailable');
+  });
+});

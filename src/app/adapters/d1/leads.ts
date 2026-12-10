@@ -1,0 +1,672 @@
+// Repository adapter for stores, leads and everything attached to a lead, plus the stop ledger
+// and weekly reports (requirements 4, 5, 6, 7, 8, 9, 10, 12). Every read and write that
+// reaches a lead is scoped to a workspace through leads.workspace_id. Values are bound.
+import type {
+  CalendarDate,
+  Channel,
+  Diagnosis,
+  DraftResult,
+  EligibilityResult,
+  Instant,
+  Lead,
+  LeadState,
+  MeetingOutcome,
+  Observation,
+  ObservationItemId,
+  ObservationSet,
+  OptOutEntry,
+  ReplyClassification,
+  StoreIdentity,
+  ValidationResult,
+  WeeklyAggregates,
+} from '../../../core/types';
+import { OBSERVATION_ITEM_IDS } from '../../../core/types';
+import {
+  type D1Like,
+  type D1Statement,
+  NotInWorkspaceError,
+  assertCalendarDate,
+  assertJstInstant,
+  assertOptionalCalendarDate,
+  axisToDb,
+  fitFromDb,
+  fitToDb,
+  fromJson,
+  lostReasonFromDb,
+  lostReasonToDb,
+  optOutSourceFromDb,
+  optOutSourceToDb,
+  toJson,
+} from './database';
+
+export type ContactKind = 'sent_initial' | 'sent_follow_up' | 'reply_recorded';
+export type WeeklyReportStatus = 'draft' | 'confirmed';
+
+export interface NewLead {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly storeUrl: string;
+  readonly repId: string;
+  readonly state: LeadState;
+  /** SHA-256 hash of the opt-out token. The token itself is never stored. */
+  readonly optOutTokenHash: string;
+}
+
+export interface LeadStatusPatch {
+  readonly state: LeadState;
+  readonly eligibility?: EligibilityResult['status'];
+  readonly lockUntil: CalendarDate | null;
+  readonly nextDueOn: CalendarDate | null;
+  readonly dormantCount: 0 | 1 | 2;
+}
+
+export interface StoredDraft {
+  readonly id: string;
+  readonly leadId: string;
+  readonly channel: Channel;
+  readonly result: DraftResult;
+  readonly validation: ValidationResult;
+  readonly editRatio: number | null;
+  readonly sentAt: Instant | null;
+}
+
+export interface ContactEventRecord {
+  readonly id: string;
+  readonly kind: ContactKind;
+  readonly channel: Channel | null;
+  readonly occurredOn: CalendarDate;
+}
+
+export interface MeetingRecord {
+  readonly id: string;
+  readonly scheduledOn: CalendarDate | null;
+  readonly outcome: MeetingOutcome | null;
+}
+
+export interface WeeklyReportRecord {
+  readonly id: string;
+  readonly repSub: string;
+  readonly weekStart: CalendarDate;
+  readonly aggregates: WeeklyAggregates;
+  readonly narrative: string | null;
+  readonly status: WeeklyReportStatus;
+}
+
+interface StoreRow {
+  normalized_url: string;
+  trade_name: string;
+  industry: StoreIdentity['industry'];
+  municipality: string;
+}
+interface LeadRow {
+  id: string;
+  workspace_id: string;
+  store_url: string;
+  rep_sub: string;
+  state: LeadState;
+  lock_until: string | null;
+  next_due_on: string | null;
+  dormant_count: 0 | 1 | 2;
+}
+interface ObservationRow {
+  item_id: ObservationItemId;
+  value: string;
+  evidence_url: string | null;
+  observed_on: string | null;
+}
+interface DiagnosisRow {
+  id: string;
+  axis_severities: string;
+  primary_axis: string | null;
+  fit: string;
+  valid_until: string;
+}
+interface DraftRow {
+  id: string;
+  lead_id: string;
+  channel: Channel;
+  body: string;
+  claims: string | null;
+  validation: string | null;
+  edit_ratio: number | null;
+  sent_at: string | null;
+}
+interface ReplyRow {
+  id: string;
+  intent: ReplyClassification['intent'];
+  confidence: number;
+  stop_probability: number;
+  model: ReplyClassification['model'];
+  human_confirmed: number;
+  classified_at: string;
+}
+interface MeetingRow {
+  id: string;
+  scheduled_on: string | null;
+  outcome: 'won' | 'lost' | 'continued' | null;
+  lost_reason: string | null;
+  next_on: string | null;
+}
+interface WeeklyRow {
+  id: string;
+  rep_sub: string;
+  week_start: string;
+  aggregates: string;
+  narrative: string | null;
+  status: WeeklyReportStatus;
+}
+interface OptOutRow {
+  workspace_id: string;
+  store_url: string;
+  source: string;
+  created_at: string;
+}
+
+const LEAD_COLUMNS = 'id, workspace_id, store_url, rep_sub, state, lock_until, next_due_on, dormant_count';
+
+function toLead(row: LeadRow): Lead {
+  return {
+    id: row.id,
+    workspaceId: row.workspace_id,
+    storeUrl: row.store_url,
+    repId: row.rep_sub,
+    state: row.state,
+    lockUntil: row.lock_until,
+    nextDueOn: row.next_due_on,
+    dormantCount: row.dormant_count,
+  };
+}
+
+export class D1StoreRepository {
+  constructor(private readonly db: D1Like) {}
+
+  async upsertStore(store: StoreIdentity): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT INTO stores (normalized_url, trade_name, industry, municipality) VALUES (?, ?, ?, ?)
+         ON CONFLICT (normalized_url) DO UPDATE SET
+           trade_name = excluded.trade_name,
+           industry = excluded.industry,
+           municipality = excluded.municipality`,
+      )
+      .bind(store.normalizedUrl, store.tradeName, store.industry, store.municipality)
+      .run();
+  }
+
+  async getStore(normalizedUrl: string): Promise<StoreIdentity | null> {
+    const row = await this.db
+      .prepare('SELECT normalized_url, trade_name, industry, municipality FROM stores WHERE normalized_url = ?')
+      .bind(normalizedUrl)
+      .first<StoreRow>();
+    return row === null
+      ? null
+      : {
+          normalizedUrl: row.normalized_url,
+          tradeName: row.trade_name,
+          industry: row.industry,
+          municipality: row.municipality,
+        };
+  }
+}
+
+export class D1LeadRepository {
+  constructor(private readonly db: D1Like) {}
+
+  private async leadRow(workspaceId: string, leadId: string): Promise<Lead | null> {
+    const row = await this.db
+      .prepare(`SELECT ${LEAD_COLUMNS} FROM leads WHERE id = ? AND workspace_id = ?`)
+      .bind(leadId, workspaceId)
+      .first<LeadRow>();
+    return row === null ? null : toLead(row);
+  }
+
+  /** Writes require the row to belong to the workspace; otherwise the write is refused, not ignored. */
+  private async requireLead(workspaceId: string, leadId: string): Promise<void> {
+    if ((await this.leadRow(workspaceId, leadId)) === null) throw new NotInWorkspaceError('lead', leadId);
+  }
+
+  async createLead(lead: NewLead): Promise<void> {
+    await this.db
+      .prepare(
+        'INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+      .bind(lead.id, lead.workspaceId, lead.storeUrl, lead.repId, lead.state, lead.optOutTokenHash)
+      .run();
+  }
+
+  async getLead(workspaceId: string, leadId: string): Promise<Lead | null> {
+    return this.leadRow(workspaceId, leadId);
+  }
+
+  /** Finds a lead by the hash of its opt-out token (10, the stop page). */
+  async getLeadByOptOutTokenHash(tokenHash: string): Promise<Lead | null> {
+    const row = await this.db
+      .prepare(`SELECT ${LEAD_COLUMNS} FROM leads WHERE optout_token_hash = ?`)
+      .bind(tokenHash)
+      .first<LeadRow>();
+    return row === null ? null : toLead(row);
+  }
+
+  async listLeads(workspaceId: string): Promise<Lead[]> {
+    const { results } = await this.db
+      .prepare(`SELECT ${LEAD_COLUMNS} FROM leads WHERE workspace_id = ? ORDER BY id`)
+      .bind(workspaceId)
+      .all<LeadRow>();
+    return results.map(toLead);
+  }
+
+  async updateLeadStatus(workspaceId: string, leadId: string, patch: LeadStatusPatch): Promise<void> {
+    await this.requireLead(workspaceId, leadId);
+    await this.db
+      .prepare(
+        `UPDATE leads SET state = ?, eligibility = COALESCE(?, eligibility), lock_until = ?, next_due_on = ?,
+           dormant_count = ? WHERE id = ? AND workspace_id = ?`,
+      )
+      .bind(
+        patch.state,
+        patch.eligibility ?? null,
+        assertOptionalCalendarDate(patch.lockUntil, 'lockUntil'),
+        assertOptionalCalendarDate(patch.nextDueOn, 'nextDueOn'),
+        patch.dormantCount,
+        leadId,
+        workspaceId,
+      )
+      .run();
+  }
+
+  // -- Observations (4.1). An unconfirmed item is a row with value 'null' and no evidence. ----
+
+  async saveObservations(workspaceId: string, leadId: string, set: ObservationSet): Promise<void> {
+    await this.requireLead(workspaceId, leadId);
+    const statements: D1Statement[] = OBSERVATION_ITEM_IDS.map((itemId) => {
+      const observation: Observation<unknown> = set[itemId];
+      const confirmed = observation.status === 'confirmed';
+      return this.db
+        .prepare(
+          `INSERT INTO observations (id, lead_id, item_id, value, evidence_url, observed_on) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT (lead_id, item_id) DO UPDATE SET
+             value = excluded.value, evidence_url = excluded.evidence_url, observed_on = excluded.observed_on`,
+        )
+        .bind(
+          `${leadId}:${itemId}`,
+          leadId,
+          itemId,
+          toJson(confirmed ? observation.value : null),
+          confirmed ? observation.evidenceUrl : null,
+          confirmed ? assertCalendarDate(observation.observedOn, 'observedOn') : null,
+        );
+    });
+    await this.db.batch(statements);
+  }
+
+  async getObservations(workspaceId: string, leadId: string): Promise<ObservationSet | null> {
+    if ((await this.leadRow(workspaceId, leadId)) === null) return null;
+    const { results } = await this.db
+      .prepare('SELECT item_id, value, evidence_url, observed_on FROM observations WHERE lead_id = ?')
+      .bind(leadId)
+      .all<ObservationRow>();
+    const set: Record<string, Observation<unknown>> = {};
+    for (const itemId of OBSERVATION_ITEM_IDS) set[itemId] = { status: 'unconfirmed' };
+    for (const row of results) {
+      if (row.evidence_url === null || row.observed_on === null) continue;
+      set[row.item_id] = {
+        status: 'confirmed',
+        value: fromJson(row.value),
+        evidenceUrl: row.evidence_url,
+        observedOn: row.observed_on,
+      };
+    }
+    return set as ObservationSet;
+  }
+
+  // -- Diagnoses (4.3 to 4.5). The stored envelope carries the Core fields that have no column. --
+
+  async saveDiagnosis(
+    workspaceId: string,
+    leadId: string,
+    input: { readonly id: string; readonly diagnosis: Diagnosis; readonly createdAt: Instant },
+  ): Promise<void> {
+    await this.requireLead(workspaceId, leadId);
+    const { diagnosis } = input;
+    const { fit, primaryAxis } = fitToDb(diagnosis.fit);
+    const envelope = toJson({
+      industry: diagnosis.industry,
+      diagnosedOn: assertCalendarDate(diagnosis.diagnosedOn, 'diagnosedOn'),
+      axes: diagnosis.axes,
+    });
+    await this.db
+      .prepare(
+        `INSERT INTO diagnoses (id, lead_id, axis_severities, primary_axis, fit, valid_until, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        input.id,
+        leadId,
+        envelope,
+        primaryAxis === null ? null : axisToDb(primaryAxis),
+        fit,
+        assertCalendarDate(diagnosis.validUntil, 'validUntil'),
+        assertJstInstant(input.createdAt, 'createdAt'),
+      )
+      .run();
+  }
+
+  async latestDiagnosis(workspaceId: string, leadId: string): Promise<Diagnosis | null> {
+    if ((await this.leadRow(workspaceId, leadId)) === null) return null;
+    const row = await this.db
+      .prepare(
+        `SELECT id, axis_severities, primary_axis, fit, valid_until FROM diagnoses
+         WHERE lead_id = ? ORDER BY created_at DESC LIMIT 1`,
+      )
+      .bind(leadId)
+      .first<DiagnosisRow>();
+    if (row === null) return null;
+    const envelope = fromJson<Pick<Diagnosis, 'industry' | 'diagnosedOn' | 'axes'>>(row.axis_severities);
+    return {
+      industry: envelope.industry,
+      diagnosedOn: envelope.diagnosedOn,
+      validUntil: row.valid_until,
+      axes: envelope.axes,
+      fit: fitFromDb(row.fit, row.primary_axis),
+    };
+  }
+
+  // -- Drafts (5). -------------------------------------------------------------------------------
+
+  async createDraft(
+    workspaceId: string,
+    leadId: string,
+    input: {
+      readonly id: string;
+      readonly channel: Channel;
+      readonly result: DraftResult;
+      readonly validation: ValidationResult;
+    },
+  ): Promise<void> {
+    await this.requireLead(workspaceId, leadId);
+    await this.db
+      .prepare('INSERT INTO drafts (id, lead_id, channel, body, claims, validation) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(input.id, leadId, input.channel, input.result.body, toJson(input.result.claims), toJson(input.validation))
+      .run();
+  }
+
+  private async draftRow(workspaceId: string, draftId: string): Promise<DraftRow | null> {
+    return this.db
+      .prepare(
+        `SELECT d.id, d.lead_id, d.channel, d.body, d.claims, d.validation, d.edit_ratio, d.sent_at
+         FROM drafts d JOIN leads l ON l.id = d.lead_id WHERE d.id = ? AND l.workspace_id = ?`,
+      )
+      .bind(draftId, workspaceId)
+      .first<DraftRow>();
+  }
+
+  async getDraft(workspaceId: string, draftId: string): Promise<StoredDraft | null> {
+    const row = await this.draftRow(workspaceId, draftId);
+    if (row === null) return null;
+    return {
+      id: row.id,
+      leadId: row.lead_id,
+      channel: row.channel,
+      result: { body: row.body, claims: fromJson(row.claims ?? 'null') ?? [] },
+      validation: fromJson(row.validation ?? 'null'),
+      editRatio: row.edit_ratio,
+      sentAt: row.sent_at,
+    };
+  }
+
+  async markDraftSent(
+    workspaceId: string,
+    draftId: string,
+    input: { readonly sentAt: Instant; readonly editRatio: number },
+  ): Promise<void> {
+    if ((await this.draftRow(workspaceId, draftId)) === null) throw new NotInWorkspaceError('draft', draftId);
+    await this.db
+      .prepare(
+        `UPDATE drafts SET sent_at = ?, edit_ratio = ? WHERE id = ?
+           AND lead_id IN (SELECT id FROM leads WHERE workspace_id = ?)`,
+      )
+      .bind(assertJstInstant(input.sentAt, 'sentAt'), input.editRatio, draftId, workspaceId)
+      .run();
+  }
+
+  // -- Contact events (5.4). ---------------------------------------------------------------------
+
+  async appendContactEvent(
+    workspaceId: string,
+    leadId: string,
+    input: {
+      readonly id: string;
+      readonly kind: ContactKind;
+      readonly channel: Channel | null;
+      readonly occurredOn: CalendarDate;
+    },
+  ): Promise<void> {
+    await this.requireLead(workspaceId, leadId);
+    await this.db
+      .prepare('INSERT INTO contact_events (id, lead_id, kind, channel, occurred_on) VALUES (?, ?, ?, ?, ?)')
+      .bind(input.id, leadId, input.kind, input.channel, assertCalendarDate(input.occurredOn, 'occurredOn'))
+      .run();
+  }
+
+  async listContactEvents(workspaceId: string, leadId: string): Promise<ContactEventRecord[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT c.id, c.kind, c.channel, c.occurred_on FROM contact_events c JOIN leads l ON l.id = c.lead_id
+         WHERE c.lead_id = ? AND l.workspace_id = ? ORDER BY c.occurred_on, c.id`,
+      )
+      .bind(leadId, workspaceId)
+      .all<{ id: string; kind: ContactKind; channel: Channel | null; occurred_on: string }>();
+    return results.map((row) => ({ id: row.id, kind: row.kind, channel: row.channel, occurredOn: row.occurred_on }));
+  }
+
+  // -- Reply classification (7). The reply body is never a parameter, so it is never stored. ----
+
+  async saveReplyClassification(
+    workspaceId: string,
+    leadId: string,
+    id: string,
+    classification: ReplyClassification,
+  ): Promise<void> {
+    await this.requireLead(workspaceId, leadId);
+    await this.db
+      .prepare(
+        `INSERT INTO reply_classifications
+           (id, lead_id, intent, confidence, stop_probability, model, human_confirmed, classified_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        id,
+        leadId,
+        classification.intent,
+        classification.confidence,
+        classification.stopProbability,
+        classification.model,
+        classification.humanConfirmed ? 1 : 0,
+        assertJstInstant(classification.classifiedAt, 'classifiedAt'),
+      )
+      .run();
+  }
+
+  async latestReplyClassification(workspaceId: string, leadId: string): Promise<ReplyClassification | null> {
+    if ((await this.leadRow(workspaceId, leadId)) === null) return null;
+    const row = await this.db
+      .prepare(
+        `SELECT id, intent, confidence, stop_probability, model, human_confirmed, classified_at
+         FROM reply_classifications WHERE lead_id = ? ORDER BY classified_at DESC LIMIT 1`,
+      )
+      .bind(leadId)
+      .first<ReplyRow>();
+    if (row === null) return null;
+    return {
+      intent: row.intent,
+      confidence: row.confidence,
+      stopProbability: row.stop_probability,
+      model: row.model,
+      classifiedAt: row.classified_at,
+      humanConfirmed: row.human_confirmed === 1,
+    };
+  }
+
+  async confirmReplyClassification(workspaceId: string, classificationId: string): Promise<void> {
+    const owned = await this.db
+      .prepare(
+        `SELECT r.id FROM reply_classifications r JOIN leads l ON l.id = r.lead_id
+         WHERE r.id = ? AND l.workspace_id = ?`,
+      )
+      .bind(classificationId, workspaceId)
+      .first<{ id: string }>();
+    if (owned === null) throw new NotInWorkspaceError('reply_classification', classificationId);
+    await this.db
+      .prepare('UPDATE reply_classifications SET human_confirmed = 1 WHERE id = ?')
+      .bind(classificationId)
+      .run();
+  }
+
+  // -- Meetings (8). ------------------------------------------------------------------------------
+
+  async createMeeting(
+    workspaceId: string,
+    leadId: string,
+    input: { readonly id: string; readonly scheduledOn: CalendarDate | null },
+  ): Promise<void> {
+    await this.requireLead(workspaceId, leadId);
+    await this.db
+      .prepare('INSERT INTO meetings (id, lead_id, scheduled_on) VALUES (?, ?, ?)')
+      .bind(input.id, leadId, assertOptionalCalendarDate(input.scheduledOn, 'scheduledOn'))
+      .run();
+  }
+
+  /**
+   * Records the outcome. For 'continued', the next date is stored on the meeting (meetings.next_on)
+   * and also written to leads.next_due_on, the lead's current next step.
+   */
+  async setMeetingOutcome(workspaceId: string, meetingId: string, outcome: MeetingOutcome): Promise<void> {
+    const owner = await this.db
+      .prepare(
+        `SELECT m.lead_id FROM meetings m JOIN leads l ON l.id = m.lead_id
+         WHERE m.id = ? AND l.workspace_id = ?`,
+      )
+      .bind(meetingId, workspaceId)
+      .first<{ lead_id: string }>();
+    if (owner === null) throw new NotInWorkspaceError('meeting', meetingId);
+    const lostReason = outcome.result === 'lost' ? lostReasonToDb(outcome.reason) : null;
+    const nextOn = outcome.result === 'continued' ? assertCalendarDate(outcome.nextOn, 'nextOn') : null;
+    const statements: D1Statement[] = [
+      this.db
+        .prepare('UPDATE meetings SET outcome = ?, lost_reason = ?, next_on = ? WHERE id = ?')
+        .bind(outcome.result, lostReason, nextOn, meetingId),
+    ];
+    if (nextOn !== null) {
+      statements.push(
+        this.db
+          .prepare('UPDATE leads SET next_due_on = ? WHERE id = ? AND workspace_id = ?')
+          .bind(nextOn, owner.lead_id, workspaceId),
+      );
+    }
+    await this.db.batch(statements);
+  }
+
+  async listMeetings(workspaceId: string, leadId: string): Promise<MeetingRecord[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT m.id, m.scheduled_on, m.outcome, m.lost_reason, m.next_on
+         FROM meetings m JOIN leads l ON l.id = m.lead_id
+         WHERE m.lead_id = ? AND l.workspace_id = ? ORDER BY m.id`,
+      )
+      .bind(leadId, workspaceId)
+      .all<MeetingRow>();
+    return results.map((row) => ({
+      id: row.id,
+      scheduledOn: row.scheduled_on,
+      outcome: toMeetingOutcome(row),
+    }));
+  }
+
+  // -- Stop ledger (10, 6.3). One entry per workspace and store; a repeat is ignored. -----------
+
+  async recordOptOut(entry: OptOutEntry): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT INTO opt_outs (workspace_id, store_url, source, created_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (workspace_id, store_url) DO NOTHING`,
+      )
+      .bind(
+        entry.workspaceId,
+        entry.storeUrl,
+        optOutSourceToDb(entry.source),
+        assertJstInstant(entry.createdAt, 'createdAt'),
+      )
+      .run();
+  }
+
+  async getOptOut(workspaceId: string, storeUrl: string): Promise<OptOutEntry | null> {
+    const row = await this.db
+      .prepare(
+        'SELECT workspace_id, store_url, source, created_at FROM opt_outs WHERE workspace_id = ? AND store_url = ?',
+      )
+      .bind(workspaceId, storeUrl)
+      .first<OptOutRow>();
+    return row === null
+      ? null
+      : {
+          workspaceId: row.workspace_id,
+          storeUrl: row.store_url,
+          source: optOutSourceFromDb(row.source),
+          createdAt: row.created_at,
+        };
+  }
+
+  // -- Weekly reports (9). One report per workspace, rep and week. ------------------------------
+
+  async upsertWeeklyReport(workspaceId: string, report: WeeklyReportRecord): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT INTO weekly_reports (id, workspace_id, rep_sub, week_start, aggregates, narrative, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (workspace_id, rep_sub, week_start) DO UPDATE SET
+           aggregates = excluded.aggregates, narrative = excluded.narrative, status = excluded.status`,
+      )
+      .bind(
+        report.id,
+        workspaceId,
+        report.repSub,
+        assertCalendarDate(report.weekStart, 'weekStart'),
+        toJson(report.aggregates),
+        report.narrative,
+        report.status,
+      )
+      .run();
+  }
+
+  async getWeeklyReport(
+    workspaceId: string,
+    repSub: string,
+    weekStart: CalendarDate,
+  ): Promise<WeeklyReportRecord | null> {
+    const row = await this.db
+      .prepare(
+        `SELECT id, rep_sub, week_start, aggregates, narrative, status FROM weekly_reports
+         WHERE workspace_id = ? AND rep_sub = ? AND week_start = ?`,
+      )
+      .bind(workspaceId, repSub, weekStart)
+      .first<WeeklyRow>();
+    return row === null
+      ? null
+      : {
+          id: row.id,
+          repSub: row.rep_sub,
+          weekStart: row.week_start,
+          aggregates: fromJson<WeeklyAggregates>(row.aggregates),
+          narrative: row.narrative,
+          status: row.status,
+        };
+  }
+}
+
+function toMeetingOutcome(row: MeetingRow): MeetingOutcome | null {
+  if (row.outcome === null) return null;
+  if (row.outcome === 'won') return { result: 'won' };
+  if (row.outcome === 'lost') return { result: 'lost', reason: lostReasonFromDb(row.lost_reason ?? '') };
+  if (row.next_on === null) throw new TypeError(`continued_meeting_without_next_date:${row.id}`);
+  return { result: 'continued', nextOn: row.next_on };
+}
