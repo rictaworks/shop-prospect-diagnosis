@@ -4,11 +4,17 @@ import { raw } from 'hono/html';
 import { NONCE, secureHeaders } from 'hono/secure-headers';
 import { handleScheduled, type ScheduledController } from './scheduled';
 import { type AppEnvironment, type Bindings, resolveAnalyticsToken, resolveAppEnv, resolveCurrentUser } from './env';
-import { requestLogger } from './logger';
+import { createAuthRoutes } from './routes/auth';
+import { createInviteRoutes } from './routes/invite';
+import { createWorkspaceRoutes } from './routes/workspace';
+import { redactPath, requestLogger } from './logger';
 import { t } from './i18n';
 import { ErrorPage } from './views/errors';
 
 const app = new Hono<AppEnvironment>();
+
+// Production uses the platform fetch and the real clock. Tests build the routers with their own mocks.
+const authDeps = { fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init), now: () => new Date() };
 
 app.use('*', requestLogger());
 
@@ -43,6 +49,11 @@ app.use('*', async (c, next) => {
   await next();
 });
 
+// Sign-in, workspaces and invitations. Each router guards its own pages (the dev bypass applies when APP_ENV=development).
+app.route('/', createAuthRoutes(authDeps));
+app.route('/', createWorkspaceRoutes(authDeps));
+app.route('/', createInviteRoutes(authDeps));
+
 app.notFound((c) =>
   c.html(
     <>
@@ -63,7 +74,7 @@ app.notFound((c) =>
 app.onError((error, c) => {
   c.get('log').error('request.failed', {
     method: c.req.method,
-    path: c.req.path,
+    path: redactPath(c.req.path),
     errorName: error.name,
   });
   return c.html(

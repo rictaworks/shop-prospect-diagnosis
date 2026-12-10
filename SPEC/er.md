@@ -1,6 +1,6 @@
 # ER diagram (implemented schema)
 
-Reverse-engineered from `migrations/0001_init.sql`, `migrations/0002_meeting_next_on.sql` and `migrations/0003_notifications.sql` (D1 / SQLite). The design is in [requirements.md](../requirements.md) section 12.
+Reverse-engineered from `migrations/0001_init.sql`, `migrations/0002_meeting_next_on.sql`, `migrations/0003_notifications.sql` and `migrations/0004_invitations.sql` (D1 / SQLite). The design is in [requirements.md](../requirements.md) section 12.
 
 - Timestamps are ISO 8601 text in JST; dates are `YYYY-MM-DD`.
 - No email, phone, reply body or free-text column exists (requirements 11.4). Reply text is classified and discarded.
@@ -29,6 +29,8 @@ erDiagram
     leads ||--o{ notifications : notifies
     workspaces ||--o{ notifications : scopes
     users ||--o{ notifications : receives
+    workspaces ||--o{ invitations : invites
+    users ||--o{ invitations : creates
 
     users {
         text sub PK
@@ -161,5 +163,16 @@ erDiagram
         text due_on "UNIQUE with lead_id and kind"
         text created_at
         text read_at "NULL while unread"
+    }
+    invitations {
+        text id PK
+        text workspace_id FK
+        text role "Rep"
+        text token_hash "UNIQUE; SHA-256 hex of the token, the token itself is never stored"
+        text created_by FK
+        text created_at
+        text expires_at
+        text used_at "NULL until accepted; set together with used_by"
+        text used_by FK
     }
 ```

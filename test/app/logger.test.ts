@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createLogger, formatJst, redactFields } from '../../src/app/logger';
+import { createLogger, formatJst, redactFields, redactPath } from '../../src/app/logger';
 
 const FIXED = new Date('2026-12-10T05:08:09.123Z'); // 14:08:09.123 JST
 
@@ -66,5 +66,21 @@ describe('createLogger', () => {
     createLogger({ requestId: 'b', now: () => FIXED, sink: (l) => b.push(l) }).info('y');
     expect(JSON.parse(a[0] ?? '{}').requestId).toBe('a');
     expect(JSON.parse(b[0] ?? '{}').requestId).toBe('b');
+  });
+});
+
+describe('redactPath', () => {
+  it('redacts the token segment of an invitation path', () => {
+    expect(redactPath('/invite/abc123SECRET')).toBe('/invite/[redacted]');
+    expect(redactPath('/invite/abc123SECRET/accept')).toBe('/invite/[redacted]/accept');
+  });
+
+  it('redacts the token query parameter and keeps other parameters', () => {
+    expect(redactPath('/optout?token=abc123SECRET')).toBe('/optout?token=[redacted]');
+    expect(redactPath('/optout?a=1&token=abc123SECRET&b=2')).toBe('/optout?a=1&token=[redacted]&b=2');
+  });
+
+  it('leaves other paths unchanged', () => {
+    expect(redactPath('/workspaces/w1/members')).toBe('/workspaces/w1/members');
   });
 });
