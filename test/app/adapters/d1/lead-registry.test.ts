@@ -47,3 +47,53 @@ describe('D1LeadRegistry.registerLead', () => {
     expect((db.prepare('SELECT COUNT(*) AS n FROM leads').get() as { n: number }).n).toBe(0);
   });
 });
+
+// Issue #53: store details (trade name, industry, municipality) belong to the workspace that registered them.
+describe('store details are kept per workspace (issue #53)', () => {
+  const filter = {
+    repSub: null,
+    state: null,
+    primaryAxis: null,
+    due: null,
+    today: '2026-12-10' as const,
+    windowEnd: '2026-12-17' as const,
+    storeNameContains: null,
+    limit: 50,
+  };
+
+  beforeEach(async () => {
+    db.prepare('INSERT INTO workspaces (id, name, created_at) VALUES (?, ?, ?)').run('ws-b', 'B', JST);
+    expect(await new D1LeadRegistry(d1Over(db)).registerLead(input('shared.jp'))).toBe(true);
+    expect(
+      await new D1LeadRegistry(d1Over(db)).registerLead({
+        ...input('shared.jp'),
+        workspaceId: 'ws-b',
+        leadId: 'lead-b',
+        optOutTokenHash: 'hash-b',
+        store: { normalizedUrl: 'shared.jp', tradeName: 'Ricta Cafe', industry: 'hair_salon', municipality: 'Shibuya' },
+      }),
+    ).toBe(true);
+  });
+
+  it('lists each workspace lead with that workspace own store details', async () => {
+    const registry = new D1LeadRegistry(d1Over(db));
+    const a = await registry.listLeads('ws', filter);
+    const b = await registry.listLeads('ws-b', filter);
+    expect(a).toHaveLength(1);
+    expect(a[0]).toMatchObject({ storeName: 'Shop', industry: 'restaurant', municipality: 'X' });
+    expect(b).toHaveLength(1);
+    expect(b[0]).toMatchObject({ storeName: 'Ricta Cafe', industry: 'hair_salon', municipality: 'Shibuya' });
+  });
+
+  it('matches the store name search only against the workspace own name', async () => {
+    const registry = new D1LeadRegistry(d1Over(db));
+    expect(await registry.listLeads('ws', { ...filter, storeNameContains: 'cafe' })).toHaveLength(0);
+    expect(await registry.listLeads('ws-b', { ...filter, storeNameContains: 'cafe' })).toHaveLength(1);
+  });
+
+  it('keeps the first workspace profile unchanged when another workspace registers the same URL', () => {
+    expect(db.prepare("SELECT trade_name FROM workspace_store_profiles WHERE workspace_id = 'ws'").get()).toEqual({
+      trade_name: 'Shop',
+    });
+  });
+});

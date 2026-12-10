@@ -61,7 +61,7 @@ export const IncidentsView: FC<{
 
     <section>
       <h3>{t('incidents.recent.heading')}</h3>
-      {Object.keys(recent.codes).length === 0 ? (
+      {recent.count === 0 ? (
         <p>{t('incidents.recent.empty')}</p>
       ) : (
         <table>
@@ -78,6 +78,12 @@ export const IncidentsView: FC<{
                 <td>{count}</td>
               </tr>
             ))}
+            {recent.uncoded > 0 && (
+              <tr>
+                <td>{t('incidents.recent.uncoded')}</td>
+                <td>{recent.uncoded}</td>
+              </tr>
+            )}
           </tbody>
         </table>
       )}

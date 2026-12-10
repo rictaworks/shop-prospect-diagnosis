@@ -201,8 +201,21 @@ describe('selection axis (4.3)', () => {
     expect(axis.evidence).toEqual(['C2']);
   });
 
-  it('is cannot_assess when C3 is unconfirmed', () => {
-    expect(axisOf(withObs({ C3: UNCONFIRMED }), 'selection').severity).toBe('cannot_assess');
+  it('judges by C2 alone when C3 is unconfirmed (4.3: C3 under 2 stores uses C2 only)', () => {
+    const axis = axisOf(withObs({ C1: UNCONFIRMED, C2: ok<ObservationValueMap['C2']>(2), C3: UNCONFIRMED }), 'selection');
+    expect(axis.severity).toBe('medium');
+    expect(axis.evidence).toEqual(['C2']);
+  });
+
+  it('ignores C1 when C3 is unconfirmed and C2 alone decides the axis', () => {
+    const axis = axisOf(withObs({ C1: ok<number>(1), C2: ok<ObservationValueMap['C2']>(8), C3: UNCONFIRMED }), 'selection');
+    expect(axis.severity).toBe('none');
+    expect(axis.evidence).toEqual([]);
+  });
+
+  it('is cannot_assess when C3 and C2 are both unconfirmed, whatever C1 is', () => {
+    expect(axisOf(withObs({ C3: UNCONFIRMED, C2: UNCONFIRMED }), 'selection').severity).toBe('cannot_assess');
+    expect(axisOf(withObs({ C1: ok<number>(1), C2: UNCONFIRMED, C3: UNCONFIRMED }), 'selection').severity).toBe('cannot_assess');
   });
 
   it('is cannot_assess when C1 is unconfirmed and the comparison is possible', () => {

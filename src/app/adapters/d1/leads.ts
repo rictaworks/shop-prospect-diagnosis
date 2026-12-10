@@ -21,6 +21,8 @@ import type {
   WeeklyAggregates,
 } from '../../../core/types';
 import { OBSERVATION_ITEM_IDS } from '../../../core/types';
+import { formatJst } from '../../logger';
+import { sweepCancelledFollowUpNotices } from './notifications';
 import {
   type D1Like,
   type D1Statement,
@@ -204,23 +206,31 @@ function toLead(row: LeadRow): Lead {
 export class D1StoreRepository {
   constructor(private readonly db: D1Like) {}
 
-  async upsertStore(store: StoreIdentity): Promise<void> {
+  /** Writes the store URL identity and this workspace's details for it. Other workspaces' details are untouched. */
+  async upsertStore(workspaceId: string, store: StoreIdentity): Promise<void> {
+    await this.db
+      .prepare('INSERT INTO stores (normalized_url) VALUES (?) ON CONFLICT (normalized_url) DO NOTHING')
+      .bind(store.normalizedUrl)
+      .run();
     await this.db
       .prepare(
-        `INSERT INTO stores (normalized_url, trade_name, industry, municipality) VALUES (?, ?, ?, ?)
-         ON CONFLICT (normalized_url) DO UPDATE SET
+        `INSERT INTO workspace_store_profiles (workspace_id, store_url, trade_name, industry, municipality) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (workspace_id, store_url) DO UPDATE SET
            trade_name = excluded.trade_name,
            industry = excluded.industry,
            municipality = excluded.municipality`,
       )
-      .bind(store.normalizedUrl, store.tradeName, store.industry, store.municipality)
+      .bind(workspaceId, store.normalizedUrl, store.tradeName, store.industry, store.municipality)
       .run();
   }
 
-  async getStore(normalizedUrl: string): Promise<StoreIdentity | null> {
+  /** The store details as this workspace knows them. Null when the workspace has no profile for the store. */
+  async getStore(workspaceId: string, normalizedUrl: string): Promise<StoreIdentity | null> {
     const row = await this.db
-      .prepare('SELECT normalized_url, trade_name, industry, municipality FROM stores WHERE normalized_url = ?')
-      .bind(normalizedUrl)
+      .prepare(
+        'SELECT store_url AS normalized_url, trade_name, industry, municipality FROM workspace_store_profiles WHERE workspace_id = ? AND store_url = ?',
+      )
+      .bind(workspaceId, normalizedUrl)
       .first<StoreRow>();
     return row === null
       ? null
@@ -293,14 +303,17 @@ export class D1LeadRepository {
     return results.map(toLead);
   }
 
+  /** Writes the lead status, then marks the follow-up notices the change has cancelled as read (6.2). */
   async updateLeadStatus(workspaceId: string, leadId: string, patch: LeadStatusPatch): Promise<void> {
     await this.requireLead(workspaceId, leadId);
     await this.statusStatement(workspaceId, leadId, patch, '').run();
+    await sweepCancelledFollowUpNotices(this.db, workspaceId, leadId, formatJst(this.now())).run();
   }
 
   /**
    * Moves the lead to its stopped status and voids its unsent active drafts in ONE batch (6.3, 10): a draft prepared
-   * before the stop must never be sent afterwards. Sent drafts are history and stay as they are.
+   * before the stop must never be sent afterwards. Sent drafts are history and stay as they are. The cancelled
+   * follow-up notices are read afterwards, outside the batch, so a notice failure never undoes the stop.
    */
   async stopLead(workspaceId: string, leadId: string, patch: LeadStatusPatch): Promise<void> {
     await this.requireLead(workspaceId, leadId);
@@ -310,6 +323,7 @@ export class D1LeadRepository {
         .prepare("UPDATE drafts SET status = 'voided' WHERE lead_id = ? AND sent_at IS NULL AND status = 'active'")
         .bind(leadId),
     ]);
+    await sweepCancelledFollowUpNotices(this.db, workspaceId, leadId, formatJst(this.now())).run();
   }
 
   /** The lead status UPDATE as a statement (not run). `extraWhere` is a fixed SQL fragment, never user input. */

@@ -144,18 +144,16 @@ function readDiscovery(set: ObservationSet, rules: Rules): AxisRead {
 
 function readSelection(set: ObservationSet, rules: Rules): AxisRead {
   const rule = rules.severity.selection;
+  // An unconfirmed C3 leaves the comparison unevaluated; C2 alone can still decide the axis (4.3).
   const c3 = confirmed(set, 'C3');
-  // Without a confirmed C3 it is unknown whether a comparison is possible.
-  if (c3 === undefined) return INCOMPLETE;
-
-  const counts = c3.value;
-  const comparable = counts.length >= rule.comparisonMinimumCount && counts.some((count) => count > 0);
+  const comparable =
+    c3 !== undefined && c3.value.length >= rule.comparisonMinimumCount && c3.value.some((count) => count > 0);
   const hits: Hit[] = [];
 
-  if (comparable) {
+  if (c3 !== undefined && comparable) {
     const c1 = confirmed(set, 'C1');
     if (c1 === undefined) return INCOMPLETE;
-    const medianCount = median(counts);
+    const medianCount = median(c3.value);
     // Compare as c1 * 100 against median * percent so the boundaries (exactly 50% and 80%) stay exact.
     const refs = [refOf('C1', c1), refOf('C3', c3)];
     if (c1.value * 100 < medianCount * rule.reviewRatioHighBelowPercent) {

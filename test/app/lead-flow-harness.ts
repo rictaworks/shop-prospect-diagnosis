@@ -101,9 +101,10 @@ export function createFixture(): Fixture {
       counter += 1;
       const id = `lead-${counter}`;
       const storeUrl = options.storeUrl ?? 'aoba-hair.example';
+      db.prepare('INSERT OR IGNORE INTO stores (normalized_url) VALUES (?)').run(storeUrl);
       db.prepare(
-        'INSERT OR IGNORE INTO stores (normalized_url, trade_name, industry, municipality) VALUES (?, ?, ?, ?)',
-      ).run(storeUrl, 'Aoba Hair', 'hair_salon', 'Setagaya');
+        'INSERT OR IGNORE INTO workspace_store_profiles (workspace_id, store_url, trade_name, industry, municipality) VALUES (?, ?, ?, ?, ?)',
+      ).run(options.workspaceId ?? W1, storeUrl, 'Aoba Hair', 'hair_salon', 'Setagaya');
       db.prepare(
         `INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, next_due_on, dormant_count, optout_token_hash)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,

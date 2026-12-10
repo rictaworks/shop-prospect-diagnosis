@@ -68,8 +68,8 @@ export type MailSource = (typeof MAIL_SOURCES)[number];
 /** C2: number of owner replies among the latest 10 reviews. */
 export type OwnerReplyCount = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
-/** C3: review counts of comparison stores; at least two are required. */
-export type ComparisonCounts = readonly [number, number, ...number[]];
+/** C3: review counts of comparison stores; one or more. Below comparisonMinimumCount (4.3) the selection axis falls back to C2. */
+export type ComparisonCounts = readonly [number, ...number[]];
 
 /** Value type of each observation item (4.1 "型"). */
 export interface ObservationValueMap {

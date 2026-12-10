@@ -88,7 +88,7 @@ describe('observation items (4.1)', () => {
 
   it('requires every item to be present in an observation set', () => {
     expectTypeOf<ObservationSet['C3']>().toEqualTypeOf<Observation<ComparisonCounts>>();
-    expectTypeOf<ComparisonCounts>().toEqualTypeOf<readonly [number, number, ...number[]]>();
+    expectTypeOf<ComparisonCounts>().toEqualTypeOf<readonly [number, ...number[]]>();
     // @ts-expect-error an observation set cannot omit an item
     const partial: ObservationSet = { E1: { status: 'unconfirmed' } };
     expect(partial).toBeDefined();

@@ -15,7 +15,7 @@ import type { Diagnosis } from '../../src/core/types';
 // Requirements 4.5 (diagnosis expiry), 6.2 (dormant, duplicate lock, daily JST judgement, idempotency),
 // 11.1 (Cron Triggers). The clock is the event's scheduledTime, never Date.now().
 
-const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0007_weekly_retroactive.sql']
+const MIGRATION = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0007_weekly_retroactive.sql', '0010_workspace_store_profiles.sql']
   .map((name) => readFileSync(resolve(__dirname, '../../migrations', name), 'utf8'))
   .join('\n');
 
@@ -149,7 +149,7 @@ beforeEach(async () => {
   for (const ws of ['ws-1', 'ws-2']) {
     db.prepare('INSERT INTO memberships (id, workspace_id, user_sub, role, joined_at) VALUES (?, ?, ?, ?, ?)').run(`m-${ws}`, ws, 'sub-rep', 'Rep', JST);
   }
-  await new D1StoreRepository(handle).upsertStore({
+  await new D1StoreRepository(handle).upsertStore('ws-1', {
     normalizedUrl: STORE_URL,
     tradeName: 'Salon Example',
     industry: 'hair_salon',
