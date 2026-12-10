@@ -125,6 +125,13 @@ describe('settings page access', () => {
     expect(res.headers.get('location')).toBe(settingsPath(ws));
   });
 
+  it('the Settings nav link inside a workspace points at that workspace settings, not the bare /settings', async () => {
+    const { owner, ws } = await setupTeam();
+    const html = await (await getPage(app(), env, settingsPath(ws), owner)).text();
+    expect(html).toContain(`href="${settingsPath(ws)}" class="nav-link"`);
+    expect(html).not.toContain('href="/settings"');
+  });
+
   it('GET /settings goes to the workspace list when the user has no workspace', async () => {
     const lonely = await loginAs(app(), env, mock, 'lonely-1', 'Lon');
     const res = await getPage(app(), env, '/settings', lonely);

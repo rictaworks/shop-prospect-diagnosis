@@ -191,6 +191,50 @@ describe('dashboard: roles and workspace isolation (requirements 2)', () => {
   });
 });
 
+function figureIn(html: string, key: string): number {
+  const match = new RegExp(`data-figure="${key}"[^>]*>(\\d+)<`).exec(html);
+  if (match === null) throw new Error(`no figure ${key}`);
+  return Number(match[1]);
+}
+
+function seedMeeting(leadId: string, scheduledOn: string | null): void {
+  counter += 1;
+  db.prepare('INSERT INTO meetings (id, lead_id, scheduled_on, recorded_at) VALUES (?, ?, ?, ?)').run(`mt-${counter}`, leadId, scheduledOn, NOW_JST);
+}
+
+describe('dashboard: Ready to send and Meetings this week tiles (app-ui Main)', () => {
+  it('an Owner sees every Ready lead and every meeting scheduled in the JST week of today', async () => {
+    seedLead({ storeUrl: 'r1.jp', state: 'Ready', repSub: REP_A });
+    seedLead({ storeUrl: 'r2.jp', state: 'Ready', repSub: REP_B });
+    seedLead({ storeUrl: 'r3.jp', state: 'Candidate' });
+    const a = seedLead({ storeUrl: 'm1.jp', state: 'MeetingSet', repSub: REP_A });
+    const b = seedLead({ storeUrl: 'm2.jp', state: 'MeetingSet', repSub: REP_B });
+    const c = seedLead({ storeUrl: 'm3.jp', state: 'MeetingSet', repSub: REP_A });
+    const other = seedLead({ storeUrl: 'm4.jp', state: 'MeetingSet', workspaceId: W2, repSub: OUTSIDER });
+    seedMeeting(a, '2026-12-07'); // Monday of the week of 2026-12-10
+    seedMeeting(b, '2026-12-13'); // Sunday
+    seedMeeting(c, '2026-12-14'); // next Monday: not this week
+    seedMeeting(other, '2026-12-09'); // another workspace
+    const html = await (await get(DASHBOARD_PATH, OWNER)).text();
+    expect(html).toContain(en['dashboard.figures.ready']);
+    expect(html).toContain(en['dashboard.figures.meetings']);
+    expect(figureIn(html, 'ready')).toBe(2);
+    expect(figureIn(html, 'meetings')).toBe(2);
+  });
+
+  it('a Rep sees only their own leads in both tiles', async () => {
+    seedLead({ storeUrl: 'r1.jp', state: 'Ready', repSub: REP_A });
+    seedLead({ storeUrl: 'r2.jp', state: 'Ready', repSub: REP_B });
+    const a = seedLead({ storeUrl: 'm1.jp', state: 'MeetingSet', repSub: REP_A });
+    const b = seedLead({ storeUrl: 'm2.jp', state: 'MeetingSet', repSub: REP_B });
+    seedMeeting(a, '2026-12-10');
+    seedMeeting(b, '2026-12-10');
+    const html = await (await get(DASHBOARD_PATH, REP_A)).text();
+    expect(figureIn(html, 'ready')).toBe(1);
+    expect(figureIn(html, 'meetings')).toBe(1);
+  });
+});
+
 describe('dashboard: counts by the 18 lead states (requirements 6.1, 11.5)', () => {
   it('shows every state with its count, including zero', async () => {
     seedLead({ storeUrl: 'a.jp', state: 'Candidate' });

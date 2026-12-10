@@ -47,6 +47,7 @@ let db: DatabaseSync;
 function seed(): void {
   db.exec(`INSERT INTO users (sub, display_name) VALUES ('rep-sub', 'Rep');
     INSERT INTO workspaces (id, name, created_at) VALUES ('ws-1', 'A', '${NOW}'), ('ws-2', 'B', '${NOW}');
+    INSERT INTO memberships (id, workspace_id, user_sub, role, joined_at) VALUES ('m-1', 'ws-1', 'rep-sub', 'Rep', '${NOW}');
     INSERT INTO stores (normalized_url) VALUES ('example-shop.jp');
     INSERT INTO leads (id, workspace_id, store_url, rep_sub, state, optout_token_hash)
       VALUES ('lead-1', 'ws-1', 'example-shop.jp', 'rep-sub', 'Stopped', 'h');`);
@@ -90,5 +91,18 @@ describe('D1OptOutNotifier (6.3, 10)', () => {
       notifier.notify('ws-2', 'lead-1', NOW, [{ kind: 'opt_out_received', userSub: 'rep-sub' }]),
     ).rejects.toBeInstanceOf(NotInWorkspaceError);
     expect(stored()).toEqual([]);
+  });
+
+  it('still notifies the Owner when the Rep has left, and reports the recipient that is no longer a member', async () => {
+    db.exec(`INSERT INTO users (sub, display_name) VALUES ('owner-sub', 'Owner');
+      INSERT INTO memberships (id, workspace_id, user_sub, role, joined_at) VALUES ('m-2', 'ws-1', 'owner-sub', 'Owner', '${NOW}');
+      UPDATE memberships SET left_at = '${NOW}' WHERE id = 'm-1';`);
+    const notifier = new D1OptOutNotifier(d1Over(db));
+    const result = await notifier.notify('ws-1', 'lead-1', NOW, [
+      { kind: 'opt_out_received', userSub: 'rep-sub' },
+      { kind: 'opt_out_received', userSub: 'owner-sub' },
+    ]);
+    expect(result).toEqual({ notMembers: 1 });
+    expect(stored()).toEqual([{ workspace_id: 'ws-1', user_sub: 'owner-sub', kind: 'opt_out_received', lead_id: 'lead-1', due_on: '2026-12-10' }]);
   });
 });

@@ -143,6 +143,9 @@ beforeEach(async () => {
   await workspaces.upsertUser({ sub: 'sub-rep', displayName: 'Rep' });
   await workspaces.createWorkspace({ id: 'ws-1', name: 'One', createdAt: JST });
   await workspaces.createWorkspace({ id: 'ws-2', name: 'Two', createdAt: JST });
+  for (const ws of ['ws-1', 'ws-2']) {
+    db.prepare('INSERT INTO memberships (id, workspace_id, user_sub, role, joined_at) VALUES (?, ?, ?, ?, ?)').run(`m-${ws}`, ws, 'sub-rep', 'Rep', JST);
+  }
   await new D1StoreRepository(handle).upsertStore({
     normalizedUrl: STORE_URL,
     tradeName: 'Salon Example',

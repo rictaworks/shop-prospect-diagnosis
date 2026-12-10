@@ -494,22 +494,25 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
       return errorResponse(c, shell, 'conflict');
     }
     const ratio = draft.aiBody === null ? null : editRatio(draft.aiBody, body);
-    // The conditional write is the claim: only one request can mark this draft sent, and it never changes afterwards.
-    if (!(await p.repo.markDraftSent(p.access.workspace.id, draft.id, { sentAt: p.now, editRatio: ratio }))) {
-      return errorResponse(c, shell, 'conflict');
-    }
-    await p.repo.appendContactEvent(p.access.workspace.id, p.access.lead.id, {
-      id: crypto.randomUUID(),
-      kind: p.assessment.kind === 'initial' ? 'sent_initial' : 'sent_follow_up',
-      channel,
-      occurredOn: p.today,
+    // One batch: the draft claim, the contact event and the lead move are all written or none is. The conditional
+    // draft update is the claim (only one request can mark this draft sent); a failed claim writes nothing.
+    const recorded = await p.repo.recordDraftSent(p.access.workspace.id, p.access.lead.id, draft.id, {
+      sentAt: p.now,
+      editRatio: ratio,
+      event: {
+        id: crypto.randomUUID(),
+        kind: p.assessment.kind === 'initial' ? 'sent_initial' : 'sent_follow_up',
+        channel,
+        occurredOn: p.today,
+      },
+      status: {
+        state: result.lead.state,
+        lockUntil: result.lead.lockUntil,
+        nextDueOn: result.lead.nextDueOn,
+        dormantCount: result.lead.dormantCount,
+      },
     });
-    await p.repo.updateLeadStatus(p.access.workspace.id, p.access.lead.id, {
-      state: result.lead.state,
-      lockUntil: result.lead.lockUntil,
-      nextDueOn: result.lead.nextDueOn,
-      dormantCount: result.lead.dormantCount,
-    });
+    if (!recorded) return errorResponse(c, shell, 'conflict');
     // The funnel counts a lead once: follow-ups and re-engagement are not new "sent" events.
     if (p.assessment.kind === 'initial' && p.lastSent === null) {
       await recordMetricEvent(p.db, {

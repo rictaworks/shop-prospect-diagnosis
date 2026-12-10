@@ -176,6 +176,15 @@ describe('buildWeeklyReport (F9 aggregation)', () => {
     expect(at('2026-12-21').retroactiveRecorded).toBe(1);
   });
 
+  it('rolls a retroactive record forward past a later week that was already confirmed before it was recorded', () => {
+    const late = ev('2026-12-09T10:00:00+09:00', { kind: 'registered' }, '2026-12-20T20:00:00+09:00');
+    const finalized = { [WEEK]: '2026-12-13T18:00:00+09:00', '2026-12-14': '2026-12-20T18:00:00+09:00' };
+    const at = (weekStart: string) => buildWeeklyReport(input({ weekStart, events: [late], finalizedAt: finalized }));
+    expect(at('2026-12-14').aggregates.newLeads).toBe(0);
+    expect(at('2026-12-21').aggregates.newLeads).toBe(1);
+    expect(at('2026-12-21').retroactiveRecorded).toBe(1);
+  });
+
   it('counts a record made on the Sunday after confirmation in the next week, never in the confirmed week', () => {
     const late = ev('2026-12-09T10:00:00+09:00', { kind: 'registered' }, '2026-12-13T20:00:00+09:00');
     const finalized = { [WEEK]: '2026-12-13T18:00:00+09:00' };

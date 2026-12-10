@@ -97,7 +97,8 @@ function assertCalendarDate(value: CalendarDate): void {
   }
 }
 
-function addDays(date: CalendarDate, days: number): CalendarDate {
+/** Calendar-day arithmetic on a YYYY-MM-DD date. */
+export function addDays(date: CalendarDate, days: number): CalendarDate {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 }
 
@@ -124,13 +125,18 @@ function countedWeekOf(
   const home = jstWeekStart(record.occurredAt);
   const finalized = finalizedAt[home];
   if (finalized !== undefined && instantMs(record.recordedAt) > instantMs(finalized)) {
-    // Never the confirmed week itself (a Sunday record after confirmation), and the week of recording
-    // when that is later, so a confirmed later week is not rewritten either.
+    // Never the confirmed week itself, and the week of recording when that is later. Weeks that were
+    // already confirmed before this record was made are skipped: the first unconfirmed week counts it.
     const recordedWeek = jstWeekStart(record.recordedAt);
     const next = addDays(home, 7);
     // ISO dates compare correctly as text.
-    if (recordedWeek > next) return { week: recordedWeek, retroactive: true };
-    return { week: next, retroactive: true };
+    let week = recordedWeek > next ? recordedWeek : next;
+    for (;;) {
+      const weekFinalized = finalizedAt[week];
+      if (weekFinalized === undefined || instantMs(record.recordedAt) <= instantMs(weekFinalized)) break;
+      week = addDays(week, 7);
+    }
+    return { week, retroactive: true };
   }
   return { week: home, retroactive: false };
 }

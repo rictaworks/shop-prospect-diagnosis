@@ -303,6 +303,8 @@
   "dashboard.figures.label": "Key figures",
   "dashboard.figures.due": "Follow-ups due today",
   "dashboard.figures.replies": "Replies to confirm",
+  "dashboard.figures.ready": "Ready to send",
+  "dashboard.figures.meetings": "Meetings this week",
   "dashboard.figures.notifications": "Unread notifications",
   "dashboard.figures.leads": "Leads",
   "dashboard.due.heading": "Follow-up deadlines today",

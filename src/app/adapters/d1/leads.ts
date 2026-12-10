@@ -233,6 +233,11 @@ export class D1StoreRepository {
   }
 }
 
+// Gates a statement in a batch on the previous statement having changed a row (the guard of that batch).
+// Multi-line so the fragment carries no quoted sentence (hardcoded-text convention).
+const GATE_ON_PREVIOUS_WRITE = `
+  AND changes() = 1`;
+
 export class D1LeadRepository {
   /** `now` is the clock for recorded_at stamps (UTC); tests pass a fixed one. */
   constructor(
@@ -290,11 +295,16 @@ export class D1LeadRepository {
 
   async updateLeadStatus(workspaceId: string, leadId: string, patch: LeadStatusPatch): Promise<void> {
     await this.requireLead(workspaceId, leadId);
-    await this.db
+    await this.statusStatement(workspaceId, leadId, patch, '').run();
+  }
+
+  /** The lead status UPDATE as a statement (not run). `extraWhere` is a fixed SQL fragment, never user input. */
+  private statusStatement(workspaceId: string, leadId: string, patch: LeadStatusPatch, extraWhere: string): D1Statement {
+    return this.db
       .prepare(
         `UPDATE leads SET state = ?, eligibility = COALESCE(?, eligibility),
            eligibility_at = CASE WHEN ? IS NULL THEN eligibility_at ELSE ? END, lock_until = ?, next_due_on = ?,
-           dormant_count = ? WHERE id = ? AND workspace_id = ?`,
+           dormant_count = ? WHERE id = ? AND workspace_id = ? ${extraWhere}`,
       )
       .bind(
         patch.state,
@@ -306,8 +316,7 @@ export class D1LeadRepository {
         patch.dormantCount,
         leadId,
         workspaceId,
-      )
-      .run();
+      );
   }
 
   // -- Observations (4.1). An unconfirmed item is a row with value 'null' and no evidence. ----
@@ -580,6 +589,44 @@ export class D1LeadRepository {
     return changesOf(result) === 1;
   }
 
+  /**
+   * Marks the draft sent, appends the contact event and moves the lead as ONE D1 batch. The conditional draft update is
+   * the guard: when it does not match (already sent, voided, other workspace), every later statement is gated on
+   * changes() and writes nothing, and this returns false (the caller refuses explicitly).
+   */
+  async recordDraftSent(
+    workspaceId: string,
+    leadId: string,
+    draftId: string,
+    input: {
+      readonly sentAt: Instant;
+      readonly editRatio: number | null;
+      readonly event: { readonly id: string; readonly kind: ContactKind; readonly channel: Channel | null; readonly occurredOn: CalendarDate };
+      readonly status: LeadStatusPatch;
+    },
+  ): Promise<boolean> {
+    const results = await this.db.batch([
+      this.db
+        .prepare(
+          `UPDATE drafts SET sent_at = ?, edit_ratio = ? WHERE id = ? AND lead_id = ? AND sent_at IS NULL AND status = 'active'
+             AND lead_id IN (SELECT id FROM leads WHERE workspace_id = ?)`,
+        )
+        .bind(assertJstInstant(input.sentAt, 'sentAt'), input.editRatio, draftId, leadId, workspaceId),
+      this.db
+        .prepare(
+          `INSERT INTO contact_events (id, lead_id, kind, channel, occurred_on, recorded_at)
+           SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1`,
+        )
+        .bind(input.event.id, leadId, input.event.kind, input.event.channel, assertCalendarDate(input.event.occurredOn, 'occurredOn'), this.stamp()),
+      this.statusStatement(workspaceId, leadId, input.status, GATE_ON_PREVIOUS_WRITE),
+    ]);
+    const claimed = changesOf(results[0]) === 1;
+    if (claimed && (changesOf(results[1]) !== 1 || changesOf(results[2]) !== 1)) {
+      throw new NotInWorkspaceError('lead', leadId);
+    }
+    return claimed;
+  }
+
   // -- Contact events (5.4). ---------------------------------------------------------------------
 
   async appendContactEvent(
@@ -733,6 +780,52 @@ export class D1LeadRepository {
       );
     }
     await this.db.batch(statements);
+  }
+
+  /**
+   * Records a meeting outcome, the next meeting (for 'continued') and the lead move as ONE D1 batch. The guard is the
+   * meeting update: it matches only an undecided meeting of a lead that is still in `expectedState`. When it does not
+   * match, every later statement is gated on changes() and writes nothing, and this returns false.
+   */
+  async recordMeetingOutcome(
+    workspaceId: string,
+    leadId: string,
+    meetingId: string,
+    input: {
+      readonly expectedState: LeadState;
+      readonly outcome: MeetingOutcome;
+      readonly nextMeetingId: string | null;
+      readonly status: LeadStatusPatch;
+    },
+  ): Promise<boolean> {
+    const { outcome } = input;
+    const lostReason = outcome.result === 'lost' ? lostReasonToDb(outcome.reason) : null;
+    const nextOn = outcome.result === 'continued' ? assertCalendarDate(outcome.nextOn, 'nextOn') : null;
+    if ((nextOn === null) !== (input.nextMeetingId === null)) throw new TypeError('next_meeting_mismatch');
+    const statements: D1Statement[] = [
+      this.db
+        .prepare(
+          `UPDATE meetings SET outcome = ?, lost_reason = ?, next_on = ?, outcome_recorded_at = ?
+            WHERE id = ? AND lead_id = ? AND outcome IS NULL
+              AND EXISTS (SELECT 1 FROM leads WHERE id = ? AND workspace_id = ? AND state = ?)`,
+        )
+        .bind(outcome.result, lostReason, nextOn, this.stamp(), meetingId, leadId, leadId, workspaceId, input.expectedState),
+      this.statusStatement(workspaceId, leadId, input.status, GATE_ON_PREVIOUS_WRITE),
+    ];
+    if (nextOn !== null && input.nextMeetingId !== null) {
+      statements.push(
+        this.db
+          .prepare(
+            `INSERT INTO meetings (id, lead_id, scheduled_on, recorded_at)
+             SELECT ?, ?, ?, ? WHERE changes() = 1`,
+          )
+          .bind(input.nextMeetingId, leadId, nextOn, this.stamp()),
+      );
+    }
+    const results = await this.db.batch(statements);
+    const claimed = changesOf(results[0]) === 1;
+    if (claimed && results.slice(1).some((result) => changesOf(result) !== 1)) throw new NotInWorkspaceError('lead', leadId);
+    return claimed;
   }
 
   async listMeetings(workspaceId: string, leadId: string): Promise<MeetingRecord[]> {

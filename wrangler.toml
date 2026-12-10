@@ -2,6 +2,8 @@
 # Local development: `wrangler dev` reads .dev.vars (APP_ENV=development), which overrides [vars].
 name = "shop-prospect-diagnosis"
 main = "src/app/index.tsx"
+# Served only through the custom domain; the *.workers.dev address would expose the backend domain.
+workers_dev = false
 compatibility_date = "2026-12-10"
 
 [vars]

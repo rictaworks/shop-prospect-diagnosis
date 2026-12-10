@@ -43,6 +43,8 @@ export interface ValidationContext {
 
 const ADDRESSEE_PLACEHOLDER = '{tradeName}';
 const ASCII_NUMBER = /\d+(?:,\d{3})*(?:\.\d+)?/g;
+// Zero-width characters that hide a break inside a phone number, an address or a banned phrase.
+const INVISIBLE_CHARS = /[\u200B-\u200D\u2060\uFEFF]/g;
 const DASH_VARIANTS = /[\u2010-\u2015\u2212\u30FC]/g;
 const PHONE_NUMBER = new RegExp(
   [
@@ -52,8 +54,18 @@ const PHONE_NUMBER = new RegExp(
     '(?<!\\d)0\\d{9,10}(?!\\d)',
   ].join('|'),
 );
+// Phones written with dots, slashes or spaces between the groups. Dates look alike (05/12/2025), so a match
+// counts only with at least PHONE_MIN_DIGITS digits.
+const PHONE_OTHER_SEPARATORS = /(?<!\d)0\d{1,4} ?[./] ?\d{1,4} ?[./] ?\d{3,4}(?!\d)/g;
+const PHONE_MIN_DIGITS = 10;
 // The look-behind makes the match start only at the beginning of a local-part run (linear time).
-const EMAIL_ADDRESS = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/;
+// The "@" may be spelled (at), [at] or {at} and the dots (dot), [dot] or {dot}.
+const AT_SIGN = '(?:@|\\s?[(\\[{]\\s?at\\s?[)\\]}]\\s?)';
+const DOT_SIGN = '(?:\\.|\\s?[(\\[{]\\s?dot\\s?[)\\]}]\\s?)';
+const EMAIL_ADDRESS = new RegExp(
+  `(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+${AT_SIGN}(?:[A-Za-z0-9-]+${DOT_SIGN})+[A-Za-z]{2,}`,
+  'i',
+);
 // Kanji characters are written as escapes because the convention test forbids Japanese string literals in src/.
 const KANJI_DIGIT_CHARS = '\u3007\u4E00\u4E8C\u4E09\u56DB\u4E94\u516D\u4E03\u516B\u4E5D'; // index = value (0-9)
 const KANJI_ZERO_ALTERNATE = '\u96F6';
@@ -65,9 +77,13 @@ const KANJI_NUMERAL = /[〇零一二三四五六七八九十百千万]+/;
 const KANJI_COUNTER = /件|枚|人|個|回|年|ヶ月|か月|カ月|ヵ月|ケ月|日|円|割|%/;
 const KANJI_FIGURE = new RegExp(`(${KANJI_NUMERAL.source})(?=${KANJI_COUNTER.source})`, 'g');
 
-/** NFKC plus dash variants to a hyphen, for the figure and personal-information checks. */
+/** NFKC, invisible characters removed and dash variants to a hyphen, for the figure and personal-information checks. */
 function normalizeForChecks(text: string): string {
-  return text.normalize('NFKC').replace(DASH_VARIANTS, '-');
+  return text.normalize('NFKC').replace(INVISIBLE_CHARS, '').replace(DASH_VARIANTS, '-');
+}
+
+function hasOtherSeparatorPhone(text: string): boolean {
+  return [...text.matchAll(PHONE_OTHER_SEPARATORS)].some((match) => match[0].replace(/\D/g, '').length >= PHONE_MIN_DIGITS);
 }
 
 function kanjiDigitValue(char: string): number | null {
@@ -190,7 +206,7 @@ function checkMainAxis(claims: readonly Claim[], context: ValidationContext): Vi
 
 /** One violation per banned category that appears in the text (NFKC-normalized). */
 function checkBannedPhrases(body: string, bannedPhrases: BannedPhraseConfig): Violation[] {
-  const text = body.normalize('NFKC');
+  const text = body.normalize('NFKC').replace(INVISIBLE_CHARS, '');
   const violations: Violation[] = [];
   for (const category of BANNED_PHRASE_CATEGORIES) {
     const hit = bannedPhrases[category].some((phrase) => text.includes(phrase.normalize('NFKC')));
@@ -201,7 +217,7 @@ function checkBannedPhrases(body: string, bannedPhrases: BannedPhraseConfig): Vi
 
 function checkPersonalInfo(body: string, context: ValidationContext, rules: Rules): Violation[] {
   const text = bodyWithoutFixedElements(normalizeForChecks(body), fixedElementTexts(context, rules));
-  return PHONE_NUMBER.test(text) || EMAIL_ADDRESS.test(text) ? [{ rule: 'personal_info' }] : [];
+  return PHONE_NUMBER.test(text) || hasOtherSeparatorPhone(text) || EMAIL_ADDRESS.test(text) ? [{ rule: 'personal_info' }] : [];
 }
 
 function checkAddressee(body: string, context: ValidationContext, rules: Rules): Violation[] {

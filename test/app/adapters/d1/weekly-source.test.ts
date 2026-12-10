@@ -296,4 +296,39 @@ describe('D1WeeklyAggregateSource', () => {
     const { aggregates } = await source.aggregate('ws-1', 'rep-1', WEEK);
     expect(aggregates.primaryAxisCounts.return).toBe(1);
   });
+  // Issue 24 (DEBUG 1): state and primary axis are those held at the end of the report week.
+  it('leaves out leads registered after the report week from the state and axis tables', async () => {
+    await addLead('l1');
+    db.prepare(
+      "INSERT INTO diagnoses (id, lead_id, axis_severities, primary_axis, fit, valid_until, created_at) VALUES ('d1', 'l1', '{}', 'discovery', 'fit', '2026-12-31', '2026-12-08T09:00:00+09:00')",
+    ).run();
+    const before = await source.aggregate('ws-1', 'rep-1', '2020-02-03');
+    expect(Object.values(before.aggregates.leadsByState).every((n) => n === 0)).toBe(true);
+    expect(Object.values(before.aggregates.primaryAxisCounts).every((n) => n === 0)).toBe(true);
+    const during = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(during.aggregates.leadsByState.Contacted).toBe(1);
+    expect(during.aggregates.primaryAxisCounts.discovery).toBe(1);
+  });
+
+  it('counts a lead registered on the last day of the week and leaves out one registered at the next Monday 00:00', async () => {
+    await addLead('l1');
+    db.prepare("UPDATE leads SET recorded_at = '2026-12-13T14:59:59.999Z' WHERE id = 'l1'").run();
+    await addLead('l2');
+    db.prepare("UPDATE leads SET recorded_at = '2026-12-13T15:00:00.000Z' WHERE id = 'l2'").run();
+    const { aggregates } = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(aggregates.leadsByState.Contacted).toBe(1);
+  });
+
+  it('ignores a diagnosis made after the end of the report week when picking the primary axis', async () => {
+    await addLead('l1');
+    db.prepare(
+      "INSERT INTO diagnoses (id, lead_id, axis_severities, primary_axis, fit, valid_until, created_at) VALUES ('d1', 'l1', '{}', 'discovery', 'fit', '2027-12-31', '2026-12-08T09:00:00+09:00')",
+    ).run();
+    db.prepare(
+      "INSERT INTO diagnoses (id, lead_id, axis_severities, primary_axis, fit, valid_until, created_at) VALUES ('d2', 'l1', '{}', 'repeat', 'fit', '2027-12-31', '2026-12-14T00:00:00+09:00')",
+    ).run();
+    const { aggregates } = await source.aggregate('ws-1', 'rep-1', WEEK);
+    expect(aggregates.primaryAxisCounts.discovery).toBe(1);
+    expect(aggregates.primaryAxisCounts.return).toBe(0);
+  });
 });

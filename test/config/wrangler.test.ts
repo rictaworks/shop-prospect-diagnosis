@@ -25,6 +25,11 @@ describe('wrangler.toml (App Worker)', () => {
     expect(existsSync(resolve(ROOT, 'src/app/index.tsx'))).toBe(true);
   });
 
+  it('is not served on workers.dev (the backend domain stays hidden behind the custom domain)', () => {
+    expect(read('wrangler.toml')).toMatch(/^workers_dev\s*=\s*false\s*$/m);
+    expect(read('wrangler.admin.toml')).toMatch(/^workers_dev\s*=\s*false\s*$/m);
+  });
+
   it('runs a daily Cron Trigger at JST 00:05 (UTC 15:05)', () => {
     expect(toml).toMatch(/\[triggers\][\s\S]*crons\s*=\s*\[\s*"5 15 \* \* \*"\s*\]/);
   });

@@ -156,7 +156,6 @@ export const LeadDetailPage: FC<LeadDetailPageProps> = ({
             <ChannelsPanel shell={shell} evaluation={channels} />
           </div>
         </div>
-        {lower}
         <DraftPanel {...draft} />
         {lower}
       </div>

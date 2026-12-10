@@ -331,6 +331,31 @@ describe('validateMessage: personal information (5.3 個人情報)', () => {
     expect(violationsOf(result)).toContainEqual({ rule: 'personal_info' });
   });
 
+  it.each(['03.1234.5678', '03/1234/5678', '090.1234.5678', '03 / 1234 / 5678'])('flags the phone format with other separators %s', (phone) => {
+    expect(violationsOf(run(draft(`${VALID_BODY}\n電話は${phone}です。`)))).toContainEqual({ rule: 'personal_info' });
+  });
+
+  it('does not read a slash-separated date as a phone number', () => {
+    expect(rulesOf(run(draft(`${VALID_BODY}\n05/12/2025`)))).not.toContain('personal_info');
+  });
+
+  it.each(['staff(at)example.jp', 'staff[at]example.jp', 'staff (at) example.jp', 'staff[AT]example[dot]jp', 'staff{at}example.co.jp'])(
+    'flags the obfuscated email %s',
+    (mail) => {
+      expect(violationsOf(run(draft(`${VALID_BODY}\n連絡先は ${mail} です。`)))).toContainEqual({ rule: 'personal_info' });
+    },
+  );
+
+  it.each(['\u200B', '\u200C', '\u200D', '\u2060', '\uFEFF'])('sees through the invisible character %j in a phone, an email and a banned phrase', (_unused) => {
+    const zw = _unused;
+    const phone = run(draft(`${VALID_BODY}\n電話は03-12${zw}34-5678です。`));
+    expect(violationsOf(phone)).toContainEqual({ rule: 'personal_info' });
+    const mail = run(draft(`${VALID_BODY}\n連絡先は staff@exa${zw}mple.jp です。`));
+    expect(violationsOf(mail)).toContainEqual({ rule: 'personal_info' });
+    const banned = run(draft(`${VALID_BODY}\n必${zw}ず`));
+    expect(violationsOf(banned)).toContainEqual({ rule: 'banned_phrase', bannedCategory: 'guarantee' });
+  });
+
   it('does not flag a phone-like number inside the sender block', () => {
     const sender: SenderProfile = {
       ...SENDER,
