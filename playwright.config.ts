@@ -17,6 +17,10 @@ const D1_NAME = 'shop-prospect-diagnosis';
 // servers one after another, so the first one (owner) migrates and seeds before the others open the database.
 const PERSIST = `${E2E_DIR}/state`;
 
+// CI (issue #108): GitHub Actions sets CI=true. There the run also writes an HTML report (uploaded as an artifact
+// on failure) and rejects a committed test.only. Local runs keep the list reporter only.
+const ON_CI = Boolean(process.env['CI']);
+
 function serverCommand(name: string, config: string, port: number, inspector: number, extraVars: string, setup: boolean): string {
   const migrate = `npx wrangler d1 migrations apply ${D1_NAME} --local --persist-to ${PERSIST} -c ${config}`;
   const seed = `npx wrangler d1 execute ${D1_NAME} --local --persist-to ${PERSIST} -c ${config} --file scripts/dev-seed.sql`;
@@ -29,9 +33,10 @@ export default defineConfig({
   testDir: 'test',
   fullyParallel: false,
   workers: 1,
+  forbidOnly: ON_CI,
   timeout: 60_000,
   expect: { timeout: 10_000 },
-  reporter: [['list']],
+  reporter: ON_CI ? [['list'], ['html', { open: 'never' }]] : [['list']],
   projects: [
     {
       name: 'e2e-owner',
