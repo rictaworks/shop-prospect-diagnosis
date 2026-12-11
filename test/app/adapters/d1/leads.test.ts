@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { D1Like, D1Statement } from '../../../../src/app/adapters/d1/database';
 import { D1LeadRepository, D1StoreRepository } from '../../../../src/app/adapters/d1/leads';
 import { D1WorkspaceRepository } from '../../../../src/app/adapters/d1/workspaces';
-import type { Diagnosis, ObservationSet } from '../../../../src/core/types';
+import type { Diagnosis, ObservationSet, ValidationResult } from '../../../../src/core/types';
 
 // Requirements 4 (observations, diagnosis), 5 (drafts), 6 (states), 7 (reply), 8 (meeting),
 // 10 (stop ledger), 9 (weekly report), 11.4 (no reply body, no personal data), 2 (isolation).
@@ -208,6 +208,84 @@ describe('D1LeadRepository leads', () => {
     expect(await leads.getLead('ws-1', 'lead-1')).toMatchObject({ state: 'Ready' });
     expect(await leads.updateLeadStatusIfState('ws-1', 'lead-1', 'Ready', patch)).toBe(true);
     expect(await leads.getLead('ws-1', 'lead-1')).toMatchObject({ state: 'NotFit' });
+  });
+
+  // Issue 101: Ready is written only while the lead is Candidate and the validated draft is still its latest active,
+  // sendable draft, decided in the same batch as the write. A refused write leaves no history row.
+  describe('updateLeadStatusIfState with a required sendable latest draft (issue 101)', () => {
+    const ready = { state: 'Ready', lockUntil: null, nextDueOn: null, dormantCount: 0 } as const;
+    const result = { body: 'Hello', claims: [] };
+    const passing: ValidationResult = { sendable: true };
+    const failing: ValidationResult = { sendable: false, violations: [{ rule: 'banned_phrase' }] };
+    const historyOf = () =>
+      (
+        db.prepare('SELECT state FROM lead_state_history WHERE lead_id = ? ORDER BY rowid').all('lead-1') as {
+          state: string;
+        }[]
+      ).map((row) => row.state);
+
+    it('moves Candidate to Ready and records the history row when the draft is the latest sendable one', async () => {
+      await leads.createDraft('ws-1', 'lead-1', { id: 'dr-1', channel: 'email', result, validation: passing });
+      expect(
+        await leads.updateLeadStatusIfState('ws-1', 'lead-1', 'Candidate', ready, { sendableLatestDraftId: 'dr-1' }),
+      ).toBe(true);
+      expect(await leads.getLead('ws-1', 'lead-1')).toMatchObject({ state: 'Ready' });
+      expect(historyOf()).toEqual(['Candidate', 'Ready']);
+    });
+
+    it('writes nothing when a newer active draft was saved after the validated one', async () => {
+      await leads.createDraft('ws-1', 'lead-1', { id: 'dr-1', channel: 'email', result, validation: passing });
+      await leads.createDraft('ws-1', 'lead-1', { id: 'dr-2', channel: 'email', result, validation: failing });
+      expect(
+        await leads.updateLeadStatusIfState('ws-1', 'lead-1', 'Candidate', ready, { sendableLatestDraftId: 'dr-1' }),
+      ).toBe(false);
+      expect(await leads.getLead('ws-1', 'lead-1')).toMatchObject({ state: 'Candidate' });
+      expect(historyOf()).toEqual(['Candidate']);
+    });
+
+    it('writes nothing when the validated draft now stores a failing result', async () => {
+      await leads.createDraft('ws-1', 'lead-1', { id: 'dr-1', channel: 'email', result, validation: passing });
+      await leads.updateUnsentDraft('ws-1', 'dr-1', { body: 'Hello again', validation: failing });
+      expect(
+        await leads.updateLeadStatusIfState('ws-1', 'lead-1', 'Candidate', ready, { sendableLatestDraftId: 'dr-1' }),
+      ).toBe(false);
+      expect(await leads.getLead('ws-1', 'lead-1')).toMatchObject({ state: 'Candidate' });
+      expect(historyOf()).toEqual(['Candidate']);
+    });
+
+    it('writes nothing when the lead is no longer Candidate', async () => {
+      await leads.createDraft('ws-1', 'lead-1', { id: 'dr-1', channel: 'email', result, validation: passing });
+      db.prepare("UPDATE leads SET state = 'Stopped' WHERE id = 'lead-1'").run();
+      expect(
+        await leads.updateLeadStatusIfState('ws-1', 'lead-1', 'Candidate', ready, { sendableLatestDraftId: 'dr-1' }),
+      ).toBe(false);
+      expect(await leads.getLead('ws-1', 'lead-1')).toMatchObject({ state: 'Stopped' });
+      expect(historyOf()).toEqual(['Candidate']);
+    });
+
+    it('writes nothing for a draft of another lead or one that was voided', async () => {
+      await leads.createLead({
+        id: 'lead-2',
+        workspaceId: 'ws-1',
+        storeUrl: STORE_URL,
+        repId: 'sub-rep',
+        state: 'Candidate',
+        optOutTokenHash: 'hash-lead-2',
+      });
+      await leads.createDraft('ws-1', 'lead-2', { id: 'dr-other', channel: 'email', result, validation: passing });
+      expect(
+        await leads.updateLeadStatusIfState('ws-1', 'lead-1', 'Candidate', ready, {
+          sendableLatestDraftId: 'dr-other',
+        }),
+      ).toBe(false);
+      await leads.createDraft('ws-1', 'lead-1', { id: 'dr-1', channel: 'email', result, validation: passing });
+      db.prepare("UPDATE drafts SET status = 'voided' WHERE id = 'dr-1'").run();
+      expect(
+        await leads.updateLeadStatusIfState('ws-1', 'lead-1', 'Candidate', ready, { sendableLatestDraftId: 'dr-1' }),
+      ).toBe(false);
+      expect(await leads.getLead('ws-1', 'lead-1')).toMatchObject({ state: 'Candidate' });
+      expect(historyOf()).toEqual(['Candidate']);
+    });
   });
 
   it('never returns a lead of another workspace', async () => {
