@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stop requests - Prospect Diagnosis</title>
+<meta name="description" content="Learn how stop requests are processed and how the stop list works.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Prospect Diagnosis">
+<meta property="og:title" content="Stop requests - Prospect Diagnosis">
+<meta property="og:description" content="Learn how stop requests are processed and how the stop list works.">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@600;700;800&amp;family=Noto+Sans+JP:wght@400;500;700&amp;display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha512-SnH5WK+bZxgPHs44uWIX+LLJAJ9/2PkPKZ5QiAj6Ta86w+fsb2TkcmfRyVX3pBnMFcV7oQPJkl9QevSCWr3W6A==" crossorigin="anonymous">
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<div class="page">
+<header class="header">
+<a class="brand" href="/"><i class="fa-solid fa-check" aria-hidden="true"></i><span>Prospect Diagnosis</span></a>
+<nav class="site-nav" aria-label="Main navigation">
+<a href="/manual/" aria-current="true">Manual</a>
+<a href="/terms/">Terms of Use</a>
+<a href="/privacy/">Privacy Policy</a>
+<a href="/operator/">Operator</a>
+<a href="/ai/">AI Use</a>
+</nav>
+</header>
+<main id="main" class="main">
+<nav class="manual-nav" aria-label="Manual navigation">
+<ol>
+<li><a href="/manual/">Overview</a></li>
+<li><a href="/manual/getting-started/">Getting started</a></li>
+<li><a href="/manual/sales-rep/">Sales rep guide</a></li>
+<li><a href="/manual/owner/">Owner guide</a></li>
+<li><a href="/manual/ai-keys/">AI keys</a></li>
+<li><a href="/manual/stop-requests/" aria-current="page">Stop requests</a></li>
+<li><a href="/manual/faq/">FAQ</a></li>
+</ol>
+</nav>
+<div class="card">
+<h1>Stop requests</h1>
+<div class="underline"></div>
+<p>Stores can ask you to stop contacting them through the stop link or a reply.</p>
+<section>
+<h2>Stop link in every message</h2>
+<p>Every message carries a stop link and sender details.</p>
+<p>The check <span class="ui-label" data-i18n="leads.draft.check.opt_out_notice">Opt-out link and sender details included</span> enforces this.</p>
+<p>If the app address is not configured, it shows <span class="ui-label" data-i18n="leads.draft.baseUrlMissing">The app address is not configured, so stop links cannot be created. Ask the administrator.</span></p>
+</section>
+<section>
+<h2>Store side stop page</h2>
+<ol class="steps">
+<li>The store opens the <span class="ui-label" data-i18n="optOut.heading">Stop contact</span> page from the message stop link without signing in.</li>
+<li>The store completes the security check.</li>
+<li>The store presses <span class="ui-label" data-i18n="optOut.submit">Stop contact</span>.</li>
+</ol>
+<p>The page allows the store to stop contact without providing a name, contact details or reason.</p>
+<p>The result is <span class="ui-label" data-i18n="optOut.done.title">Stop request received</span>.</p>
+</section>
+<section>
+<h2>Effect of a stop request</h2>
+<p>The lead becomes <span class="ui-label" data-i18n="leads.state.Stopped">Stopped</span>.</p>
+<p>The store goes on the workspace stop ledger.</p>
+<p>The assigned rep and every owner receive a <span class="ui-label" data-i18n="dashboard.notification.opt_out_received">Stop request received</span> notification.</p>
+<p>If a meeting was set and the store used the stop page, only the assigned rep receives a <span class="ui-label" data-i18n="dashboard.notification.meeting_cancel_required">Meeting cancelled after a stop request</span> notification.</p>
+<p>When the rep stops contact in the app, both the rep and the owners get the meeting cancelled notification if a meeting was set.</p>
+</section>
+<section>
+<h2>Rep side stop</h2>
+<p>A likely stop request pauses follow-ups and shows <span class="ui-label" data-i18n="dashboard.replies.next.possible_stop_request">Follow-ups for this lead are already paused. Open the lead to confirm whether the store asked you to stop.</span></p>
+<p>You can stop contact from a reply by choosing <span class="ui-label" data-i18n="reply.choice.stop">Asked to stop contact (move to Stopped and never contact again)</span> and pressing <span class="ui-label" data-i18n="reply.choice.submit">Confirm choice</span>.</p>
+<p>Alternatively, go to the <span class="ui-label" data-i18n="reply.stop.heading">Stop contact</span> section, tick <span class="ui-label" data-i18n="reply.stop.confirm">I confirm that this store must not be contacted again</span> and press <span class="ui-label" data-i18n="reply.stop.submit">Stop contact</span>.</p>
+</section>
+<section>
+<h2>Declined stores</h2>
+<p>Declined and stopped stores go on the stop ledger.</p>
+</section>
+<section>
+<h2>No re-registration</h2>
+<p>No rep can create a lead for that store again in that workspace.</p>
+<p>Attempting to register it shows <span class="ui-label" data-i18n="leads.error.stopped">This store is on the stop list of this workspace, so it cannot be registered.</span></p>
+<p>An existing lead shows <span class="ui-label" data-i18n="leads.detail.exclusion.stop_requested">The Store asked to stop contact. It is on this Workspace Stop list.</span> or <span class="ui-label" data-i18n="leads.detail.exclusion.refused">The Store declined. It is on this Workspace Stop list.</span></p>
+</section>
+<section>
+<h2>What the stop list keeps</h2>
+<p>The stop ledger keeps the workspace, store URL, source and time.</p>
+<p>The store gives no name, contact or reason.</p>
+</section>
+</div>
+</main>
+<footer class="footer">
+<p>Questions: <a href="mailto:info@rictaworks.jp">info@rictaworks.jp</a></p>
+<p><a href="https://github.com/rictaworks/shop-prospect-diagnosis" rel="noopener noreferrer">Source code (MIT)</a></p>
+</footer>
+</div>
+</body>
+</html>

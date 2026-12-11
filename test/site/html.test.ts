@@ -4,13 +4,30 @@ import { FileSystemConfigLoader, HtmlValidate } from 'html-validate/node';
 import { describe, expect, it } from 'vitest';
 import en from '../../src/app/i18n/en.json';
 import settings from '../../config/settings.json';
-import { SITE_DIR, read, relativeToRoot, siteHtmlFiles } from './files';
+import { KEY_URLS, SITE_DIR, read, relativeToRoot, siteHtmlFiles } from './files';
 
 const EMOJI = /\p{Extended_Pictographic}/u;
 const FILES = siteHtmlFiles();
 const GITHUB = 'https://github.com/rictaworks/shop-prospect-diagnosis';
-const PAGES = ['site/index.html', 'site/terms/index.html', 'site/privacy/index.html', 'site/operator/index.html', 'site/ai/index.html'];
+const MANUAL_PAGES = [
+  'site/manual/index.html',
+  'site/manual/getting-started/index.html',
+  'site/manual/sales-rep/index.html',
+  'site/manual/owner/index.html',
+  'site/manual/ai-keys/index.html',
+  'site/manual/stop-requests/index.html',
+  'site/manual/faq/index.html',
+];
+const PAGES = [
+  'site/index.html',
+  'site/terms/index.html',
+  'site/privacy/index.html',
+  'site/operator/index.html',
+  'site/ai/index.html',
+  ...MANUAL_PAGES,
+];
 const NAV_PATHS: Record<string, string> = {
+  'site/manual/index.html': '/manual/',
   'site/terms/index.html': '/terms/',
   'site/privacy/index.html': '/privacy/',
   'site/operator/index.html': '/operator/',
@@ -23,11 +40,12 @@ function providerTermsHosts(): string[] {
   const walk = (value: unknown): void => {
     if (typeof value !== 'object' || value === null) return;
     for (const [key, child] of Object.entries(value)) {
-      if (key === 'termsUrl' && typeof child === 'string') urls.push(new URL(child).host);
+      if ((key === 'termsUrl' || key === 'pricingUrl') && typeof child === 'string') urls.push(new URL(child).host);
       else walk(child);
     }
   };
   walk(settings);
+  for (const url of Object.values(KEY_URLS)) urls.push(new URL(url).host);
   return urls;
 }
 
@@ -44,7 +62,7 @@ function textOf(html: string, selector: RegExp): string {
 }
 
 describe('static site HTML (QC01)', () => {
-  it('has exactly the top page, the legal pages, the AI use page and the not-found page', () => {
+  it('has exactly the top page, the legal pages, the AI use page, the manual pages and the not-found page', () => {
     const names = FILES.map((file) => relativeToRoot(file)).sort();
     expect(names).toEqual([...PAGES, 'site/404.html'].sort());
   });
@@ -147,12 +165,16 @@ describe('static site HTML (QC01)', () => {
     it('has the shared navigation with the right current page', () => {
       const nav = NAV_RE.exec(html)?.[0] ?? '';
       expect(nav).not.toBe('');
-      const current = nav.match(/aria-current="page"/g) ?? [];
+      const current = nav.match(/aria-current="[a-z]+"/g) ?? [];
       const expected = NAV_PATHS[name];
-      if (expected === undefined) {
+      if (MANUAL_PAGES.includes(name) && name !== 'site/manual/index.html') {
+        // A manual sub-page marks the Manual section as current, not as the current page.
+        expect(current).toEqual(['aria-current="true"']);
+        expect(nav).toContain('<a href="/manual/" aria-current="true">');
+      } else if (expected === undefined) {
         expect(current).toHaveLength(0);
       } else {
-        expect(current).toHaveLength(1);
+        expect(current).toEqual(['aria-current="page"']);
         expect(nav).toContain(`<a href="${expected}" aria-current="page">`);
       }
       expect(html).toContain(`<span>${en['app.name']}</span>`);
@@ -160,10 +182,12 @@ describe('static site HTML (QC01)', () => {
   });
 
   it('uses the same navigation block on every page, and its labels match the app footer names', () => {
-    const blocks = FILES.map((file) => (NAV_RE.exec(readFileSync(file, 'utf8'))?.[0] ?? '').replace(' aria-current="page"', ''));
+    const blocks = FILES.map((file) => (NAV_RE.exec(readFileSync(file, 'utf8'))?.[0] ?? '').replace(' aria-current="page"', '').replace(' aria-current="true"', ''));
     expect(blocks[0]).not.toBe('');
     for (const block of blocks) expect(block).toBe(blocks[0]);
     const nav = blocks[0] ?? '';
+    const hrefs = [...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+    expect(hrefs).toEqual(['/manual/', '/terms/', '/privacy/', '/operator/', '/ai/']);
     expect(nav).toContain(`>${en['siteLinks.terms']}</a>`);
     expect(nav).toContain(`>${en['siteLinks.privacy']}</a>`);
     expect(nav).toContain(`>${en['siteLinks.operator']}</a>`);

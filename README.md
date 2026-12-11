@@ -50,7 +50,7 @@ npm run dev:seed
 
 ## Static site pages
 
-The public site is a separate Worker (`shop-prospect-diagnosis-site`, Workers Static Assets only, `wrangler.site.toml`, files in `site/`). It has no script, no bindings and sets no cookie; the security headers (CSP, HSTS and others) come from `site/_headers`. The pages use the same design tokens as the app. The manual page is added by a later issue.
+The public site is a separate Worker (`shop-prospect-diagnosis-site`, Workers Static Assets only, `wrangler.site.toml`, files in `site/`). It has no script, no bindings and sets no cookie; the security headers (CSP, HSTS and others) come from `site/_headers`. The pages use the same design tokens as the app. The user manual lives under `site/manual/`; every app label it quotes is a `<span class="ui-label" data-i18n="KEY">` whose text is tested to equal the value of `KEY` in `src/app/i18n/en.json`, and the key must be used by the app.
 
 | Page | URL | Notes |
 |---|---|---|
@@ -59,6 +59,13 @@ The public site is a separate Worker (`shop-prospect-diagnosis-site`, Workers St
 | Privacy Policy | `/privacy/` | `site/privacy/index.html`, includes the cookies |
 | Operator | `/operator/` | `site/operator/index.html` |
 | AI Use | `/ai/` | `site/ai/index.html` |
+| Manual | `/manual/` | `site/manual/index.html`: overview, who should read which page, and the list of manual pages |
+| Getting started | `/manual/getting-started/` | `site/manual/getting-started/index.html`: sign in, workspace, invitations, settings (Owner) |
+| Sales rep guide | `/manual/sales-rep/` | `site/manual/sales-rep/index.html`: register a store through to follow-up and stop |
+| Owner guide | `/manual/owner/` | `site/manual/owner/index.html`: dashboard, lead list, weekly reports |
+| AI keys | `/manual/ai-keys/` | `site/manual/ai-keys/index.html`: personal keys kept in the browser, links to where each key is issued, pricing and data-use links |
+| Stop requests | `/manual/stop-requests/` | `site/manual/stop-requests/index.html`: stop page, stop ledger, no re-registration |
+| FAQ | `/manual/faq/` | `site/manual/faq/index.html`: common questions and the contact address |
 | Not found | any unknown path | `site/404.html`, status 404 |
 
 The app links to the site top, Terms of Use, Privacy Policy and Operator pages from the footer of the sign-in page, every page with the sidebar, and the stop-contact page (`/opt-out`). The base of the link is `SITE_BASE_URL` (an origin without a path). In production it is required and must be `https`; if it is missing or invalid, those pages return the error page and the log carries `SITE_BASE_URL_MISSING` or `SITE_BASE_URL_INVALID`. In development it defaults to `http://localhost:8790`.

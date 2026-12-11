@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI keys - Prospect Diagnosis</title>
+<meta name="description" content="Learn how to save and manage your personal AI keys in the browser.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Prospect Diagnosis">
+<meta property="og:title" content="AI keys - Prospect Diagnosis">
+<meta property="og:description" content="Learn how to save and manage your personal AI keys in the browser.">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@600;700;800&amp;family=Noto+Sans+JP:wght@400;500;700&amp;display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha512-SnH5WK+bZxgPHs44uWIX+LLJAJ9/2PkPKZ5QiAj6Ta86w+fsb2TkcmfRyVX3pBnMFcV7oQPJkl9QevSCWr3W6A==" crossorigin="anonymous">
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<div class="page">
+<header class="header">
+<a class="brand" href="/"><i class="fa-solid fa-check" aria-hidden="true"></i><span>Prospect Diagnosis</span></a>
+<nav class="site-nav" aria-label="Main navigation">
+<a href="/manual/" aria-current="true">Manual</a>
+<a href="/terms/">Terms of Use</a>
+<a href="/privacy/">Privacy Policy</a>
+<a href="/operator/">Operator</a>
+<a href="/ai/">AI Use</a>
+</nav>
+</header>
+<main id="main" class="main">
+<nav class="manual-nav" aria-label="Manual navigation">
+<ol>
+<li><a href="/manual/">Overview</a></li>
+<li><a href="/manual/getting-started/">Getting started</a></li>
+<li><a href="/manual/sales-rep/">Sales rep guide</a></li>
+<li><a href="/manual/owner/">Owner guide</a></li>
+<li><a href="/manual/ai-keys/" aria-current="page">AI keys</a></li>
+<li><a href="/manual/stop-requests/">Stop requests</a></li>
+<li><a href="/manual/faq/">FAQ</a></li>
+</ol>
+</nav>
+<div class="card">
+<h1>AI keys</h1>
+<div class="underline"></div>
+<p>You can save personal AI keys to use Gemini and Jev features.</p>
+<section>
+<h2>Where to get AI keys</h2>
+<p>Get a Gemini key from the Google AI Studio API keys page at <a href="https://aistudio.google.com/apikey" rel="noopener noreferrer">https://aistudio.google.com/apikey</a>.</p>
+<p>Get a Jev key from the TypeSafe console API keys page at <a href="https://console.typesafe.ai/keys" rel="noopener noreferrer">https://console.typesafe.ai/keys</a>.</p>
+<p>Signing in to the provider is required.</p>
+</section>
+<section>
+<h2>Where to enter AI keys</h2>
+<ol class="steps">
+<li>Press <span class="ui-label" data-i18n="nav.settings">Settings</span> in the sidebar.</li>
+<li>Go to the <span class="ui-label" data-i18n="settings.byok.heading">Personal: AI keys</span> section.</li>
+</ol>
+<p><span class="ui-label" data-i18n="settings.byok.help">Keys are saved only in this browser. They are sent to the server only with the AI request that uses them, and are never stored there.</span></p>
+</section>
+<section>
+<h2>Fields and buttons</h2>
+<ol class="steps">
+<li>Enter your <span class="ui-label" data-i18n="settings.byok.geminiKey">Gemini API key</span>, <span class="ui-label" data-i18n="settings.byok.geminiModel">Gemini model name</span> and <span class="ui-label" data-i18n="settings.byok.jevKey">Jev API key</span>.</li>
+<li>Press <span class="ui-label" data-i18n="settings.byok.save">Save in this browser</span>.</li>
+</ol>
+<p>The Gemini key field shows the note <span class="ui-label" data-i18n="settings.byok.geminiKeyUse">Used for drafts and weekly summaries.</span></p>
+<p>The Gemini model name must use the gemini-... format.</p>
+<p>The Jev key field shows the note <span class="ui-label" data-i18n="settings.byok.jevKeyUse">Used for reply classification with jev-1.13.0.</span></p>
+<p>The status shows <span class="ui-label" data-i18n="settings.byok.status.saved">Saved in this browser</span> or <span class="ui-label" data-i18n="settings.byok.status.none">Not saved</span>.</p>
+<p>To remove keys, press <span class="ui-label" data-i18n="settings.byok.clear">Clear keys</span> and confirm with <span class="ui-label" data-i18n="settings.byok.clearConfirmButton">Remove from this browser</span>.</p>
+</section>
+<section>
+<h2>Storage and usage</h2>
+<p>Keys are saved only in this browser.</p>
+<p>Another browser or device needs them entered again.</p>
+<p>The keys are sent only when you press <span class="ui-label" data-i18n="weekly.generate">Generate summary</span>, <span class="ui-label" data-i18n="leads.draft.generate">Draft with Gemini</span> or <span class="ui-label" data-i18n="reply.classify">Classify with Jev</span>.</p>
+</section>
+<section>
+<h2>Pricing and limits</h2>
+<p>The <span class="ui-label" data-i18n="settings.byok.heading">Personal: AI keys</span> section links to <span class="ui-label" data-i18n="settings.byok.geminiPricing">Gemini pricing</span> (<a href="https://ai.google.dev/pricing" rel="noopener noreferrer">https://ai.google.dev/pricing</a>) and <span class="ui-label" data-i18n="settings.byok.jevPricing">Jev pricing</span> (<a href="https://docs.typesafe.ai/models" rel="noopener noreferrer">https://docs.typesafe.ai/models</a>).</p>
+<p><span class="ui-label" data-i18n="settings.byok.limitNote">Usage limits are set in each provider's console. This app does not set or display them.</span></p>
+</section>
+<section>
+<h2>Data use and terms</h2>
+<p>The <span class="ui-label" data-i18n="settings.byok.heading">Personal: AI keys</span> section links to <span class="ui-label" data-i18n="settings.byok.geminiDataUse">How Gemini uses your data</span> and <span class="ui-label" data-i18n="settings.byok.jevDataUse">How Jev uses your data</span>.</p>
+<p>These open the <span class="ui-label" data-i18n="settings.terms.heading">How AI providers use your data</span> screen.</p>
+<p>Provider terms are available at <a href="https://aistudio.google.com/docs/terms" rel="noopener noreferrer">https://aistudio.google.com/docs/terms</a> and <a href="https://typesafe.ai/legal/privacy-policy" rel="noopener noreferrer">https://typesafe.ai/legal/privacy-policy</a>.</p>
+<p><span class="ui-label" data-i18n="settings.byok.terms">Each provider's terms describe how it uses data sent through its API. Read them before you add a key.</span></p>
+</section>
+<section>
+<h2>What happens without a key</h2>
+<p>When attempting to draft with Gemini without a key, it shows <span class="ui-label" data-i18n="leads.draft.msg.keyMissing">No Gemini key or model is saved in this browser. Add them in Settings or write by hand.</span></p>
+<p>When attempting to generate a summary without a key, it shows <span class="ui-label" data-i18n="weekly.summaryKeyMissing">The summary was not written because your Gemini key or model is not set. This weekly report shows the totals only. Set them in Settings.</span></p>
+<p>When attempting to classify with Jev without a key, it shows <span class="ui-label" data-i18n="reply.error.keyMissing">The Jev key is not set in this browser. Add it in Settings, or classify the reply by hand below.</span></p>
+</section>
+</div>
+</main>
+<footer class="footer">
+<p>Questions: <a href="mailto:info@rictaworks.jp">info@rictaworks.jp</a></p>
+<p><a href="https://github.com/rictaworks/shop-prospect-diagnosis" rel="noopener noreferrer">Source code (MIT)</a></p>
+</footer>
+</div>
+</body>
+</html>
