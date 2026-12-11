@@ -12,3 +12,12 @@ export function siteHtmlFiles(): string[] {
 }
 
 export const relativeToRoot = (file: string): string => file.slice(ROOT.length + 1).replace(/\\/g, '/');
+
+/**
+ * Pages where each provider issues API keys. The app itself has no such link, so the manual
+ * is the only place that names them; the tests allow exactly these two outbound key links.
+ */
+export const KEY_URLS: Readonly<Record<'gemini' | 'jev', string>> = {
+  gemini: 'https://aistudio.google.com/apikey',
+  jev: 'https://console.typesafe.ai/keys',
+};

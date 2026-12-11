@@ -11,6 +11,7 @@ const PAGES = [
   { path: '/operator/', title: 'Operator', current: 'Operator' },
   { path: '/ai/', title: 'AI Use', current: 'AI Use' },
 ];
+const NAV_LINKS = 5;
 
 function watchConsole(page: import('@playwright/test').Page): string[] {
   const problems: string[] = [];
@@ -43,8 +44,8 @@ for (const entry of PAGES) {
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(245, 247, 250)');
     await expect(page.locator('script')).toHaveCount(0);
     const nav = page.getByRole('navigation', { name: 'Main navigation' });
-    await expect(nav.getByRole('link')).toHaveCount(4);
-    if (entry.current === null) await expect(nav.locator('[aria-current="page"]')).toHaveCount(0);
+    await expect(nav.getByRole('link')).toHaveCount(NAV_LINKS);
+    if (entry.current === null) await expect(nav.locator('[aria-current]')).toHaveCount(0);
     else await expect(nav.getByRole('link', { name: entry.current })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('contentinfo').getByRole('link', { name: 'info@rictaworks.jp' })).toBeVisible();
     await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Source code (MIT)' })).toHaveAttribute(
@@ -70,6 +71,13 @@ test('every navigation link opens its page', async ({ page }) => {
     await expect(page).toHaveURL(`${SITE}${entry.path}`);
     await expect(page.getByRole('heading', { level: 1, name: entry.title })).toBeVisible();
   }
+});
+
+test('the Manual navigation link opens the manual overview', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Manual' }).click();
+  await expect(page).toHaveURL(`${SITE}/manual/`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
 });
 
 test('the brand link returns to the top page', async ({ page }) => {
@@ -125,7 +133,7 @@ test('an unknown path returns the 404 page with status 404, the navigation and t
   expectSecurityHeaders(response?.headers() ?? {});
   await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
-  await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link')).toHaveCount(4);
+  await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link')).toHaveCount(NAV_LINKS);
   // The browser logs the 404 status of the page itself; anything else (for example a CSP violation) is a failure.
   expect(problems.filter((text) => !text.includes('status of 404'))).toEqual([]);
   await page.getByRole('main').getByRole('link', { name: 'Back to home page' }).click();

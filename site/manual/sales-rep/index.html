@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sales rep guide - Prospect Diagnosis</title>
+<meta name="description" content="Learn how to register stores, write drafts, record meetings and confirm weekly reports.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Prospect Diagnosis">
+<meta property="og:title" content="Sales rep guide - Prospect Diagnosis">
+<meta property="og:description" content="Learn how to register stores, write drafts, record meetings and confirm weekly reports.">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@600;700;800&amp;family=Noto+Sans+JP:wght@400;500;700&amp;display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha512-SnH5WK+bZxgPHs44uWIX+LLJAJ9/2PkPKZ5QiAj6Ta86w+fsb2TkcmfRyVX3pBnMFcV7oQPJkl9QevSCWr3W6A==" crossorigin="anonymous">
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<div class="page">
+<header class="header">
+<a class="brand" href="/"><i class="fa-solid fa-check" aria-hidden="true"></i><span>Prospect Diagnosis</span></a>
+<nav class="site-nav" aria-label="Main navigation">
+<a href="/manual/" aria-current="true">Manual</a>
+<a href="/terms/">Terms of Use</a>
+<a href="/privacy/">Privacy Policy</a>
+<a href="/operator/">Operator</a>
+<a href="/ai/">AI Use</a>
+</nav>
+</header>
+<main id="main" class="main">
+<nav class="manual-nav" aria-label="Manual navigation">
+<ol>
+<li><a href="/manual/">Overview</a></li>
+<li><a href="/manual/getting-started/">Getting started</a></li>
+<li><a href="/manual/sales-rep/" aria-current="page">Sales rep guide</a></li>
+<li><a href="/manual/owner/">Owner guide</a></li>
+<li><a href="/manual/ai-keys/">AI keys</a></li>
+<li><a href="/manual/stop-requests/">Stop requests</a></li>
+<li><a href="/manual/faq/">FAQ</a></li>
+</ol>
+</nav>
+<div class="card">
+<h1>Sales rep guide</h1>
+<div class="underline"></div>
+<p>Follow this flow to manage your leads as a sales rep.</p>
+<section>
+<h2>Join a workspace</h2>
+<ol class="steps">
+<li>Open the invitation link.</li>
+<li>Sign in if needed.</li>
+<li>Complete the security check.</li>
+<li>Press <span class="ui-label" data-i18n="invite.button">Accept invitation</span>.</li>
+<li>Pick the workspace using <span class="ui-label" data-i18n="sidebar.workspaceLabel">Workspace</span> and <span class="ui-label" data-i18n="sidebar.switchWorkspace">Switch</span>.</li>
+</ol>
+</section>
+<section>
+<h2>Register a store</h2>
+<ol class="steps">
+<li>Press <span class="ui-label" data-i18n="nav.leads">Leads</span> in the sidebar.</li>
+<li>Press <span class="ui-label" data-i18n="leads.register">Register store</span>.</li>
+<li>Fill in the fields on the <span class="ui-label" data-i18n="leads.form.heading">Register a store</span> screen.</li>
+<li>Press <span class="ui-label" data-i18n="leads.form.submit">Register store</span>.</li>
+<li>Click the store name in the list to open the lead.</li>
+</ol>
+<p><span class="ui-label" data-i18n="leads.form.note">Enter only the store name, industry and city. Do not enter phone numbers, email addresses or personal names.</span></p>
+<p>The fields are <span class="ui-label" data-i18n="leads.form.ownSiteUrl">Store website URL</span>, <span class="ui-label" data-i18n="leads.form.mapsUrl">Google Maps store URL</span>, <span class="ui-label" data-i18n="leads.form.tradeName">Store name</span>, <span class="ui-label" data-i18n="leads.form.industry">Industry</span> and <span class="ui-label" data-i18n="leads.form.municipality">City or ward</span>.</p>
+<p>Use the store website URL if the store has one; use its Google Maps store URL only if it does not.</p>
+<p>The result is <span class="ui-label" data-i18n="leads.registered">Store registered. The lead is now a candidate.</span></p>
+<p>The lead state becomes <span class="ui-label" data-i18n="leads.state.Candidate">Candidate</span>.</p>
+<p>Refusals include <span class="ui-label" data-i18n="leads.error.stopped">This store is on the stop list of this workspace, so it cannot be registered.</span>, <span class="ui-label" data-i18n="leads.error.duplicate">This store already has an active lead in this workspace. It can be registered again when the lock ends.</span> and <span class="ui-label" data-i18n="leads.error.storeUrlMissing">The store URL is missing. Enter the store website URL or its Google Maps URL.</span></p>
+</section>
+<section>
+<h2>Observations</h2>
+<ol class="steps">
+<li>Open the lead.</li>
+<li>For items answered with a choice, pick <span class="ui-label" data-i18n="leads.detail.answer.yes">Yes</span>, <span class="ui-label" data-i18n="leads.detail.answer.no">No</span> or <span class="ui-label" data-i18n="leads.detail.answer.unconfirmed">Unconfirmed</span>.</li>
+<li>For where the email address is listed, choose <span class="ui-label" data-i18n="leads.detail.mailSource.store_site">Own site</span>, <span class="ui-label" data-i18n="leads.detail.mailSource.third_party_only">Third-party site only</span>, <span class="ui-label" data-i18n="leads.detail.mailSource.none">Not listed</span> or <span class="ui-label" data-i18n="leads.detail.answer.unconfirmed">Unconfirmed</span>.</li>
+<li>For the last Instagram post, enter a date.</li>
+<li>For review counts of nearby stores, enter comma-separated counts.</li>
+<li>For other items, enter a number.</li>
+<li>Enter the <span class="ui-label" data-i18n="leads.detail.evidenceUrl">Evidence URL</span> and <span class="ui-label" data-i18n="leads.detail.observedOn">Observed</span> date for confirmed items.</li>
+<li>Press <span class="ui-label" data-i18n="leads.detail.observations.save">Save and diagnose</span>.</li>
+</ol>
+<p>The section is <span class="ui-label" data-i18n="leads.detail.observations.heading">Observations</span>.</p>
+<p><span class="ui-label" data-i18n="leads.detail.observations.note">Unconfirmed is never treated as No.</span></p>
+<p>Confirmed items need an evidence URL. The date cannot be in the future.</p>
+<p>The hint for review counts is <span class="ui-label" data-i18n="leads.detail.hint.comparisonCounts">Comma-separated review counts of comparison Stores, at least two.</span></p>
+<p>The item groups are <span class="ui-label" data-i18n="leads.detail.section.eligibility">Eligibility</span>, <span class="ui-label" data-i18n="leads.detail.section.channel">Contact Channels</span>, <span class="ui-label" data-i18n="leads.detail.section.discovery">Discovery</span>, <span class="ui-label" data-i18n="leads.detail.section.selection">Choice</span>, <span class="ui-label" data-i18n="leads.detail.section.action">Action</span> and <span class="ui-label" data-i18n="leads.detail.section.return">Return</span>.</p>
+<p>The result is <span class="ui-label" data-i18n="leads.detail.saved">Observations saved and judged.</span></p>
+<p>The owner always sees <span class="ui-label" data-i18n="leads.detail.readOnly">View only. The assigned Sales rep can change observations before first contact.</span></p>
+<p>The assigned sales rep sees this note after first contact.</p>
+</section>
+<section>
+<h2>Eligibility and diagnosis</h2>
+<p>The <span class="ui-label" data-i18n="leads.detail.eligibility.heading">Eligibility</span> section shows <span class="ui-label" data-i18n="leads.detail.eligibility.eligible">Eligible</span>, <span class="ui-label" data-i18n="leads.detail.eligibility.on_hold">On hold</span>, <span class="ui-label" data-i18n="leads.detail.eligibility.excluded">Excluded</span> or <span class="ui-label" data-i18n="leads.detail.eligibility.hq_route">HQ route</span>.</p>
+<p>An unconfirmed eligibility item keeps the lead <span class="ui-label" data-i18n="leads.state.OnHold">On hold</span> with <span class="ui-label" data-i18n="leads.detail.onHold.heading">Confirm these items to continue:</span>.</p>
+<p>The <span class="ui-label" data-i18n="leads.detail.checks.heading">Eligibility checks</span> list includes <span class="ui-label" data-i18n="leads.detail.check.stopLedger">Store URL on workspace stop list</span>.</p>
+<p>The <span class="ui-label" data-i18n="leads.detail.diagnosis.heading">Diagnosis</span> section shows the <span class="ui-label" data-i18n="leads.detail.diagnosis.primaryIssue">Primary issue</span>, severity per axis, fit text and <span class="ui-label" data-i18n="leads.detail.diagnosis.validUntil">Valid until</span>.</p>
+<p>A draft can only be written when the primary issue fits the service.</p>
+<p>The diagnosis is valid for 30 days. When expired, it shows <span class="ui-label" data-i18n="leads.detail.diagnosis.expired">This diagnosis has expired. Observe the store again to diagnose it.</span></p>
+<p>If not eligible, it shows <span class="ui-label" data-i18n="leads.detail.diagnosis.notEligible">A diagnosis is made only for eligible stores.</span></p>
+<p>The <span class="ui-label" data-i18n="leads.detail.channels.heading">Available channels</span> section shows <span class="ui-label" data-i18n="leads.detail.channel.email">Email</span>, <span class="ui-label" data-i18n="leads.detail.channel.contact_form">Contact form</span>, <span class="ui-label" data-i18n="leads.detail.channel.instagram_dm">Instagram DM</span> and <span class="ui-label" data-i18n="leads.detail.channel.phone_visit">Phone or visit</span>.</p>
+<p><span class="ui-label" data-i18n="leads.detail.channel.note.first_message_only">Instagram DM may be used only for the first message, not for follow-ups.</span></p>
+</section>
+<section>
+<h2>Draft the message</h2>
+<ol class="steps">
+<li>Go to the <span class="ui-label" data-i18n="leads.draft.heading">Message draft</span> section.</li>
+<li>Choose a <span class="ui-label" data-i18n="leads.draft.channel">Channel</span>.</li>
+<li>Press <span class="ui-label" data-i18n="leads.draft.generate">Draft with Gemini</span> or <span class="ui-label" data-i18n="leads.draft.manual">Write by hand</span>.</li>
+<li>Edit the text.</li>
+<li>For each claim, enter the exact sentence, its observation item and the figure it states under <span class="ui-label" data-i18n="leads.draft.claims.edit">Observation claims</span>.</li>
+</ol>
+<p>Unavailable channels say <span class="ui-label" data-i18n="leads.draft.channelUnavailable">not available</span>.</p>
+<p>Using Gemini requires a key and model saved in this browser. Success shows <span class="ui-label" data-i18n="leads.draft.notice.generated">Draft created and checked. Read it before you send it.</span></p>
+<p>Writing by hand creates starting text with <span class="ui-label" data-i18n="leads.draft.bodyLabel">Message (the first line is fixed)</span>.</p>
+<p>The helper action is <span class="ui-label" data-i18n="leads.draft.copy">Copy message</span>.</p>
+</section>
+<section>
+<h2>Checks</h2>
+<ol class="steps">
+<li>Press <span class="ui-label" data-i18n="leads.draft.save">Save and check</span>.</li>
+</ol>
+<p>The result is <span class="ui-label" data-i18n="leads.draft.notice.saved">Message saved and checked.</span> and the status is <span class="ui-label" data-i18n="leads.draft.ready">Ready to send</span> or <span class="ui-label" data-i18n="leads.draft.notReady">Not ready to send</span>.</p>
+<p>A passing text on a candidate makes it <span class="ui-label" data-i18n="leads.state.Ready">Ready</span>.</p>
+<p>Checks include <span class="ui-label" data-i18n="leads.draft.check.claim_count">Message contains one or two claims</span>, <span class="ui-label" data-i18n="leads.draft.check.evidence">Every claim cites a confirmed Observation</span>, <span class="ui-label" data-i18n="leads.draft.check.figures">Numbers match Observations</span>, <span class="ui-label" data-i18n="leads.draft.check.main_axis">Only the Primary issue is cited</span>, <span class="ui-label" data-i18n="leads.draft.check.banned_phrase">No banned phrases</span>, <span class="ui-label" data-i18n="leads.draft.check.personal_info">No phone numbers or email addresses</span>, <span class="ui-label" data-i18n="leads.draft.check.addressee">Addressee line unchanged</span>, <span class="ui-label" data-i18n="leads.draft.check.sender_intro">Sender name follows addressee line immediately</span>, <span class="ui-label" data-i18n="leads.draft.check.optional_reply">Message says replying is optional</span>, <span class="ui-label" data-i18n="leads.draft.check.opt_out_notice">Opt-out link and sender details included</span> and <span class="ui-label" data-i18n="leads.draft.check.length">Within the length limit</span>.</p>
+<p>If the message is not ready, fix the listed problems and check it again.</p>
+<p>Proceed to sending only when every check passes.</p>
+</section>
+<section>
+<h2>Send and record</h2>
+<ol class="steps">
+<li>Press <span class="ui-label" data-i18n="leads.draft.copy">Copy message</span>.</li>
+<li>Send the message from your own account.</li>
+<li>Press <span class="ui-label" data-i18n="leads.draft.markSent">Mark as sent</span>.</li>
+</ol>
+<p><span class="ui-label" data-i18n="leads.draft.neverSends">Send it yourself from your own account. The app never sends messages.</span></p>
+<p>The message cannot be marked as sent until every check passes.</p>
+<p>Success shows <span class="ui-label" data-i18n="leads.draft.notice.sent">Marked as sent. The message is locked.</span></p>
+<p>The state becomes <span class="ui-label" data-i18n="leads.state.Contacted">Contacted</span>.</p>
+<p>The history shows <span class="ui-label" data-i18n="history.sent_initial">First message sent</span>.</p>
+</section>
+<section>
+<h2>Phone or visit</h2>
+<ol class="steps">
+<li>Go to the <span class="ui-label" data-i18n="meeting.contact.heading">Record contact</span> section.</li>
+<li>Enter the <span class="ui-label" data-i18n="meeting.contact.date">Date</span>.</li>
+<li>Press <span class="ui-label" data-i18n="meeting.contact.submit">Save record</span>.</li>
+</ol>
+<p>The <span class="ui-label" data-i18n="meeting.contact.heading">Record contact</span> section is shown only in <span class="ui-label" data-i18n="leads.state.Candidate">Candidate</span> or <span class="ui-label" data-i18n="leads.state.Ready">Ready</span> when phone or visit is usable.</p>
+<p><span class="ui-label" data-i18n="meeting.contact.hint">Record only after actually reaching the store. The system never contacts the store itself; it only records what the rep did.</span></p>
+<p>Use the <span class="ui-label" data-i18n="meeting.brief.heading">Meeting brief</span> and <span class="ui-label" data-i18n="meeting.talk.heading">Talk points</span> instead of drafting a written message.</p>
+</section>
+<section>
+<h2>Follow-ups and dormant</h2>
+<ol class="steps">
+<li>When the follow-up is due, repeat the drafting and checks.</li>
+<li>Send the message from your own account.</li>
+<li>Press <span class="ui-label" data-i18n="leads.draft.markSent">Mark as sent</span>.</li>
+</ol>
+<p>Follow-up 1 can be written from 7 days after the first message.</p>
+<p>Follow-up 2 can be written from 14 days after follow-up 1.</p>
+<p>Before the due day, it shows <span class="ui-label" data-i18n="leads.draft.blocked.follow_up_not_due">The next follow-up can be written from its due date.</span></p>
+<p>The states are <span class="ui-label" data-i18n="leads.state.FollowedUp1">Follow-up 1 sent</span> and <span class="ui-label" data-i18n="leads.state.FollowedUp2">Follow-up 2 sent</span>.</p>
+<p>No reply 14 days after follow-up 2 makes the lead <span class="ui-label" data-i18n="leads.state.Dormant">Dormant</span>.</p>
+<p>After 90 days, you can press <span class="ui-label" data-i18n="leads.draft.reengage">Start re-engagement</span>.</p>
+<p>Re-engagement is available once. After starting it, observe the store again before writing the new draft.</p>
+</section>
+<section>
+<h2>Classify a reply</h2>
+<ol class="steps">
+<li>Go to the <span class="ui-label" data-i18n="reply.heading">Reply</span> section.</li>
+<li>To use Jev, paste the text in <span class="ui-label" data-i18n="reply.paste.label">Paste the store's reply</span> and press <span class="ui-label" data-i18n="reply.classify">Classify with Jev</span>.</li>
+<li>To classify manually, use <span class="ui-label" data-i18n="reply.manual.heading">Classify by hand</span>.</li>
+<li>Choose an option under <span class="ui-label" data-i18n="reply.choice.legend">What is this reply?</span> and press <span class="ui-label" data-i18n="reply.choice.submit">Confirm choice</span>.</li>
+</ol>
+<p><span class="ui-label" data-i18n="reply.paste.placeholder">The text is sent to Jev for classification and is not saved.</span></p>
+<p>This requires a Jev key saved in this browser.</p>
+<p>Without a key, it shows <span class="ui-label" data-i18n="reply.error.keyMissing">The Jev key is not set in this browser. Add it in Settings, or classify the reply by hand below.</span></p>
+<p>The result shows <span class="ui-label" data-i18n="reply.result.heading">Latest classification</span>.</p>
+<p>It lists <span class="ui-label" data-i18n="reply.result.intent">Intent</span> (with the confidence shown as a number in brackets), <span class="ui-label" data-i18n="reply.result.stopProbability">Stop request</span>, <span class="ui-label" data-i18n="reply.result.model">Model</span>, <span class="ui-label" data-i18n="reply.result.classifiedAt">Classified</span> and <span class="ui-label" data-i18n="reply.result.status">Human confirmation</span>.</p>
+<p>If confidence is low, it shows <span class="ui-label" data-i18n="reply.pending.manual">The classification is not certain enough. Choose how to classify this reply.</span></p>
+<p>If stop probability is high, it shows <span class="ui-label" data-i18n="reply.pending.halt">Follow-ups are paused because the store may have asked you to stop contacting them. Choose what happens next.</span></p>
+<p>Manual choices include <span class="ui-label" data-i18n="reply.choice.interested">Interested (move to Engaged)</span>, <span class="ui-label" data-i18n="reply.choice.question">Asked a question (move to Engaged)</span>, <span class="ui-label" data-i18n="reply.choice.considering">Considering (move to Engaged)</span>, <span class="ui-label" data-i18n="reply.choice.decline">Declining (move to Declined and never contact again)</span>, <span class="ui-label" data-i18n="reply.choice.stop">Asked to stop contact (move to Stopped and never contact again)</span>, <span class="ui-label" data-i18n="reply.choice.auto_reply">Automatic reply (keep the follow-up schedule)</span> and <span class="ui-label" data-i18n="reply.choice.handle_myself">Not a stop request: I will handle this reply myself</span>.</p>
+</section>
+<section>
+<h2>Record the meeting</h2>
+<ol class="steps">
+<li>Review the <span class="ui-label" data-i18n="meeting.brief.heading">Meeting brief</span>.</li>
+<li>Go to the <span class="ui-label" data-i18n="meeting.record.heading">Meeting record</span> section.</li>
+<li>Enter the <span class="ui-label" data-i18n="meeting.schedule.date">Meeting date</span> and press <span class="ui-label" data-i18n="meeting.schedule.submit">Set meeting</span>.</li>
+<li>Press <span class="ui-label" data-i18n="meeting.held.submit">Mark as held</span>.</li>
+<li>Go to the <span class="ui-label" data-i18n="meeting.outcome.heading">Meeting result</span> section and choose <span class="ui-label" data-i18n="meeting.result.won">Won</span>, <span class="ui-label" data-i18n="meeting.result.lost">Lost</span> or <span class="ui-label" data-i18n="meeting.result.continued">Continue</span>.</li>
+<li>Select a <span class="ui-label" data-i18n="meeting.outcome.reason">Lost reason</span> for <span class="ui-label" data-i18n="meeting.result.lost">Lost</span> or enter the <span class="ui-label" data-i18n="meeting.outcome.nextOn">Next meeting date</span> for <span class="ui-label" data-i18n="meeting.result.continued">Continue</span>.</li>
+<li>Press <span class="ui-label" data-i18n="meeting.outcome.submit">Save result</span>.</li>
+</ol>
+<p>The brief includes <span class="ui-label" data-i18n="meeting.brief.primary">Primary issue</span>, <span class="ui-label" data-i18n="meeting.brief.evidence">Evidence</span> and <span class="ui-label" data-i18n="meeting.brief.confirm">Confirm in the meeting</span>.</p>
+<p>In the <span class="ui-label" data-i18n="leads.state.Engaged">Engaged</span> state, you can set the meeting date.</p>
+<p>Setting the meeting changes the state to <span class="ui-label" data-i18n="leads.state.MeetingSet">Meeting set</span>.</p>
+<p>Marking as held changes the state to <span class="ui-label" data-i18n="leads.state.MeetingDone">Meeting done</span>.</p>
+<p>Results are <span class="ui-label" data-i18n="meeting.result.won">Won</span>, <span class="ui-label" data-i18n="meeting.result.lost">Lost</span> or <span class="ui-label" data-i18n="meeting.result.continued">Continue</span>.</p>
+<p>For an <span class="ui-label" data-i18n="leads.state.Engaged">Engaged</span> lead with no progress, use <span class="ui-label" data-i18n="meeting.noProgress.heading">Close as lost (no progress)</span>, select a <span class="ui-label" data-i18n="meeting.noProgress.reason">Reason</span> and press <span class="ui-label" data-i18n="meeting.noProgress.submit">Mark as Lost</span>.</p>
+</section>
+<section>
+<h2>Stop contact</h2>
+<ol class="steps">
+<li>Go to the <span class="ui-label" data-i18n="reply.stop.heading">Stop contact</span> section.</li>
+<li>Tick <span class="ui-label" data-i18n="reply.stop.confirm">I confirm that this store must not be contacted again</span>.</li>
+<li>Press <span class="ui-label" data-i18n="reply.stop.submit">Stop contact</span>.</li>
+</ol>
+<p><span class="ui-label" data-i18n="reply.stop.body">The store goes on the stop list of this workspace and no Sales rep can contact it again.</span></p>
+<p>The state becomes <span class="ui-label" data-i18n="leads.state.Stopped">Stopped</span>.</p>
+<p>If a meeting is set, it shows <span class="ui-label" data-i18n="reply.stop.meetingNote">A meeting is set. Stopping tells you and the Owners to cancel it first.</span></p>
+</section>
+<section>
+<h2>Weekly report</h2>
+<ol class="steps">
+<li>Press <span class="ui-label" data-i18n="nav.weeklyReport">Weekly report</span> in the sidebar.</li>
+<li>Choose a date in the <span class="ui-label" data-i18n="weekly.weekPicker">Any day in the week</span> field and press <span class="ui-label" data-i18n="weekly.showWeek">Show week</span>.</li>
+<li>Press <span class="ui-label" data-i18n="weekly.confirm">Confirm report</span> after the week ends.</li>
+</ol>
+<p>You can optionally press <span class="ui-label" data-i18n="weekly.generate">Generate summary</span>.</p>
+<p>The report can be confirmed only after Sunday 24:00 JST.</p>
+<p>After you confirm, the totals for this week stay as they are. Owners can then view this report.</p>
+<p>The result is <span class="ui-label" data-i18n="weekly.confirmed">Report confirmed.</span></p>
+</section>
+</div>
+</main>
+<footer class="footer">
+<p>Questions: <a href="mailto:info@rictaworks.jp">info@rictaworks.jp</a></p>
+<p><a href="https://github.com/rictaworks/shop-prospect-diagnosis" rel="noopener noreferrer">Source code (MIT)</a></p>
+</footer>
+</div>
+</body>
+</html>
