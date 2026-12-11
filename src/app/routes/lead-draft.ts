@@ -75,6 +75,7 @@ import { type AuthDeps, currentUser, nowJst, nowSeconds, shellOf, sessionWithSid
 
 const RULES: Rules = loadRules(rawRules);
 const READY_STATE = 'Ready';
+const CANDIDATE_STATE = 'Candidate';
 
 export interface LeadDraftOptions {
   /** The Gemini adapter in production; a fake in tests. No other drafter exists: failures stop, they are not rerouted. */
@@ -232,9 +233,14 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
     return errorResponse(c, shellOf(c, currentUser(c)), 'conflict');
   }
 
-  /** Moves a Candidate to Ready once a valid draft exists (6.1). */
-  async function markReady(p: Prepared): Promise<void> {
-    if (p.access.lead.state !== 'Candidate' || !p.assessment.ok) return;
+  /**
+   * Moves a Candidate to Ready once a valid draft exists (6.1). The state write is conditional (issue 101): it happens
+   * only while the lead is still Candidate and `draftId`, the text that just passed, is still its newest active draft
+   * with a passing result, checked in the same statement as the write. When another actor moved the lead or a failing
+   * text was saved after it, nothing is written, as in markNotReady. Returns the access with the lead as it is now.
+   */
+  async function markReady(p: Prepared, draftId: string): Promise<Access> {
+    if (p.access.lead.state !== CANDIDATE_STATE || !p.assessment.ok) return p.access;
     const result = transitionLead(
       p.access.lead,
       { type: 'draft_validated' },
@@ -244,12 +250,19 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
         draft: { diagnosisValidUntil: p.assessment.diagnosis.validUntil, invalidated: false },
       },
     );
-    await p.repo.updateLeadStatus(p.access.workspace.id, p.access.lead.id, {
-      state: result.lead.state,
-      lockUntil: result.lead.lockUntil,
-      nextDueOn: result.lead.nextDueOn,
-      dormantCount: result.lead.dormantCount,
-    });
+    const moved = await p.repo.updateLeadStatusIfState(
+      p.access.workspace.id,
+      p.access.lead.id,
+      CANDIDATE_STATE,
+      {
+        state: result.lead.state,
+        lockUntil: result.lead.lockUntil,
+        nextDueOn: result.lead.nextDueOn,
+        dormantCount: result.lead.dormantCount,
+      },
+      { sendableLatestDraftId: draftId },
+    );
+    return moved ? { ...p.access, lead: result.lead } : p.access;
   }
 
   /**
@@ -379,8 +392,9 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
 
     const validation: ValidationResult =
       outcome.status === 'usable' ? { sendable: true } : failedValidation(outcome.violations);
+    const draftId = crypto.randomUUID();
     await p.repo.createDraftWithOptOutHash(p.access.workspace.id, p.access.lead.id, {
-      id: crypto.randomUUID(),
+      id: draftId,
       channel,
       result: outcome.draft,
       validation,
@@ -389,7 +403,7 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
       keepEarlierDrafts: stop.keepEarlier,
     });
     await recordViolations(p.db, p.access.workspace.id, p.access.lead.id, p.now, validation);
-    if (outcome.status === 'usable') await markReady(p);
+    if (outcome.status === 'usable') await markReady(p, draftId);
     else await markNotReady(p, validation);
     c.get('log').info('draft.generated', { outcome: outcome.status });
     return c.json({ status: 'drafted', outcome: outcome.status });
@@ -465,7 +479,7 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
       return errorResponse(c, shell, 'conflict');
     }
     await recordViolations(p.db, p.access.workspace.id, p.access.lead.id, p.now, validation);
-    if (validation.sendable) await markReady(p);
+    if (validation.sendable) await markReady(p, opened.draft.id);
     else await markNotReady(p, validation);
     return c.redirect(`/workspaces/${p.access.workspace.id}/leads/${p.access.lead.id}?draft=saved#draft`, 303);
   });

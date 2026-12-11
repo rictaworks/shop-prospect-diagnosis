@@ -1132,3 +1132,136 @@ describe('a Ready lead whose draft fails F5 goes back to Candidate (issue 99)', 
     expect(history(leadId).slice(-2)).toEqual(['Ready', 'Candidate']);
   });
 });
+
+// Issue 101: markReady writes Ready only while the lead is still Candidate and the text that passed is still its latest
+// active, sendable draft, checked in the same batch as the write. A refused write is not an error and records nothing.
+describe('a passing text makes a lead Ready only when nothing changed meanwhile (issue 101)', () => {
+  const savePath = (leadId: string, draftId: string) => `${detail(leadId)}/draft/${draftId}/save`;
+
+  function history(leadId: string): string[] {
+    return (
+      db.prepare('SELECT state FROM lead_state_history WHERE lead_id = ? ORDER BY rowid').all(leadId) as { state: string }[]
+    ).map((row) => row.state);
+  }
+
+  /** A Candidate lead whose only draft fails F5, with the passing text that would make it Ready. */
+  async function candidateWithFailingDraft(): Promise<{ leadId: string; draftId: string; passing: string }> {
+    const leadId = await diagnosedLead();
+    script = [aiDraft()];
+    await generate(leadId, 'contact_form');
+    const [row] = draftRows(leadId);
+    const draftId = row?.id ?? '';
+    const passing = row?.body ?? '';
+    await post(savePath(leadId, draftId), REP_A, { body: `${passing}\n${BANNED_WORD}` });
+    expect(leadRow(leadId).state).toBe('Candidate');
+    return { leadId, draftId, passing };
+  }
+
+  const FAILING_VALIDATION = JSON.stringify({ sendable: false, violations: [{ rule: 'banned_phrase' }] });
+
+  it('a passing save on a Candidate lead makes it Ready and records Candidate to Ready', async () => {
+    const { leadId, draftId, passing } = await candidateWithFailingDraft();
+    const res = await post(savePath(leadId, draftId), REP_A, { body: passing });
+    expect(res.status).toBe(303);
+    expect(leadRow(leadId).state).toBe('Ready');
+    expect(history(leadId).slice(-2)).toEqual(['Candidate', 'Ready']);
+  });
+
+  it('a passing save does not make Ready a lead stopped after the request read it, and writes no history', async () => {
+    const { leadId, draftId, passing } = await candidateWithFailingDraft();
+    const rows = history(leadId).length;
+    db.exec(
+      `CREATE TRIGGER stop_lead_meanwhile AFTER UPDATE OF body ON drafts BEGIN
+         UPDATE leads SET state = 'Stopped' WHERE id = NEW.lead_id;
+       END`,
+    );
+    const res = await post(savePath(leadId, draftId), REP_A, { body: passing });
+    db.exec('DROP TRIGGER stop_lead_meanwhile');
+    // Same as markNotReady: no error, the text is saved, and the lead keeps the state the other actor gave it.
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toContain('draft=saved');
+    expect(draftRows(leadId)[0]?.body).toBe(passing);
+    expect(leadRow(leadId).state).toBe('Stopped');
+    expect(history(leadId)).toHaveLength(rows);
+  });
+
+  it('a passing save does not make Ready a lead moved to another non-Candidate state meanwhile', async () => {
+    const { leadId, draftId, passing } = await candidateWithFailingDraft();
+    const rows = history(leadId).length;
+    db.exec(
+      `CREATE TRIGGER hold_lead_meanwhile AFTER UPDATE OF body ON drafts BEGIN
+         UPDATE leads SET state = 'OnHold' WHERE id = NEW.lead_id;
+       END`,
+    );
+    const res = await post(savePath(leadId, draftId), REP_A, { body: passing });
+    db.exec('DROP TRIGGER hold_lead_meanwhile');
+    expect(res.status).toBe(303);
+    expect(leadRow(leadId).state).toBe('OnHold');
+    expect(history(leadId)).toHaveLength(rows);
+  });
+
+  it('a passing draft that a failing draft saved after it replaced as the latest does not make the lead Ready', async () => {
+    const { leadId, draftId, passing } = await candidateWithFailingDraft();
+    const rows = history(leadId).length;
+    db.exec(
+      `CREATE TRIGGER newer_failing_draft AFTER UPDATE OF body ON drafts BEGIN
+         INSERT INTO drafts (id, lead_id, channel, body, claims, validation)
+         VALUES ('newer-failing', NEW.lead_id, NEW.channel, NEW.body || '${BANNED_WORD}', '[]', '${FAILING_VALIDATION}');
+       END`,
+    );
+    const res = await post(savePath(leadId, draftId), REP_A, { body: passing });
+    db.exec('DROP TRIGGER newer_failing_draft');
+    expect(res.status).toBe(303);
+    expect(draftRows(leadId).at(-1)?.id).toBe('newer-failing');
+    expect(leadRow(leadId).state).toBe('Candidate');
+    expect(history(leadId)).toHaveLength(rows);
+  });
+
+  it('a passing draft overwritten by a failing save of the same draft meanwhile does not make the lead Ready', async () => {
+    const { leadId, draftId, passing } = await candidateWithFailingDraft();
+    const rows = history(leadId).length;
+    db.exec(
+      `CREATE TRIGGER same_draft_failing AFTER UPDATE OF body ON drafts BEGIN
+         UPDATE drafts SET validation = '${FAILING_VALIDATION}' WHERE id = NEW.id;
+       END`,
+    );
+    const res = await post(savePath(leadId, draftId), REP_A, { body: passing });
+    db.exec('DROP TRIGGER same_draft_failing');
+    expect(res.status).toBe(303);
+    expect(leadRow(leadId).state).toBe('Candidate');
+    expect(history(leadId)).toHaveLength(rows);
+  });
+
+  it('a usable generation does not make Ready a lead stopped meanwhile', async () => {
+    const leadId = await diagnosedLead();
+    const rows = history(leadId).length;
+    db.exec(
+      `CREATE TRIGGER stop_on_insert AFTER INSERT ON drafts BEGIN
+         UPDATE leads SET state = 'Stopped' WHERE id = NEW.lead_id;
+       END`,
+    );
+    script = [aiDraft()];
+    const res = await generate(leadId, 'contact_form');
+    db.exec('DROP TRIGGER stop_on_insert');
+    expect(await res.json()).toEqual({ status: 'drafted', outcome: 'usable' });
+    expect(leadRow(leadId).state).toBe('Stopped');
+    expect(history(leadId)).toHaveLength(rows);
+  });
+
+  it('a usable generation with a newer failing draft saved after it does not make the lead Ready', async () => {
+    const leadId = await diagnosedLead();
+    const rows = history(leadId).length;
+    db.exec(
+      `CREATE TRIGGER newer_on_insert AFTER INSERT ON drafts WHEN NEW.id <> 'newer-failing' BEGIN
+         INSERT INTO drafts (id, lead_id, channel, body, claims, validation)
+         VALUES ('newer-failing', NEW.lead_id, NEW.channel, NEW.body || '${BANNED_WORD}', '[]', '${FAILING_VALIDATION}');
+       END`,
+    );
+    script = [aiDraft()];
+    const res = await generate(leadId, 'contact_form');
+    db.exec('DROP TRIGGER newer_on_insert');
+    expect(await res.json()).toEqual({ status: 'drafted', outcome: 'usable' });
+    expect(leadRow(leadId).state).toBe('Candidate');
+    expect(history(leadId)).toHaveLength(rows);
+  });
+});

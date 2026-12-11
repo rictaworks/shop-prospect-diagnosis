@@ -250,6 +250,19 @@ export class D1StoreRepository {
 const GATE_ON_PREVIOUS_WRITE = `
   AND changes() = 1`;
 
+// Extends a lead UPDATE: the bound draft must be the lead's newest unsent active draft and store a passing result
+// (issue 101). Multi-line so the fragment carries no quoted sentence (hardcoded-text convention).
+const LATEST_SENDABLE_DRAFT_GUARD = `
+           AND ? = (
+             SELECT d.id FROM drafts d
+             WHERE d.lead_id = leads.id AND d.sent_at IS NULL AND d.status = 'active'
+               AND json_extract(d.validation, '$.sendable') = 1
+               AND d.rowid = (
+                 SELECT MAX(n.rowid) FROM drafts n
+                 WHERE n.lead_id = leads.id AND n.sent_at IS NULL AND n.status = 'active'
+               )
+           )`;
+
 /**
  * The state history row of a lead change (requirements 9). It must follow the lead UPDATE directly in the same batch:
  * it is written only when that UPDATE changed a row, so a refused or stale write leaves no history behind.
@@ -333,19 +346,25 @@ export class D1LeadRepository {
   /**
    * Writes the lead status only while the stored state is still `expectedState`. Returns false (and writes nothing)
    * when another actor moved the lead in the meantime, so a stale read never overwrites a newer state.
+   * With `sendableLatestDraftId`, the write also requires that draft to still be the lead's newest unsent active
+   * draft and to store a passing result (issue 101): the check is part of the same UPDATE, so a failing text saved
+   * after it, or a lead moved meanwhile, leaves the state and the history untouched.
    */
   async updateLeadStatusIfState(
     workspaceId: string,
     leadId: string,
     expectedState: string,
     patch: LeadStatusPatch,
+    options: { readonly sendableLatestDraftId?: string } = {},
   ): Promise<boolean> {
     await this.requireLead(workspaceId, leadId);
+    const draftId = options.sendableLatestDraftId;
+    const draftGuard = draftId === undefined ? '' : LATEST_SENDABLE_DRAFT_GUARD;
     const results = await this.db.batch([
       this.db
         .prepare(
           `UPDATE leads SET state = ?, lock_until = ?, next_due_on = ?, dormant_count = ?
-           WHERE id = ? AND workspace_id = ? AND state = ?`,
+           WHERE id = ? AND workspace_id = ? AND state = ?${draftGuard}`,
         )
         .bind(
           patch.state,
@@ -355,6 +374,7 @@ export class D1LeadRepository {
           leadId,
           workspaceId,
           expectedState,
+          ...(draftId === undefined ? [] : [draftId]),
         ),
       stateHistoryStatement(this.db, leadId, patch.state, this.stamp()),
     ]);
