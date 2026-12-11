@@ -257,6 +257,17 @@ describe('guards: same origin, role, workspace, state', () => {
     expect(leadRow(fx, leadId).state).toBe('Contacted');
   });
 
+  it('production without SITE_BASE_URL: the JSON classify endpoint still answers in JSON (it renders no page link)', async () => {
+    const leadId = fx.seedLead();
+    delete fx.env.SITE_BASE_URL;
+    const res = await classify(leadId, REP_A, () => jevAnswer('question', 0.9, 0));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('application/json');
+    const refused = await classify(leadId, OWNER, () => jevAnswer('question', 0.9, 0));
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ status: 'forbidden' });
+  });
+
   it('a lead that has not been contacted cannot be classified (409)', async () => {
     const leadId = fx.seedLead({ state: 'Ready' });
     expect((await classify(leadId, REP_A, () => jevAnswer('question', 0.9, 0))).status).toBe(409);

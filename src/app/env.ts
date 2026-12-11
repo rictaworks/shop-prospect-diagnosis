@@ -15,6 +15,9 @@ export type Bindings = {
   // Public origin of the app (https://...), used to build the stop-page URL put into contact messages.
   // Required in production. In development it may be left out and the request origin is used.
   APP_BASE_URL?: string;
+  // Public origin of the static site (https://...), the base of the footer links to it. Required in production;
+  // in development it may be left out and config/site.json devBaseUrl is used.
+  SITE_BASE_URL?: string;
 };
 
 // displayNameKey is an i18n key and is set only for the fixed development users.

@@ -103,6 +103,7 @@ function baseEnv(overrides: Env = {}): Env {
   return {
     DB: d1Over(db),
     APP_ENV: 'production',
+    SITE_BASE_URL: 'https://site.example.test',
     TURNSTILE_SITE_KEY: SITE_KEY,
     TURNSTILE_SECRET_KEY: SECRET_KEY,
     ...overrides,
@@ -420,7 +421,7 @@ describe('App Worker mounts the opt-out route with the real D1 adapters (10)', (
   it('serves the stop page and applies a stop through worker.fetch, failing closed without Turnstile config', async () => {
     await seedLead('Engaged');
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const env = { DB: d1Over(db), APP_ENV: 'production', TURNSTILE_SITE_KEY: SITE_KEY } as never;
+    const env = { DB: d1Over(db), APP_ENV: 'production', SITE_BASE_URL: 'https://site.example.test', TURNSTILE_SITE_KEY: SITE_KEY } as never;
     const page = await worker.fetch(new Request(`http://localhost/opt-out?token=${TOKEN}`), env, {} as ExecutionContext);
     expect(page.status).toBe(200);
     const post = await worker.fetch(

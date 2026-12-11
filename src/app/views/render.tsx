@@ -32,6 +32,7 @@ export type Shell = {
   nonce?: string | undefined;
   analyticsToken?: string | undefined;
   sidebar?: SidebarInfo | undefined;
+  siteBaseUrl?: string | undefined;
 };
 
 export type PageStatus = 200 | 400 | 403 | 404 | 409 | 422 | 500;
@@ -56,6 +57,7 @@ export const AppPage: FC<PropsWithChildren<{ title: string; shell: Shell; active
     analyticsToken={shell.analyticsToken}
     nonce={shell.nonce}
     sidebar={shell.sidebar}
+    siteBaseUrl={shell.siteBaseUrl}
   >
     <PageStyles nonce={shell.nonce} />
     {children}

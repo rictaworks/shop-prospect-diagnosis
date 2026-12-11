@@ -9,7 +9,7 @@ const app = {
 };
 
 const DEV_ENV = { APP_ENV: 'development' };
-const PROD_ENV = { APP_ENV: 'production' };
+const PROD_ENV = { APP_ENV: 'production', SITE_BASE_URL: 'https://site.example.test' };
 const TOKEN = '0123456789abcdef0123456789abcdef';
 
 afterEach(() => {
@@ -105,7 +105,7 @@ describe('App Worker: failure code of an unhandled error (11.1)', () => {
     const res = await app.request(
       '/opt-out',
       { method: 'POST', body: new URLSearchParams({ token: '', 'cf-turnstile-response': '' }) },
-      { APP_ENV: 'production', TURNSTILE_SITE_KEY: 'site-key' },
+      { APP_ENV: 'production', TURNSTILE_SITE_KEY: 'site-key', SITE_BASE_URL: 'https://site.example.test' },
     );
     expect(res.status).toBe(500);
     const entry = JSON.parse(err[0] ?? '{}') as Record<string, unknown>;

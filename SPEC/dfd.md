@@ -2,7 +2,7 @@
 
 Reverse-engineered from the code listed under Sources. The notation is a Mermaid flowchart: rectangles are external entities, rounded boxes are processes, cylinders are data stores. Only flows that exist in the code are drawn.
 
-- Two Workers share one D1 database: the App Worker (Owner, Rep, store owner) and the admin Worker (developer, read-only).
+- Two Workers share one D1 database: the App Worker (Owner, Rep, store owner) and the admin Worker (developer, read-only). A third Worker serves the static public site (Workers Static Assets, no script, no D1); the App Worker only links to it through `SITE_BASE_URL` and exchanges no data with it.
 - AI keys (Gemini, Jev) never reach the database. The browser holds them in `localStorage` and sends one key per call in a request header; the Worker uses it for that call only (requirements 11.3).
 - The app never sends a message to a store. The Rep sends it from their own account and records it afterwards.
 - A reply body is sent to Jev for one classification and is not stored (no reply-body column exists, see [er.md](er.md)).
@@ -134,4 +134,4 @@ flowchart TB
 - `src/app/scheduled.ts`, `src/app/jobs/` (P8)
 - `src/app/routes/opt-out.ts`, `src/app/adapters/turnstile.ts`, `src/core/opt-out.ts` (P9)
 - `src/admin/index.ts`, `src/admin/access.ts`, `src/admin/routes/stops.ts`, `src/admin/routes/incidents.ts`, `src/admin/logs/workers-logs.ts` (P10)
-- `wrangler.toml`, `wrangler.admin.toml` (Workers, D1 binding, cron)
+- `wrangler.toml`, `wrangler.admin.toml` (Workers, D1 binding, cron), `wrangler.site.toml`, `site/` (static site Worker), `src/app/site-links.ts` (link base)

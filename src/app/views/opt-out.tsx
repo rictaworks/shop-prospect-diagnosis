@@ -5,6 +5,7 @@
 import type { FC } from 'hono/jsx';
 import { raw } from 'hono/html';
 import type { Translate } from '../i18n';
+import { SITE_LINKS, siteHref } from '../site-links';
 
 export type OptOutPageProps = {
   t: Translate;
@@ -17,6 +18,8 @@ export type OptOutPageProps = {
   verificationFailed?: boolean;
   /** Set after a stop request was received. */
   done: boolean;
+  /** Origin of the static site (validated by resolveSiteBaseUrl). */
+  siteBaseUrl: string;
 };
 
 // Pinned Font Awesome with its SRI hash, same as the app layout (src/app/views/layout.tsx).
@@ -52,6 +55,7 @@ a:hover { color: #c25a0a; }
 .error { margin: 0; font-size: 14px; color: #8a1c1c; }
 .submit { min-height: 52px; border: 0; border-radius: 6px; background: #f47c20; color: #0a1628; font-family: inherit; font-weight: 700; font-size: 16px; cursor: pointer; }
 .footer { padding: 20px; text-align: center; font-size: 12px; color: #4a5b78; }
+.footer-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 16px; margin-top: 8px; }
 @media (max-width: 720px) { .main { padding: 24px 12px; } .card { padding: 28px 20px; } }
 `;
 
@@ -84,7 +88,7 @@ const StopForm: FC<{ t: Translate; token: string; siteKey: string | undefined; v
   </>
 );
 
-export const OptOutPage: FC<OptOutPageProps> = ({ t, nonce, token, siteKey, verificationFailed, done }) => (
+export const OptOutPage: FC<OptOutPageProps> = ({ t, nonce, token, siteKey, verificationFailed, done, siteBaseUrl }) => (
   <>
     {raw('<!DOCTYPE html>')}
     <html lang="en">
@@ -128,6 +132,11 @@ export const OptOutPage: FC<OptOutPageProps> = ({ t, nonce, token, siteKey, veri
           </main>
           <footer class="footer">
             {t('optOut.footer.questions')} <a href={`mailto:${t('optOut.footer.email')}`}>{t('optOut.footer.email')}</a>
+            <nav aria-label={t('siteLinks.label')} class="footer-links">
+              {SITE_LINKS.map((link) => (
+                <a href={siteHref(siteBaseUrl, link.path)}>{t(link.labelKey)}</a>
+              ))}
+            </nav>
           </footer>
         </div>
       </body>

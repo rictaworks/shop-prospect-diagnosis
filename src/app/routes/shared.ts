@@ -7,6 +7,7 @@ import { formatJstSeconds } from '../auth/invitations';
 import { requireSession } from '../auth/session';
 import { resolveAnalyticsToken, type CurrentUser } from '../env';
 import { t } from '../i18n';
+import { resolveSiteBaseUrl } from '../site-links';
 import type { Shell } from '../views/render';
 import type { SidebarInfo, SidebarWorkspace } from '../views/layout';
 
@@ -90,6 +91,7 @@ export function shellOf(c: Context<AuthEnvironment>, user: CurrentUser | null): 
     user,
     nonce: c.get('secureHeadersNonce'),
     analyticsToken: resolveAnalyticsToken(c.env.WEB_ANALYTICS_TOKEN),
+    siteBaseUrl: resolveSiteBaseUrl(c.env.SITE_BASE_URL, c.get('appEnv')),
   };
 }
 

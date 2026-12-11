@@ -30,6 +30,8 @@ jobs:
         run: timeout 120 npm run typecheck
       - name: Test
         run: timeout 300 npm test
+      - name: Static site HTML validation (QC01)
+        run: timeout 120 npm run test:site
       - name: Build
         run: timeout 300 npm run build
 

@@ -307,6 +307,7 @@ Domain Core はTypeScriptの純粋なモジュールとして実装し、画面�
 | データ | D1 |
 | 定期実行 | Cron Triggers（日次：追客期限の通知、Dormant判定、重複ロックの解除、診断の期限切れ判定） |
 | 開発者用管理画面 | 別のWorker。Cloudflare Accessで保護する |
+| 静的サイト | 別のWorker（Workers Static Assetsのみ、スクリプトなし）。LP・利用規約・プライバシーポリシー・運営者情報・マニュアルを配信する。Cookie・外部スクリプトを置かない（Cloudflare Web Analyticsを除く）。セキュリティヘッダーは `site/_headers` で付与する |
 | Bot対策 | 停止受付ページ・招待受諾ページにTurnstile |
 | 測定 | Cloudflare Web Analytics（ページ閲覧）と、D1のイベント記録 |
 
@@ -325,9 +326,12 @@ shop-prospect-diagnosis/
 │   │   ├── adapters/       # D1・Gemini・Jevのアダプタ
 │   │   └── i18n/en.json    # 画面の文言
 │   └── admin/              # 開発者用管理画面Worker
+├── site/                   # 静的サイト（Workers Static Assets）
+├── wrangler.site.toml      # 静的サイトWorkerの設定
 ├── config/
 │   ├── rules.json          # 深刻度の閾値・追客間隔・確信度の閾値・字数上限
-│   └── banned-phrases.json # 禁止表現（既定値）
+│   ├── banned-phrases.json # 禁止表現（既定値）
+│   └── site.json           # 静的サイトの開発用URL
 ├── migrations/             # D1
 └── test/
 ```
@@ -369,6 +373,9 @@ shop-prospect-diagnosis/
 | Settings（Owner） | サービス定義（解決できる軸・優先順位・説明文）、送信者情報、禁止表現の追加、メンバー管理 |
 | Settings（個人） | BYOKキーの入力（ブラウザ内保存）、モデル名の入力、プロバイダーの料金ページへのリンク |
 | Opt-out（公開） | 停止ボタンのみ |
+| Static site（公開） | トップ（LP）、Terms、Privacy、Operator、Manual（静的ページ、英語） |
+
+アプリのログイン画面・サイドバーのある各画面・停止受付ページから静的サイトへリンクする。リンクの基点は `SITE_BASE_URL`（本番は https のオリジン必須。未設定・不正は明示エラーとし、既定値へ切り替えない。開発の既定は `http://localhost:8790`）。
 
 ### 11.6 測定（運用要件）
 

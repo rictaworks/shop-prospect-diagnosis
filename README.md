@@ -19,13 +19,14 @@ npm run dev:seed
 ```
 
 3. Start `npx wrangler dev`, open `/workspaces` and enter "Development workspace". Change `DEV_AUTH_AS` and restart `wrangler dev` to switch between Owner and Rep.
-4. To open the read-only admin console in development, run `npx wrangler dev -c wrangler.admin.toml --port 8788 --var APP_ENV:development` in a second terminal (after steps 1 and 2) and open `http://localhost:8788/stops`.
+4. To open the static site, run `npm run dev:site` in another terminal and open `http://localhost:8790` (the footer links of the app point there by default).
+5. To open the read-only admin console in development, run `npx wrangler dev -c wrangler.admin.toml --port 8788 --var APP_ENV:development` in a second terminal (after steps 1 and 2) and open `http://localhost:8788/stops`.
 
 ## Pages
 
 | Page | URL | Notes |
 |---|---|---|
-| Sign in | `/login` | Google sign-in button |
+| Sign in | `/login` | Google sign-in button. The footer links to the static site top |
 | Google sign-in start | `/auth/google` | Redirects to Google (authorization code flow with PKCE) |
 | Google sign-in callback | `/auth/google/callback` | Creates the session |
 | Sign out | `POST /logout` | Button in the sidebar of every signed-in page |
@@ -46,6 +47,19 @@ npm run dev:seed
 | Lead detail | `/workspaces/:id/leads/:leadId` | Observation checklist (value, evidence URL, observed date, or unconfirmed), eligibility, diagnosis and usable contact channels; a Rep edits own pre-contact leads (`POST /workspaces/:id/leads/:leadId/observations` saves and judges), an Owner reads them; the History panel lists the lead's events (registered, diagnosed, sent, replies, meetings) newest first |
 | Lead detail: message draft | `/workspaces/:id/leads/:leadId` (draft area) | Rep: choose a channel and draft with Gemini (`POST .../draft/generate`, form body, JSON response, key and model in the `X-Gemini-Key` / `X-Gemini-Model` headers) or write by hand (`POST .../draft/manual`); save with the F5 checks (`POST .../draft/:draftId/save`); record a send done outside the app (`POST .../draft/:draftId/sent`); start a 90-day re-engagement (`POST .../reengage`); record a first contact by phone or visit, with no message (`POST .../contact/phone-visit`). The app never sends messages. Production requires `APP_BASE_URL` for the stop-contact link in drafts. An Owner reads them |
 | Lead detail: reply, stop, meeting | `/workspaces/:id/leads/:leadId` (lower half) | Rep: paste a store reply and classify it with Jev (`POST .../reply/classify`, JSON body, key in the `X-Jev-Key` header; the text is never stored), choose the outcome by hand (`POST .../reply/resolve`), stop contact (`POST .../stop`); meeting brief and selection-only records (`POST .../meeting/schedule`, `.../meeting/held`, `.../meeting/outcome`); record a lost lead with no progress (`POST .../meeting/no-progress`). An Owner reads them |
+
+## Static site pages
+
+The public site is a separate Worker (`shop-prospect-diagnosis-site`, Workers Static Assets only, `wrangler.site.toml`, files in `site/`). It has no script, no bindings and sets no cookie; the security headers (CSP, HSTS and others) come from `site/_headers`. The pages use the same design tokens as the app. The terms, privacy, operator and manual pages are added by later issues.
+
+| Page | URL | Notes |
+|---|---|---|
+| Top (placeholder) | `/` | Skeleton top page. The landing page copy is added by a later issue |
+| Not found | any unknown path | `site/404.html`, status 404 |
+
+The app links to the site top from the footer of the sign-in page, every page with the sidebar, and the stop-contact page (`/opt-out`). The base of the link is `SITE_BASE_URL` (an origin without a path). In production it is required and must be `https`; if it is missing or invalid, those pages return the error page and the log carries `SITE_BASE_URL_MISSING` or `SITE_BASE_URL_INVALID`. In development it defaults to `http://localhost:8790`.
+
+Local start: `npm run dev:site` opens the site at `http://localhost:8790`. `npm run test:site` validates every `site/**/*.html` with html-validate (QC01) and checks the site headers and Worker configuration; `npm test` includes it.
 
 ## Admin Worker pages
 
