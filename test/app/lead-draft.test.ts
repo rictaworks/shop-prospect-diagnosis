@@ -301,6 +301,15 @@ describe('generate: guards (requirements 2, 4.5, 5.2)', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('production without SITE_BASE_URL: the JSON generate endpoint refuses in JSON, not with the HTML 500 page', async () => {
+    const leadId = await diagnosedLead();
+    delete env.SITE_BASE_URL;
+    const res = await generate(leadId, 'email', OWNER);
+    expect(res.status).toBe(403);
+    expect(res.headers.get('content-type')).toContain('application/json');
+    expect(await res.json()).toEqual({ status: 'forbidden' });
+  });
+
   it('a non-member gets 404, another rep gets 404, an Owner gets 403, and the drafter is never called', async () => {
     const leadId = await diagnosedLead();
     expect((await generate(leadId, 'email', OUTSIDER)).status).toBe(404);

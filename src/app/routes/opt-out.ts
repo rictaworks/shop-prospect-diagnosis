@@ -17,6 +17,7 @@ import { type TurnstileVerifyInput, verifyTurnstile } from '../adapters/turnstil
 import type { AppEnvironment, Bindings } from '../env';
 import { formatJst } from '../logger';
 import { t } from '../i18n';
+import { resolveSiteBaseUrl } from '../site-links';
 import { type OptOutPageProps, OptOutPage } from '../views/opt-out';
 
 /** Renders the page to HTML. The page components are synchronous, so the string is available at once. */
@@ -59,6 +60,8 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
   });
 
   app.get(OPT_OUT_PATH, async (c) => {
+    // Resolved first: a missing or invalid SITE_BASE_URL is an explicit error before anything is written.
+    const siteBaseUrl = resolveSiteBaseUrl(c.env.SITE_BASE_URL, c.get('appEnv'));
     const token = c.req.query('token') ?? '';
     const db = c.env.DB as unknown as D1Like;
     if (isWellFormedOptOutToken(token, RULES)) {
@@ -81,6 +84,7 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
         token,
         siteKey: siteKeyOf(c.env, c.get('appEnv')),
         done: false,
+        siteBaseUrl,
       }),
     );
   });
@@ -90,6 +94,7 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
     const token = typeof body.token === 'string' ? body.token : '';
     const response = typeof body['cf-turnstile-response'] === 'string' ? body['cf-turnstile-response'] : '';
     const appEnv = c.get('appEnv');
+    const siteBaseUrl = resolveSiteBaseUrl(c.env.SITE_BASE_URL, appEnv);
     const siteKey = siteKeyOf(c.env, appEnv);
     const log = c.get('log');
 
@@ -104,7 +109,15 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
       if (!passed) {
         log.warn('opt_out.turnstile_not_passed');
         return c.html(
-          renderPage({ t, nonce: c.get('secureHeadersNonce'), token, siteKey, verificationFailed: true, done: false }),
+          renderPage({
+            t,
+            nonce: c.get('secureHeadersNonce'),
+            token,
+            siteKey,
+            verificationFailed: true,
+            done: false,
+            siteBaseUrl,
+          }),
           403,
         );
       }
@@ -127,7 +140,7 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
     }
 
     // Same response for every case above, so the reply never reveals whether a token exists.
-    return c.html(renderPage({ t, nonce: c.get('secureHeadersNonce'), siteKey, done: true }));
+    return c.html(renderPage({ t, nonce: c.get('secureHeadersNonce'), siteKey, done: true, siteBaseUrl }));
   });
 
   return app;

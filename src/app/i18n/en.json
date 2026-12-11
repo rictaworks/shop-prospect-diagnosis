@@ -24,6 +24,8 @@
   "optOut.done.body": "The sender will not contact your store again. You can close this page.",
   "optOut.footer.questions": "Questions:",
   "optOut.footer.email": "info@rictaworks.jp",
+  "siteLinks.label": "About this service",
+  "siteLinks.home": "About",
   "login.title": "Sign in",
   "login.heading": "Sign in",
   "login.body": "Sign in with your Google account. We keep only your Google account ID and display name.",

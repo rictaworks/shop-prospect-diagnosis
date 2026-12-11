@@ -131,3 +131,31 @@ describe('SPEC/state.md', () => {
     for (const state of LEAD_STATES) expect(diagram, state).toMatch(new RegExp(`\\b${state}\\b`));
   });
 });
+
+describe('README lists every static site page', () => {
+  const readme = read('README.md');
+  const start = readme.indexOf('## Static site pages');
+  const end = readme.indexOf('\n## ', start + 1);
+  const section = start < 0 ? '' : readme.slice(start, end < 0 ? undefined : end);
+  const siteRoot = resolve(ROOT, 'site');
+
+  function urlOf(file: string): string {
+    const path = file.slice(siteRoot.length).replace(/\\/g, '/');
+    if (path === '/index.html') return '/';
+    if (path.endsWith('/index.html')) return path.slice(0, -'index.html'.length);
+    return path.slice(0, -'.html'.length);
+  }
+
+  it('has the section', () => {
+    expect(readme).toContain('## Static site pages');
+  });
+
+  it.each(listFiles(siteRoot, ['.html']).map((file) => [rel(file), file]))('%s is listed', (_name, file) => {
+    const f = file as string;
+    if (f.endsWith('/404.html')) {
+      expect(section).toContain('any unknown path');
+    } else {
+      expect(section).toContain(`\`${urlOf(f)}\``);
+    }
+  });
+});

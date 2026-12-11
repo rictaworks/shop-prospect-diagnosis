@@ -35,6 +35,7 @@ export const GOOGLE_CLIENT_SECRET = 'test-client-secret';
 export const TURNSTILE_SITE_KEY = 'test-turnstile-site-key';
 export const TURNSTILE_SECRET_KEY = 'test-turnstile-secret-key';
 export const ORIGIN = 'http://localhost';
+export const SITE_BASE_URL = 'https://site.example.test';
 
 export function createTestDb(): DatabaseSync {
   const db = new DatabaseSync(':memory:');
@@ -87,6 +88,7 @@ export function testEnv(db: DatabaseSync, overrides: Partial<Record<string, stri
     SESSION_SECRET,
     TURNSTILE_SITE_KEY,
     TURNSTILE_SECRET_KEY,
+    SITE_BASE_URL,
     ...overrides,
   };
 }

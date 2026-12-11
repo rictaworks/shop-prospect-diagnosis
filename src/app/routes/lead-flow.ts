@@ -37,20 +37,37 @@ export function jsonFailure(c: Context<AuthEnvironment>): Failure {
   return (kind) => c.json({ status: kind }, JSON_STATUS[kind]);
 }
 
-/** Runs the guards. Returns the acting Rep's context, or the failure response to send. */
-export async function guardRepAction(
-  c: Context<AuthEnvironment>,
-  fail: (shell: Shell) => Failure,
-): Promise<RepAction | Response> {
+/** The guards' result for a JSON endpoint: no page shell, so no page-link setting is read. */
+export interface JsonRepAction {
+  readonly user: CurrentUser;
+  readonly workspaceId: string;
+  readonly access: Access;
+}
+
+async function guardRep(c: Context<AuthEnvironment>, failure: Failure): Promise<JsonRepAction | Response> {
   const user = currentUser(c);
-  const shell = shellOf(c, user);
-  const failure = fail(shell);
   if (!isSameOriginRequest(c.req.raw)) return failure('forbidden');
   const workspaceId = c.req.param('id') ?? '';
   const access = await resolveAccess(c, workspaceId, c.req.param('leadId') ?? '', user.sub);
   if (access === null) return failure('notFound');
   if (access.role !== 'Rep') return failure('forbidden');
-  return { user, shell, workspaceId, access };
+  return { user, workspaceId, access };
+}
+
+/** Runs the guards for a JSON endpoint. Returns the acting Rep's context, or the JSON failure to send. */
+export function guardRepActionJson(c: Context<AuthEnvironment>): Promise<JsonRepAction | Response> {
+  return guardRep(c, jsonFailure(c));
+}
+
+/** Runs the guards for a page. Returns the acting Rep's context, or the failure page to send. */
+export async function guardRepAction(
+  c: Context<AuthEnvironment>,
+  fail: (shell: Shell) => Failure,
+): Promise<RepAction | Response> {
+  const shell = shellOf(c, currentUser(c));
+  const guarded = await guardRep(c, fail(shell));
+  if (guarded instanceof Response) return guarded;
+  return { ...guarded, shell };
 }
 
 export function allows(states: readonly LeadState[], lead: Lead): boolean {

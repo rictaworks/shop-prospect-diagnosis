@@ -2,6 +2,7 @@ import type { FC, PropsWithChildren } from 'hono/jsx';
 import { raw } from 'hono/html';
 import type { CurrentUser } from '../env';
 import type { Translate } from '../i18n';
+import { SITE_LINKS, siteHref } from '../site-links';
 
 export type SidebarWorkspace = { id: string; name: string; role: 'Owner' | 'Rep' };
 
@@ -22,6 +23,8 @@ export type LayoutProps = {
   analyticsToken?: string | undefined;
   nonce?: string | undefined;
   sidebar?: SidebarInfo | undefined;
+  // Origin of the static site. The footer with the site links is shown only when it is given.
+  siteBaseUrl?: string | undefined;
 };
 
 type NavItem = { href: string; icon: string; labelKey: string; workspaceScoped?: boolean; scopedWhenInWorkspace?: boolean };
@@ -69,6 +72,9 @@ a { color: inherit; }
 h1 { margin: 0 0 16px; font-family: Barlow, sans-serif; font-weight: 800; font-size: 32px; line-height: 1.2; }
 .underline { width: 50px; height: 3px; background: var(--accent); margin-bottom: 24px; }
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; }
+.page-footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); }
+.page-footer nav { display: flex; flex-wrap: wrap; gap: 16px; }
+.page-footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); }
 .error-page { max-width: 560px; margin: 48px auto; text-align: center; }
 .error-page .icon { font-size: 48px; color: var(--accent); margin-bottom: 16px; }
 .error-page p { color: var(--muted); }
@@ -103,6 +109,7 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
   analyticsToken,
   nonce,
   sidebar,
+  siteBaseUrl,
   children,
 }) => (
   <html lang="en">
@@ -160,7 +167,18 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
             ) : null}
           </div>
         </nav>
-        <main class="content">{children}</main>
+        <main class="content">
+          {children}
+          {siteBaseUrl !== undefined ? (
+            <footer class="page-footer">
+              <nav aria-label={t('siteLinks.label')}>
+                {SITE_LINKS.map((link) => (
+                  <a href={siteHref(siteBaseUrl, link.path)}>{t(link.labelKey)}</a>
+                ))}
+              </nav>
+            </footer>
+          ) : null}
+        </main>
       </div>
     </body>
   </html>

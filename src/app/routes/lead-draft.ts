@@ -157,11 +157,11 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
     json: boolean,
   ): Promise<{ prepared: Prepared } | { refusal: Failure }> {
     const user = currentUser(c);
-    const shell = shellOf(c, user);
+    // The JSON endpoint renders no page, so it never reads the page-link setting (shellOf validates it).
     const refuse = (status: 403 | 404, kind: 'forbidden' | 'notFound'): { refusal: Failure } => ({
       refusal: json
         ? c.json({ status: kind === 'forbidden' ? 'forbidden' : 'not_found' }, status)
-        : errorResponse(c, shell, kind),
+        : errorResponse(c, shellOf(c, user), kind),
     });
     if (!isSameOriginRequest(c.req.raw)) return refuse(403, 'forbidden');
     const access = await resolveAccess(c, c.req.param('id') ?? '', c.req.param('leadId') ?? '', user.sub);

@@ -1,12 +1,14 @@
 import { defineConfig } from '@playwright/test';
 
 // E2E (issue #24): `npx playwright test test/e2e --trace off`
-// Three local Workers are started by `webServer` (sharing one local D1 under .wrangler/e2e/state, migrated and
+// Four local Workers are started by `webServer` (sharing one local D1 under .wrangler/e2e/state, migrated and
 // seeded on start). Output of each server is tee'd to .wrangler/e2e/<name>.log so the specs can scan the server
 // log for key values and reply text.
 //   owner  http://localhost:18787  APP_ENV=development, DEV_AUTH_AS=owner
 //   rep    http://localhost:18789  APP_ENV=development, DEV_AUTH_AS=rep
 //   admin  http://localhost:18788  admin Worker, APP_ENV=development
+//   site   http://localhost:18790  static site Worker (wrangler.site.toml, issue #111); the app servers link to it
+//          through SITE_BASE_URL
 // The per-PR user-test specs (test/pr-issue-*) use the same ports: run them with `--project=pr` (they expect
 // the owner server on 18787; set E2E_PR_BASE_URL=http://localhost:18789 for specs that need the Rep, and
 // ADMIN_BASE_URL=http://localhost:18788 for the admin spec).
@@ -62,6 +64,11 @@ export default defineConfig({
       use: { baseURL: 'http://localhost:18789' },
     },
     {
+      name: 'e2e-site',
+      testMatch: 'e2e/**/*.site.spec.ts',
+      use: { baseURL: 'http://localhost:18790' },
+    },
+    {
       name: 'e2e-logs',
       testMatch: 'e2e/**/zz-logs.spec.ts',
       dependencies: ['e2e-owner', 'e2e-rep', 'e2e-admin', 'e2e-public'],
@@ -74,13 +81,13 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: serverCommand('owner', 'wrangler.toml', 18787, 9331, '--var DEV_AUTH_AS:owner', true),
+      command: serverCommand('owner', 'wrangler.toml', 18787, 9331, '--var DEV_AUTH_AS:owner --var SITE_BASE_URL:http://localhost:18790', true),
       url: 'http://localhost:18787/login',
       reuseExistingServer: true,
       timeout: 180_000,
     },
     {
-      command: serverCommand('rep', 'wrangler.toml', 18789, 9332, '--var DEV_AUTH_AS:rep', false),
+      command: serverCommand('rep', 'wrangler.toml', 18789, 9332, '--var DEV_AUTH_AS:rep --var SITE_BASE_URL:http://localhost:18790', false),
       url: 'http://localhost:18789/login',
       reuseExistingServer: true,
       timeout: 180_000,
@@ -88,6 +95,13 @@ export default defineConfig({
     {
       command: serverCommand('admin', 'wrangler.admin.toml', 18788, 9333, '', false),
       url: 'http://localhost:18788/stops',
+      reuseExistingServer: true,
+      timeout: 180_000,
+    },
+    {
+      // The static site Worker has no D1 and no variables, so it needs no setup.
+      command: `mkdir -p ${E2E_DIR} && npx wrangler dev -c wrangler.site.toml --port 18790 --inspector-port 9334 2>&1 | tee ${E2E_DIR}/site.log`,
+      url: 'http://localhost:18790/',
       reuseExistingServer: true,
       timeout: 180_000,
     },

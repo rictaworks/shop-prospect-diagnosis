@@ -8,6 +8,8 @@ compatibility_date = "2026-12-10"
 
 [vars]
 APP_ENV = "production"
+# SITE_BASE_URL (the static site origin, https, no path) is required in production and is set per deployment, not here.
+# Missing or invalid: pages that link to the static site return 500 (SITE_BASE_URL_MISSING / SITE_BASE_URL_INVALID). See ENV/PRODUCTION.md.
 
 # Workers Logs: the admin Worker reads structured logs from here (incident lookup).
 [observability]
