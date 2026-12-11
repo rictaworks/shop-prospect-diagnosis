@@ -1,5 +1,5 @@
 # Static site Worker (Workers Static Assets only; no script, no bindings): the public pages
-# (top page now; terms, privacy, operator and manual pages in issues #112 and #113).
+# (top, terms, privacy, operator and AI use pages; the manual page is added by issue #113).
 # Local: `npm run dev:site` -> http://localhost:8790 (the app's default SITE_BASE_URL in development).
 name = "shop-prospect-diagnosis-site"
 compatibility_date = "2026-12-10"
@@ -8,7 +8,10 @@ compatibility_date = "2026-12-10"
 workers_dev = false
 
 [assets]
-directory = "./site"
+# Written only by `npm run deploy:site` (production build with SITE_APP_ORIGIN, scripts/build-site.mjs).
+# Dev, E2E and the build check pass `--assets <dir>` instead, so a dev build can never be deployed by mistake;
+# without a production build `wrangler deploy` fails because this directory does not exist.
+directory = "./dist/site-public"
 # Unknown paths get site/404.html with status 404.
 not_found_handling = "404-page"
 # /page serves page.html or page/index.html; /index.html redirects to /.

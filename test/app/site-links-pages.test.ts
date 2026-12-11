@@ -35,6 +35,9 @@ describe('footer link to the static site (app pages)', () => {
     const html = await res.text();
     expect(html).toContain('<footer class="page-footer">');
     expect(html).toContain('href="http://localhost:8790/"');
+    expect(html).toContain('href="http://localhost:8790/terms/"');
+    expect(html).toContain('href="http://localhost:8790/privacy/"');
+    expect(html).toContain('href="http://localhost:8790/operator/"');
   });
 
   it('development: SITE_BASE_URL overrides the default', async () => {
@@ -48,6 +51,9 @@ describe('footer link to the static site (app pages)', () => {
     const html = await res.text();
     expect(html).toContain('<footer class="page-footer">');
     expect(html).toContain(`href="${SITE}/"`);
+    const hrefs = ['/', '/terms/', '/privacy/', '/operator/'].map((path) => html.indexOf(`href="${SITE}${path}"`));
+    expect(hrefs.every((index) => index >= 0)).toBe(true);
+    expect([...hrefs].sort((a, b) => a - b)).toEqual(hrefs);
   });
 
   it('production: a missing SITE_BASE_URL is an explicit 500 with its code and no footer', async () => {
@@ -76,7 +82,8 @@ describe('footer link to the static site (stop page)', () => {
   it('production: the stop page footer links to SITE_BASE_URL', async () => {
     const res = await request('/opt-out?token=x', testEnv(createTestDb()));
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain(`href="${SITE}/"`);
+    const html = await res.text();
+    for (const path of ['/', '/terms/', '/privacy/', '/operator/']) expect(html).toContain(`href="${SITE}${path}"`);
   });
 
   it('production: the stop page fails explicitly without SITE_BASE_URL', async () => {
