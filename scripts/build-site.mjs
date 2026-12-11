@@ -1,5 +1,6 @@
 // Builds the static site for deployment: copies site/ to --out and points the sign-in link at the app.
-// Usage: node scripts/build-site.mjs --out <dir> (--app-origin <origin> | --dev [--app-origin <origin>])
+// Usage: node scripts/build-site.mjs --out <dir> ([--app-origin <origin>] | --dev [--app-origin <origin>])
+// Without --app-origin (and without --dev) the origin is read from the SITE_APP_ORIGIN environment variable.
 // Never deletes files: a stale output directory is an explicit error (SITE_OUT_STALE).
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -32,10 +33,11 @@ function parseArgs(argv) {
   return args;
 }
 
-function resolveOrigin(args) {
+function resolveOrigin(args, env) {
   let raw = args.appOrigin;
+  if (raw === undefined && !args.dev) raw = env.SITE_APP_ORIGIN;
   if (raw === undefined || raw === '') {
-    if (!args.dev) throw new BuildError('SITE_APP_ORIGIN_MISSING', 'SITE_APP_ORIGIN (--app-origin) is required');
+    if (!args.dev) throw new BuildError('SITE_APP_ORIGIN_MISSING', 'set SITE_APP_ORIGIN or pass --app-origin');
     raw = JSON.parse(readFileSync(join(ROOT, 'config/site.json'), 'utf8')).devAppOrigin;
   }
   let url;
@@ -61,9 +63,9 @@ function listFiles(root) {
   return out;
 }
 
-function build(args) {
+function build(args, env) {
   if (args.out === undefined || args.out === '') throw new BuildError('SITE_OUT_MISSING', '--out is required');
-  const origin = resolveOrigin(args);
+  const origin = resolveOrigin(args, env);
   const out = resolve(args.out);
   const sources = listFiles(SOURCE_DIR).map((file) => relative(SOURCE_DIR, file));
   const produced = new Set(sources);
@@ -101,7 +103,7 @@ function build(args) {
 
 function main() {
   try {
-    console.log(build(parseArgs(process.argv.slice(2))));
+    console.log(build(parseArgs(process.argv.slice(2)), process.env));
   } catch (error) {
     if (!(error instanceof BuildError)) throw error;
     console.error(`build-site: ${error.code}: ${error.message}`);
