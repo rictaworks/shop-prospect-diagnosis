@@ -10,6 +10,7 @@ import {
   stateBadge,
   test,
   WORKSPACE_PATH,
+  writeSendableDraft,
 } from './support';
 
 // Happy path as the Rep (requirements 4, 5, 6, 7, 8, 10; issue #24):
@@ -91,14 +92,10 @@ test('a hand-written draft that fails F5 cannot be marked as sent', async ({ pag
 
 test('a clean message passes, is marked as sent, and is locked; the lead is Contacted', async ({ page, global }) => {
   await page.goto(leadPath);
-  const box = page.locator('#draft-text');
-  const current = await box.inputValue();
-  const clean = current
-    .replace(/ご連絡は 090-1234-5678 まで。必ず改善します。/, 'Googleマップの写真が少ない点が気になりました。')
-    .replace('必ず', '');
-  await box.fill(clean);
-  await page.getByRole('button', { name: 'Save and check' }).click();
-  await expect(page.getByText('Ready to send')).toBeVisible();
+  // Issues 65/69: the clean text has the sender name right after the addressee, one observation point with its
+  // claim row and the optional-reply request; writeSendableDraft also checks those three checks pass.
+  await writeSendableDraft(page);
+  await expect(page.locator('.check-fail')).toHaveCount(0);
   await page.getByRole('button', { name: 'Mark as sent' }).click();
   await expect(page.getByText('Marked as sent. The message is locked.')).toBeVisible();
   await expect(stateBadge(page)).toHaveText('Contacted');

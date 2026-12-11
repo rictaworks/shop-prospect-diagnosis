@@ -1,4 +1,4 @@
-import { createEligibleLead, expect, registerStore, runId, stateBadge, test, WORKSPACE_PATH } from './support';
+import { createEligibleLead, expect, registerStore, runId, sendCleanMessage, stateBadge, test, WORKSPACE_PATH } from './support';
 
 // Cross-cutting behaviour as the Rep: roles, same-origin writes, escaping, and the byok client script.
 const ID = runId();
@@ -41,9 +41,7 @@ test('the browser script that handles keys uses no native dialog', async ({ requ
 
 test('hand classification: an automatic reply keeps the state and the follow-up schedule', async ({ page, global }) => {
   const path = await createEligibleLead(page, `Auto ${ID}`, `auto${ID}.example.jp`);
-  await page.getByRole('button', { name: 'Write by hand' }).click();
-  await page.getByRole('button', { name: 'Mark as sent' }).click();
-  await expect(stateBadge(page)).toHaveText('Contacted');
+  await sendCleanMessage(page);
   await expect(page.getByText('The next follow-up can be written from its due date.').first()).toBeVisible();
   await page.goto(path);
   await page.getByRole('radio', { name: /Automatic reply/ }).first().check();
@@ -55,12 +53,18 @@ test('hand classification: an automatic reply keeps the state and the follow-up 
 test('hand classification as a stop request ends in Stopped and the stop ledger', async ({ page, global }) => {
   const host = `handstop${ID}.example.jp`;
   const path = await createEligibleLead(page, `Handstop ${ID}`, host);
-  await page.getByRole('button', { name: 'Write by hand' }).click();
-  await page.getByRole('button', { name: 'Mark as sent' }).click();
+  await sendCleanMessage(page);
   await page.goto(path);
   await page.getByRole('radio', { name: /Asked to stop contact/ }).first().check();
   await page.getByRole('button', { name: 'Confirm choice' }).first().click();
   await expect(stateBadge(page)).toHaveText('Stopped');
+  // The store is on the stop ledger: registering it again is refused.
+  await page.goto(`${WORKSPACE_PATH}/leads/new`);
+  await page.locator('#ownSiteUrl').fill(`https://${host}/`);
+  await page.locator('#tradeName').fill(`Handstop again ${ID}`);
+  await page.locator('#municipality').fill('Setagaya');
+  await page.getByRole('button', { name: 'Register store' }).click();
+  await expect(page.getByText('This store is on the stop list of this workspace, so it cannot be registered.')).toBeVisible();
 });
 
 // DEBUG/2-lead-detail-sections-twice.md

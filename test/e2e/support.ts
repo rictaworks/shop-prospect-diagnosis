@@ -140,6 +140,61 @@ export async function createEligibleLead(page: Page, name: string, host: string)
   return path;
 }
 
+// The sender name of the seeded workspace (scripts/dev-seed.sql; screens.owner.spec.ts saves the same value).
+export const SENDER_NAME = 'Sample Sender Co.';
+// One observation point tied to ELIGIBLE_FIT_PLAN D2 = 6 (requirements 5.1 item 2, 5.3 claims).
+export const CLAIM_SENTENCE = 'Googleマップの写真は6枚でした。';
+// The meeting request with the optional-reply phrase of config/rules.json (requirements 5.1 item 5).
+export const REQUEST_SENTENCE = '15分ほどオンラインでご説明できればと思います。返信は任意です。';
+
+/**
+ * Builds a message that passes every F5 check (requirements 5.1 / 5.3) on the lead page that is open, and saves it.
+ * Starts a hand-written draft if there is none. The addressee line and every fixed element (sender block, stop link)
+ * of the current text are kept, so a stop-page token already read from the draft stays valid. Anything written
+ * between the addressee and the sender name is replaced: the sender name must come first (sender_intro), then one
+ * observation point (claim_count, with its claim row) and the request with the optional-reply phrase.
+ */
+export async function writeSendableDraft(page: Page): Promise<void> {
+  await composeDraft(page, {});
+  // Exact: "Not ready to send" must not satisfy it.
+  await expect(page.getByText('Ready to send', { exact: true })).toBeVisible();
+  for (const rule of ['claim_count', 'sender_intro', 'optional_reply']) {
+    await expect(page.locator(`[data-rule="${rule}"]`)).toHaveClass(/check-pass/);
+  }
+}
+
+export type DraftParts = { sentence?: string; claim?: { sentence: string; itemId: string; figure: string } };
+
+/**
+ * The text and claim row of writeSendableDraft, saved and checked without judging the result, so a spec can change
+ * one part (the sentence in the text, the claim row) and see which check fails.
+ */
+export async function composeDraft(page: Page, parts: DraftParts): Promise<void> {
+  const box = page.locator('#draft-text');
+  if ((await box.count()) === 0) await page.getByRole('button', { name: 'Write by hand' }).click();
+  const lines = (await box.inputValue()).split('\n');
+  const senderAt = lines.indexOf(SENDER_NAME);
+  expect(senderAt, 'the draft carries the sender name line').toBeGreaterThan(0);
+  const sentence = parts.sentence ?? CLAIM_SENTENCE;
+  const claim = parts.claim ?? { sentence: CLAIM_SENTENCE, itemId: 'D2', figure: '6' };
+  // The fixed elements after the sender name are the seeded sender URLs and the stop link; prose written earlier is dropped.
+  const fixed = lines.slice(senderAt + 1).filter((line) => /^https?:\/\//.test(line));
+  const text = [lines[0], '', SENDER_NAME, '', sentence, '', REQUEST_SENTENCE, '', ...fixed].join('\n');
+  await box.fill(text);
+  await page.locator('input[name=claimSentence]').first().fill(claim.sentence);
+  await page.locator('select[name=claimItemId]').first().selectOption(claim.itemId);
+  await page.locator('input[name=claimFigure]').first().fill(claim.figure);
+  await page.getByRole('button', { name: 'Save and check' }).click();
+}
+
+/** writeSendableDraft, then Mark as sent: the lead is Contacted. */
+export async function sendCleanMessage(page: Page): Promise<void> {
+  await writeSendableDraft(page);
+  await page.getByRole('button', { name: 'Mark as sent' }).click();
+  await expect(page.getByText('Marked as sent. The message is locked.')).toBeVisible();
+  await expect(stateBadge(page)).toHaveText('Contacted');
+}
+
 export function stateBadge(page: Page) {
   return page.locator('.state-badge');
 }

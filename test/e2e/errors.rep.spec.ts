@@ -6,6 +6,7 @@ import {
   registerStore,
   runId,
   saveObservations,
+  sendCleanMessage,
   SENTINEL,
   stateBadge,
   test,
@@ -161,9 +162,7 @@ test.describe('stop ledger', () => {
   test('a store whose reply says to decline is also barred (Declined goes to the ledger)', async ({ page, global }) => {
     const host = `decl${ID}.example.jp`;
     const path = await createEligibleLead(page, `Decl ${ID}`, host);
-    await page.getByRole('button', { name: 'Write by hand' }).click();
-    await page.getByRole('button', { name: 'Mark as sent' }).click();
-    await expect(stateBadge(page)).toHaveText('Contacted');
+    await sendCleanMessage(page);
     await page.goto(path);
     await page.getByRole('radio', { name: /Declining/ }).first().check();
     await page.getByRole('button', { name: 'Confirm choice' }).first().click();
