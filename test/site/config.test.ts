@@ -30,13 +30,21 @@ describe('static site Worker configuration', () => {
     expect(pkg.scripts['dev:site']).toContain('--assets .wrangler/site-dev');
   });
 
-  it('builds the sign-in link at deploy from SITE_APP_ORIGIN (no dev origin, no direct wrangler deploy)', () => {
+  it('builds the sign-in link at deploy from the SITE_APP_ORIGIN environment variable read by the script (no shell expansion, no dev origin, no direct wrangler deploy)', () => {
     const deploy = pkg.scripts['deploy:site'] ?? '';
-    expect(deploy).toContain('--app-origin "$SITE_APP_ORIGIN"');
+    expect(deploy).toContain('build-site.mjs --out dist/site-public');
+    expect(deploy).not.toContain('--app-origin');
     expect(deploy).toContain('wrangler deploy -c wrangler.site.toml');
     expect(deploy).not.toContain('--dev');
     expect(deploy.indexOf('build-site.mjs')).toBeLessThan(deploy.indexOf('wrangler deploy'));
     expect(siteConfig.devAppOrigin).toMatch(/^http:\/\/localhost:\d+$/);
+  });
+
+  it('uses no shell variable expansion in any package.json script (cmd.exe, npm default on Windows, does not expand $VAR or %VAR%)', () => {
+    for (const [name, command] of Object.entries(pkg.scripts)) {
+      expect(command, `script ${name}`).not.toMatch(/\$\{?[A-Za-z_]/);
+      expect(command, `script ${name}`).not.toMatch(/%[A-Za-z_]+%/);
+    }
   });
 
   it('is part of the build and has a test script', () => {
