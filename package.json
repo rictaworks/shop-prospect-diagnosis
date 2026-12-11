@@ -12,8 +12,9 @@
     "test:site": "vitest run test/site",
     "dev:seed": "wrangler d1 execute shop-prospect-diagnosis --local --file scripts/dev-seed.sql",
     "format": "biome format --write src test",
-    "build": "wrangler deploy --dry-run --outdir dist/app --config wrangler.toml && wrangler deploy --dry-run --outdir dist/admin --config wrangler.admin.toml && wrangler deploy --dry-run --outdir dist/site --config wrangler.site.toml",
-    "dev:site": "wrangler dev -c wrangler.site.toml --port 8790"
+    "build": "wrangler deploy --dry-run --outdir dist/app --config wrangler.toml && wrangler deploy --dry-run --outdir dist/admin --config wrangler.admin.toml && node scripts/build-site.mjs --dev --out .wrangler/site-check && wrangler deploy --dry-run --outdir dist/site --config wrangler.site.toml --assets .wrangler/site-check",
+    "dev:site": "node scripts/build-site.mjs --dev --out .wrangler/site-dev && wrangler dev -c wrangler.site.toml --assets .wrangler/site-dev --port 8790",
+    "deploy:site": "node scripts/build-site.mjs --out dist/site-public --app-origin \"$SITE_APP_ORIGIN\" && wrangler deploy -c wrangler.site.toml"
   },
   "dependencies": {
     "hono": "^5.0.1"

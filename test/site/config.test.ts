@@ -13,7 +13,7 @@ describe('static site Worker configuration', () => {
   });
 
   it('serves site/ with a 404 page and clean URLs', () => {
-    expect(toml).toContain('directory = "./site"');
+    expect(toml).toContain('directory = "./dist/site-public"');
     expect(toml).toContain('not_found_handling = "404-page"');
     expect(toml).toContain('html_handling = "auto-trailing-slash"');
   });
@@ -26,10 +26,23 @@ describe('static site Worker configuration', () => {
     const port = new URL(siteConfig.devBaseUrl).port;
     expect(pkg.scripts['dev:site']).toContain('-c wrangler.site.toml');
     expect(pkg.scripts['dev:site']).toContain(`--port ${port}`);
+    expect(pkg.scripts['dev:site']).toContain('build-site.mjs --dev');
+    expect(pkg.scripts['dev:site']).toContain('--assets .wrangler/site-dev');
+  });
+
+  it('builds the sign-in link at deploy from SITE_APP_ORIGIN (no dev origin, no direct wrangler deploy)', () => {
+    const deploy = pkg.scripts['deploy:site'] ?? '';
+    expect(deploy).toContain('--app-origin "$SITE_APP_ORIGIN"');
+    expect(deploy).toContain('wrangler deploy -c wrangler.site.toml');
+    expect(deploy).not.toContain('--dev');
+    expect(deploy.indexOf('build-site.mjs')).toBeLessThan(deploy.indexOf('wrangler deploy'));
+    expect(siteConfig.devAppOrigin).toMatch(/^http:\/\/localhost:\d+$/);
   });
 
   it('is part of the build and has a test script', () => {
     expect(pkg.scripts['build']).toContain('--config wrangler.site.toml');
+    expect(pkg.scripts['build']).toContain('build-site.mjs --dev');
+    expect(pkg.scripts['build']).toContain('--assets .wrangler/site-check');
     expect(pkg.scripts['test:site']).toBe('vitest run test/site');
   });
 
@@ -37,5 +50,8 @@ describe('static site Worker configuration', () => {
     const playwright = read('playwright.config.ts');
     expect(playwright).toContain('wrangler.site.toml');
     expect(playwright).toContain('SITE_BASE_URL:http://localhost:18790');
+    expect(playwright).toContain('--app-origin http://localhost:18787');
+    expect(playwright).toContain('--assets ${E2E_DIR}/site-public')
+    expect(playwright).toContain("const E2E_DIR = '.wrangler/e2e'");
   });
 });

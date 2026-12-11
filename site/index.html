@@ -4,7 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prospect Diagnosis</title>
-<meta name="description" content="Diagnosis-based, non-intrusive prospecting support for local-store marketing services.">
+<meta name="description" content="Prospect Diagnosis is an open-source web application that helps sales representatives diagnose local stores and draft contact messages.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Prospect Diagnosis">
+<meta property="og:title" content="Prospect Diagnosis">
+<meta property="og:description" content="Prospect Diagnosis is an open-source web application that helps sales representatives diagnose local stores and draft contact messages.">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@600;700;800&amp;family=Noto+Sans+JP:wght@400;500;700&amp;display=swap">
@@ -12,19 +18,58 @@
 <link rel="stylesheet" href="/assets/site.css">
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to main content</a>
 <div class="page">
 <header class="header">
-<i class="fa-solid fa-check" aria-hidden="true"></i>
-<span class="brand">Prospect Diagnosis</span>
+<a class="brand" href="/"><i class="fa-solid fa-check" aria-hidden="true"></i><span>Prospect Diagnosis</span></a>
+<nav class="site-nav" aria-label="Main navigation">
+<a href="/terms/">Terms of Use</a>
+<a href="/privacy/">Privacy Policy</a>
+<a href="/operator/">Operator</a>
+<a href="/ai/">AI Use</a>
+</nav>
 </header>
-<main class="main">
+<main id="main" class="main">
 <div class="card">
 <h1>Prospect Diagnosis</h1>
 <div class="underline"></div>
-<p>Diagnosis-based, non-intrusive prospecting support for local-store marketing services.</p>
+<p>Prospect Diagnosis is a web application that helps sales representatives diagnose local stores based on observations of their public pages and draft contact messages.</p>
+<p>The service is provided as free open-source software.</p>
+<a class="button" href="/app-sign-in"><i class="fa-brands fa-google" aria-hidden="true"></i>Sign in with Google</a>
+<section>
+<h2>Who it is for</h2>
+<p>The application is for businesses that sell marketing support services to local stores, such as hair salons, esthetic salons, and restaurants.</p>
+<p>It is built for the owners of these businesses and their sales representatives.</p>
+</section>
+<section>
+<h2>What it does</h2>
+<p>The application diagnoses stores based on observations entered by the sales representative.</p>
+<p>It checks whether contact is allowed and limits follow-ups to a maximum of two.</p>
+<p>It generates contact drafts from the diagnosis and compiles weekly progress reports.</p>
+</section>
+<section>
+<h2>What it does not do</h2>
+<p>The application never sends messages to stores.</p>
+<p>It does not collect store information automatically.</p>
+<p>It has no billing feature and does not display AI prices.</p>
+</section>
+<section>
+<h2>Your AI keys</h2>
+<p>You must provide your own AI keys to use the generation features.</p>
+<p>Keys are saved only in your browser.</p>
+<p>You can read more about this on the <a href="/ai/">AI Use page</a>.</p>
+</section>
+<section>
+<h2>Open source</h2>
+<p>The software is available under the MIT License.</p>
+<p>The source code is hosted on GitHub at <a href="https://github.com/rictaworks/shop-prospect-diagnosis" rel="noopener noreferrer">https://github.com/rictaworks/shop-prospect-diagnosis</a>.</p>
+</section>
 </div>
 </main>
-<footer class="footer">Questions: <a href="mailto:info@rictaworks.jp">info@rictaworks.jp</a></footer>
+<footer class="footer">
+<p>Questions: <a href="mailto:info@rictaworks.jp">info@rictaworks.jp</a></p>
+<p><a href="https://github.com/rictaworks/shop-prospect-diagnosis" rel="noopener noreferrer">Source code (MIT)</a></p>
+</footer>
 </div>
 </body>
 </html>

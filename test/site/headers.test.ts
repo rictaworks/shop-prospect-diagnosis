@@ -43,9 +43,9 @@ describe('site/_headers', () => {
   it('allows the style hosts the pages use', () => {
     const style = directive('style-src');
     for (const file of siteHtmlFiles()) {
-      const hosts = readFileSync(file, 'utf8').match(/href="(https:\/\/[^/"]+)/g) ?? [];
+      const hosts = readFileSync(file, 'utf8').match(/<link [^>]*href="(https:\/\/[^/"]+)/g) ?? [];
       for (const host of hosts) {
-        const origin = host.slice('href="'.length);
+        const origin = host.slice(host.indexOf('href="') + 'href="'.length);
         if (origin === 'https://fonts.gstatic.com') expect(directive('font-src')).toContain(origin);
         else expect(style).toContain(origin);
       }

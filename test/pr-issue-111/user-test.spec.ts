@@ -21,6 +21,6 @@ test('an unknown address shows the not-found page', async ({ page }) => {
 
 test('the app footer link opens the static site', async ({ page }) => {
   await page.goto('/workspaces');
-  await page.getByRole('navigation', { name: 'About this service' }).getByRole('link', { name: 'About' }).click();
+  await page.getByRole('navigation', { name: 'Site pages' }).getByRole('link', { name: 'Home' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Prospect Diagnosis' })).toBeVisible();
 });

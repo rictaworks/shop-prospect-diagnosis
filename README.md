@@ -50,16 +50,22 @@ npm run dev:seed
 
 ## Static site pages
 
-The public site is a separate Worker (`shop-prospect-diagnosis-site`, Workers Static Assets only, `wrangler.site.toml`, files in `site/`). It has no script, no bindings and sets no cookie; the security headers (CSP, HSTS and others) come from `site/_headers`. The pages use the same design tokens as the app. The terms, privacy, operator and manual pages are added by later issues.
+The public site is a separate Worker (`shop-prospect-diagnosis-site`, Workers Static Assets only, `wrangler.site.toml`, files in `site/`). It has no script, no bindings and sets no cookie; the security headers (CSP, HSTS and others) come from `site/_headers`. The pages use the same design tokens as the app. The manual page is added by a later issue.
 
 | Page | URL | Notes |
 |---|---|---|
-| Top (placeholder) | `/` | Skeleton top page. The landing page copy is added by a later issue |
+| Top (landing page) | `/` | What the service is, who it is for, what it does and does not do, your own AI keys, open source; the Sign in with Google button opens the app |
+| Terms of Use | `/terms/` | `site/terms/index.html` |
+| Privacy Policy | `/privacy/` | `site/privacy/index.html`, includes the cookies |
+| Operator | `/operator/` | `site/operator/index.html` |
+| AI Use | `/ai/` | `site/ai/index.html` |
 | Not found | any unknown path | `site/404.html`, status 404 |
 
-The app links to the site top from the footer of the sign-in page, every page with the sidebar, and the stop-contact page (`/opt-out`). The base of the link is `SITE_BASE_URL` (an origin without a path). In production it is required and must be `https`; if it is missing or invalid, those pages return the error page and the log carries `SITE_BASE_URL_MISSING` or `SITE_BASE_URL_INVALID`. In development it defaults to `http://localhost:8790`.
+The app links to the site top, Terms of Use, Privacy Policy and Operator pages from the footer of the sign-in page, every page with the sidebar, and the stop-contact page (`/opt-out`). The base of the link is `SITE_BASE_URL` (an origin without a path). In production it is required and must be `https`; if it is missing or invalid, those pages return the error page and the log carries `SITE_BASE_URL_MISSING` or `SITE_BASE_URL_INVALID`. In development it defaults to `http://localhost:8790`.
 
-Local start: `npm run dev:site` opens the site at `http://localhost:8790`. `npm run test:site` validates every `site/**/*.html` with html-validate (QC01) and checks the site headers and Worker configuration; `npm test` includes it.
+The Sign in with Google button on the top page is built into the site at deploy time (`scripts/build-site.mjs`): `npm run deploy:site` replaces the link with `<SITE_APP_ORIGIN>/login`. `SITE_APP_ORIGIN` is the origin of the app (https, no path) and is required: if it is missing or invalid the build stops with `SITE_APP_ORIGIN_MISSING` or `SITE_APP_ORIGIN_INVALID` and nothing is deployed. The deploy folder `dist/site-public` is written only by that command; if it holds files the build did not produce, the build stops with `SITE_OUT_STALE` (move them to `DELETE/`). In development the link points at `http://localhost:8787/login`.
+
+Local start: `npm run dev:site` builds the site into `.wrangler/site-dev` and opens it at `http://localhost:8790`; restart it after editing files in `site/`. `npm run test:site` validates every `site/**/*.html` with html-validate (QC01) and checks the site headers and Worker configuration; `npm test` includes it.
 
 ## Admin Worker pages
 

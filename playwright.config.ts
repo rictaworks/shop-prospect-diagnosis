@@ -99,8 +99,10 @@ export default defineConfig({
       timeout: 180_000,
     },
     {
-      // The static site Worker has no D1 and no variables, so it needs no setup.
-      command: `mkdir -p ${E2E_DIR} && npx wrangler dev -c wrangler.site.toml --port 18790 --inspector-port 9334 2>&1 | tee ${E2E_DIR}/site.log`,
+      // The static site Worker has no D1 and no variables, so it needs no setup. Its sign-in link is built to
+      // point at the owner server (18787). A stale .wrangler/e2e/site-public stops the build with SITE_OUT_STALE:
+      // move that folder to DELETE/ and rerun.
+      command: `mkdir -p ${E2E_DIR} && node scripts/build-site.mjs --dev --app-origin http://localhost:18787 --out ${E2E_DIR}/site-public && npx wrangler dev -c wrangler.site.toml --assets ${E2E_DIR}/site-public --port 18790 --inspector-port 9334 2>&1 | tee ${E2E_DIR}/site.log`,
       url: 'http://localhost:18790/',
       reuseExistingServer: true,
       timeout: 180_000,

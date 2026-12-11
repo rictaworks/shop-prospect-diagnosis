@@ -30,8 +30,14 @@ export function resolveSiteBaseUrl(raw: string | undefined, appEnv: AppEnv): str
   return url.origin;
 }
 
-// Static-site pages the app links to. Later issues add entries together with their site/ files.
-export const SITE_LINKS = [{ path: '/', labelKey: 'siteLinks.home' }] as const;
+// Static-site pages the app links to (footer of the sign-in page, the sidebar pages and the stop page).
+// Directory-style URLs: /terms/ is site/terms/index.html. Issue #113 appends /manual/ together with its file.
+export const SITE_LINKS = [
+  { path: '/', labelKey: 'siteLinks.home' },
+  { path: '/terms/', labelKey: 'siteLinks.terms' },
+  { path: '/privacy/', labelKey: 'siteLinks.privacy' },
+  { path: '/operator/', labelKey: 'siteLinks.operator' },
+] as const;
 export type SiteLink = (typeof SITE_LINKS)[number];
 
 export function siteHref(base: string, path: string): string {

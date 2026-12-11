@@ -63,8 +63,13 @@ describe('site links', () => {
     expect(siteHref('https://s.example.test', '/terms')).toBe('https://s.example.test/terms');
   });
 
+  it('links the top page and the three legal pages, in this order', () => {
+    expect(SITE_LINKS.map((link) => link.path)).toEqual(['/', '/terms/', '/privacy/', '/operator/']);
+    expect(siteHref('https://s.example.test', '/terms/')).toBe('https://s.example.test/terms/');
+  });
+
   it.each(SITE_LINKS.map((link) => [link.path]))('link %s points at an existing file in site/', (path) => {
-    const candidates = path === '/' ? ['site/index.html'] : [`site${path}.html`, `site${path}/index.html`];
+    const candidates = path === '/' ? ['site/index.html'] : [`site${path.replace(/\/$/, '')}.html`, `site${path}index.html`];
     expect(candidates.some((file) => existsSync(resolve(ROOT, file)))).toBe(true);
   });
 

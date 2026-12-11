@@ -150,6 +150,11 @@ describe('README lists every static site page', () => {
     expect(readme).toContain('## Static site pages');
   });
 
+  it('documents the build-time sign-in link and the deploy command', () => {
+    expect(section).toContain('SITE_APP_ORIGIN');
+    expect(section).toContain('npm run deploy:site');
+  });
+
   it.each(listFiles(siteRoot, ['.html']).map((file) => [rel(file), file]))('%s is listed', (_name, file) => {
     const f = file as string;
     if (f.endsWith('/404.html')) {
