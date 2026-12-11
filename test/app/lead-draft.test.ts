@@ -7,6 +7,9 @@ import type { AppEnvironment } from '../../src/app/env';
 import { sha256Hex } from '../../src/app/auth/crypto';
 import { createLeadDetailRoutes } from '../../src/app/routes/lead-detail';
 import { createLeadDraftRoutes } from '../../src/app/routes/lead-draft';
+import { createDashboardRoutes } from '../../src/app/routes/dashboard';
+import { D1WeeklyAggregateSource } from '../../src/app/adapters/d1/weekly-source';
+import type { D1Like } from '../../src/app/adapters/d1/database';
 import type { AiResult, ByokCredential, MessageDrafter } from '../../src/core/ports';
 import type { DraftResult } from '../../src/core/types';
 import type { DraftAttempt } from '../../src/app/adapters/gemini';
@@ -166,6 +169,7 @@ function app(): Hono<AppEnvironment> {
   });
   built.route('/', createLeadDetailRoutes(deps));
   built.route('/', createLeadDraftRoutes(deps, { drafter }));
+  built.route('/', createDashboardRoutes(deps));
   return built;
 }
 
@@ -615,7 +619,8 @@ describe('mark as sent (requirements 5.4, 6.2, 11.6, 1.4)', () => {
     expect(html).toContain(en['leads.draft.check.banned_phrase']);
     expect(html).toContain(en['leads.draft.bannedCategory.guarantee']);
     expect(draftRows(leadId)[0]?.sent_at).toBeNull();
-    expect(leadRow(leadId).state).toBe('Ready');
+    // The failing text is stored, so the lead no longer has a sendable draft and goes back to Candidate (issue 99).
+    expect(leadRow(leadId).state).toBe('Candidate');
     expect(db.prepare('SELECT COUNT(*) AS n FROM contact_events').get()).toEqual({ n: 0 });
     expect(metricNames(leadId).map((event) => event.name)).toEqual(['draft_violation']);
   });
@@ -1000,5 +1005,130 @@ describe('calculated values in the draft request (issue 75)', () => {
     script = [aiDraft()];
     expect((await generate(leadId, 'contact_form')).status).toBe(200);
     expect(calls[0]?.request.calculatedFigures).toEqual({ D4: [7] });
+  });
+});
+
+// Issue 99: a Ready lead must hold a sendable draft (6.1). When a write leaves its draft failing F5, the text is kept
+// and the lead goes back to Candidate through a conditional state update; a passing text makes it Ready again.
+describe('a Ready lead whose draft fails F5 goes back to Candidate (issue 99)', () => {
+  const savePath = (leadId: string, draftId: string) => `${detail(leadId)}/draft/${draftId}/save`;
+  const sentPath = (leadId: string, draftId: string) => `${detail(leadId)}/draft/${draftId}/sent`;
+  // A Monday far enough ahead that every history row written by this run falls before the end of its week.
+  const LATE_WEEK = '2100-01-04';
+
+  async function readyLead(): Promise<{ leadId: string; draftId: string; body: string }> {
+    const leadId = await diagnosedLead();
+    script = [aiDraft()];
+    await generate(leadId, 'contact_form');
+    expect(leadRow(leadId).state).toBe('Ready');
+    const [row] = draftRows(leadId);
+    return { leadId, draftId: row?.id ?? '', body: row?.body ?? '' };
+  }
+
+  function history(leadId: string): string[] {
+    return (
+      db.prepare('SELECT state FROM lead_state_history WHERE lead_id = ? ORDER BY rowid').all(leadId) as { state: string }[]
+    ).map((row) => row.state);
+  }
+
+  it('saving a failing text keeps the text, moves the lead to Candidate and records Ready to Candidate', async () => {
+    const { leadId, draftId, body } = await readyLead();
+    const failing = `${body}\n${BANNED_WORD}`;
+    const res = await post(savePath(leadId, draftId), REP_A, { body: failing });
+    expect(res.status).toBe(303);
+    const [row] = draftRows(leadId);
+    expect(row?.body).toBe(failing);
+    expect(row?.status).toBe('active');
+    expect(JSON.parse(row?.validation ?? '{}').sendable).toBe(false);
+    expect(leadRow(leadId).state).toBe('Candidate');
+    expect(history(leadId).slice(-2)).toEqual(['Ready', 'Candidate']);
+  });
+
+  it('the dashboard Ready to send figure and the weekly state counts no longer count the lead as Ready', async () => {
+    const { leadId, draftId, body } = await readyLead();
+    const before = await (await get(`/workspaces/${W1}/dashboard`, REP_A)).text();
+    expect(/data-figure="ready"[^>]*>(\d+)</.exec(before)?.[1]).toBe('1');
+
+    await post(savePath(leadId, draftId), REP_A, { body: `${body}\n${BANNED_WORD}` });
+    const after = await (await get(`/workspaces/${W1}/dashboard`, REP_A)).text();
+    expect(/data-figure="ready"[^>]*>(\d+)</.exec(after)?.[1]).toBe('0');
+    const weekly = await new D1WeeklyAggregateSource(env.DB as unknown as D1Like).aggregate(W1, REP_A, LATE_WEEK);
+    expect(weekly.aggregates.leadsByState.Ready).toBe(0);
+    expect(weekly.aggregates.leadsByState.Candidate).toBe(1);
+  });
+
+  it('a lead sent back to Candidate becomes Ready again once its text passes', async () => {
+    const { leadId, draftId, body } = await readyLead();
+    await post(savePath(leadId, draftId), REP_A, { body: `${body}\n${BANNED_WORD}` });
+    expect(leadRow(leadId).state).toBe('Candidate');
+    const res = await post(savePath(leadId, draftId), REP_A, { body });
+    expect(res.status).toBe(303);
+    expect(leadRow(leadId).state).toBe('Ready');
+    expect(history(leadId).slice(-3)).toEqual(['Ready', 'Candidate', 'Ready']);
+  });
+
+  it('saving a passing text keeps a Ready lead Ready and writes no history row', async () => {
+    const { leadId, draftId, body } = await readyLead();
+    const rows = history(leadId).length;
+    await post(savePath(leadId, draftId), REP_A, { body: body.replace('We saw', 'Hello. We saw') });
+    expect(leadRow(leadId).state).toBe('Ready');
+    expect(history(leadId)).toHaveLength(rows);
+  });
+
+  it('the state change is conditional on Ready: a lead moved meanwhile is not overwritten, the text is still saved', async () => {
+    const { leadId, draftId, body } = await readyLead();
+    const rows = history(leadId).length;
+    // Another actor stops the lead between the read and the state write (the draft update runs in between).
+    db.exec(
+      `CREATE TRIGGER move_lead_meanwhile AFTER UPDATE OF body ON drafts BEGIN
+         UPDATE leads SET state = 'Stopped' WHERE id = NEW.lead_id;
+       END`,
+    );
+    const failing = `${body}\n${BANNED_WORD}`;
+    const res = await post(savePath(leadId, draftId), REP_A, { body: failing });
+    db.exec('DROP TRIGGER move_lead_meanwhile');
+    expect(res.status).toBe(303);
+    expect(draftRows(leadId)[0]?.body).toBe(failing);
+    expect(leadRow(leadId).state).toBe('Stopped');
+    expect(history(leadId)).toHaveLength(rows);
+  });
+
+  it('mark as sent still refuses a failing text (422) and the lead goes back to Candidate without a contact', async () => {
+    const { leadId, draftId, body } = await readyLead();
+    const res = await post(sentPath(leadId, draftId), REP_A, { body: `${body}\n${BANNED_WORD}` });
+    expect(res.status).toBe(422);
+    expect(draftRows(leadId)[0]?.sent_at).toBeNull();
+    expect(leadRow(leadId).state).toBe('Candidate');
+    expect(history(leadId).slice(-2)).toEqual(['Ready', 'Candidate']);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM contact_events WHERE lead_id = ?').get(leadId)).toEqual({ n: 0 });
+    // Marking the stored failing text as sent from Candidate is refused as well.
+    expect((await post(sentPath(leadId, draftId), REP_A, {})).status).toBe(422);
+    expect(leadRow(leadId).state).toBe('Candidate');
+  });
+
+  it('a regeneration that fails F5 twice sends a Ready lead back to Candidate', async () => {
+    const { leadId } = await readyLead();
+    script = [aiDraft(` ${BANNED_WORD}`), aiDraft(` ${BANNED_WORD}`)];
+    expect(await (await generate(leadId)).json()).toEqual({ status: 'drafted', outcome: 'manual_edit' });
+    expect(leadRow(leadId).state).toBe('Candidate');
+    expect(history(leadId).slice(-2)).toEqual(['Ready', 'Candidate']);
+  });
+
+  it('a regeneration that passes keeps a Ready lead Ready', async () => {
+    const { leadId } = await readyLead();
+    const rows = history(leadId).length;
+    script = [aiDraft()];
+    expect(await (await generate(leadId)).json()).toEqual({ status: 'drafted', outcome: 'usable' });
+    expect(leadRow(leadId).state).toBe('Ready');
+    expect(history(leadId)).toHaveLength(rows);
+  });
+
+  it('starting a hand-written text on a Ready lead, which fails F5 until written, sends it back to Candidate', async () => {
+    const { leadId } = await readyLead();
+    const res = await post(`${detail(leadId)}/draft/manual`, REP_A, { channel: 'contact_form' });
+    expect(res.status).toBe(303);
+    expect(JSON.parse(draftRows(leadId).at(-1)?.validation ?? '{}').sendable).toBe(false);
+    expect(leadRow(leadId).state).toBe('Candidate');
+    expect(history(leadId).slice(-2)).toEqual(['Ready', 'Candidate']);
   });
 });

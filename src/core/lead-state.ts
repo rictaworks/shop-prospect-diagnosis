@@ -252,6 +252,11 @@ function stepFor(lead: Lead, event: LeadEvent, context: LeadTransitionContext, t
       requireDraft(lead, event, context, today);
       return { state: 'Ready', nextDueOn: null };
 
+    case 'draft_invalidated':
+      // Ready means a sendable draft exists (6.1); once its text fails F5 the lead is a Candidate again (issue 99).
+      if (from !== 'Ready') return invalid();
+      return { state: 'Candidate', nextDueOn: null };
+
     case 'initial_sent':
       if (from !== 'Ready') return invalid();
       requireDraft(lead, event, context, today);

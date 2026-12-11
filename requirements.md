@@ -795,6 +795,7 @@ stateDiagram-v2
     OnHold --> Candidate: observations updated
     NotFit --> Candidate: observations or catalog updated
     Ready --> Contacted: marked sent
+    Ready --> Candidate: draft failed F5
     Contacted --> FollowedUp1: sent after 7 days
     FollowedUp1 --> FollowedUp2: sent after 14 days
     FollowedUp2 --> Dormant: no reply for 14 days

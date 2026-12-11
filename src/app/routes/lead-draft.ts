@@ -252,6 +252,23 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
     });
   }
 
+  /**
+   * Sends a Ready lead back to Candidate when the text just written fails F5 (6.1, issue 99): Ready means a sendable
+   * draft exists. The text stays saved. The state write is conditional on Ready, so when another actor moved the lead
+   * in the meantime nothing is written. Returns the access with the lead as it is now.
+   */
+  async function markNotReady(p: Prepared, validation: ValidationResult): Promise<Access> {
+    if (validation.sendable || p.access.lead.state !== READY_STATE) return p.access;
+    const result = transitionLead(p.access.lead, { type: 'draft_invalidated' }, { now: p.now, rules: RULES });
+    const moved = await p.repo.updateLeadStatusIfState(p.access.workspace.id, p.access.lead.id, READY_STATE, {
+      state: result.lead.state,
+      lockUntil: result.lead.lockUntil,
+      nextDueOn: result.lead.nextDueOn,
+      dormantCount: result.lead.dormantCount,
+    });
+    return moved ? { ...p.access, lead: result.lead } : p.access;
+  }
+
   /** The editable draft of this lead, or a refusal: 404 when it is not this lead's, 409 when sent or voided. */
   async function openDraft(
     c: Context<AuthEnvironment>,
@@ -373,6 +390,7 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
     });
     await recordViolations(p.db, p.access.workspace.id, p.access.lead.id, p.now, validation);
     if (outcome.status === 'usable') await markReady(p);
+    else await markNotReady(p, validation);
     c.get('log').info('draft.generated', { outcome: outcome.status });
     return c.json({ status: 'drafted', outcome: outcome.status });
   });
@@ -421,10 +439,12 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
       keepEarlierDrafts: stop.keepEarlier,
     });
     await recordViolations(p.db, p.access.workspace.id, p.access.lead.id, p.now, validation);
+    await markNotReady(p, validation);
     return c.redirect(`/workspaces/${p.access.workspace.id}/leads/${p.access.lead.id}?draft=manual#draft`, 303);
   });
 
   // Save an edit: the addressee line is forced back, F5 runs on the server, and a passing text makes the lead Ready.
+  // A failing text on a Ready lead is still saved, and the lead goes back to Candidate (issue 99).
   router.post('/workspaces/:id/leads/:leadId/draft/:draftId/save', session, async (c) => {
     const step = await prepare(c, false);
     if ('refusal' in step) return step.refusal;
@@ -446,6 +466,7 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
     }
     await recordViolations(p.db, p.access.workspace.id, p.access.lead.id, p.now, validation);
     if (validation.sendable) await markReady(p);
+    else await markNotReady(p, validation);
     return c.redirect(`/workspaces/${p.access.workspace.id}/leads/${p.access.lead.id}?draft=saved#draft`, 303);
   });
 
@@ -474,10 +495,12 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
     const validation = await check(p, draft, body, claims);
 
     if (!validation.sendable) {
-      await p.repo.updateUnsentDraft(p.access.workspace.id, draft.id, { body, claims, validation });
+      // The failing text is kept for editing; a Ready lead then has no sendable draft and goes back to Candidate.
+      const stored = await p.repo.updateUnsentDraft(p.access.workspace.id, draft.id, { body, claims, validation });
       await recordViolations(p.db, p.access.workspace.id, p.access.lead.id, p.now, validation);
+      const access = stored ? await markNotReady(p, validation) : p.access;
       return renderPage(c, shell, {
-        access: p.access,
+        access,
         context: p.context,
         now: p.now,
         saved: false,
@@ -487,11 +510,11 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
         lower: await renderLowerHalf({
           db: p.db,
           shell,
-          access: p.access,
+          access,
           observations: p.context.observations,
           catalog: p.context.catalog,
           today: toJstCalendarDate(p.now),
-          phoneVisitUsable: phoneVisitUsable(p.access, p.context, p.now),
+          phoneVisitUsable: phoneVisitUsable(access, p.context, p.now),
           notice: undefined,
         }),
         draftNotice: 'notSendable',
