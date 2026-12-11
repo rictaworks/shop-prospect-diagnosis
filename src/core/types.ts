@@ -367,6 +367,7 @@ export const LEAD_EVENT_TYPES = [
   'eligibility_evaluated',
   'diagnosed',
   'draft_validated',
+  'draft_invalidated',
   'initial_sent',
   'follow_up_sent',
   'no_follow_up_possible',
@@ -390,6 +391,8 @@ export type LeadEvent =
   | { readonly type: 'eligibility_evaluated'; readonly result: EligibilityResult }
   | { readonly type: 'diagnosed'; readonly fitStatus: 'fit' | 'not_fit' }
   | { readonly type: 'draft_validated' }
+  /** The draft of a Ready lead was saved again and failed F5 (issue 99): the lead holds no sendable draft any more. */
+  | { readonly type: 'draft_invalidated' }
   | { readonly type: 'initial_sent'; readonly channel: Channel; readonly sentOn: CalendarDate }
   | { readonly type: 'follow_up_sent'; readonly ordinal: 1 | 2; readonly channel: Channel; readonly sentOn: CalendarDate }
   | { readonly type: 'no_follow_up_possible' }

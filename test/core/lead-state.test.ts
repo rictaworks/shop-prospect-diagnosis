@@ -123,6 +123,33 @@ describe('transitions allowed by 16 (state diagram)', () => {
     expect(result.lead.state).toBe('Ready');
   });
 
+  it('Ready goes back to Candidate when its draft fails F5 (issue 99), keeping the lock and no due date', () => {
+    const ready = lead('Ready', { lockUntil: '2026-03-30' });
+    const result = transitionLead(ready, { type: 'draft_invalidated' }, { now: at('2026-03-01'), rules });
+    expect(result.lead.state).toBe('Candidate');
+    expect(result.lead.lockUntil).toBe('2026-03-30');
+    expect(result.lead.nextDueOn).toBeNull();
+    expect(result.cancelFollowUp).toBe(false);
+    expect(result.requiresStopLedger).toBe(false);
+    expect(ready.state).toBe('Ready');
+  });
+
+  it.each([
+    'Candidate', 'OnHold', 'NotFit', 'Contacted', 'FollowedUp1', 'FollowedUp2', 'Dormant', 'Replied', 'Engaged',
+    'MeetingSet', 'MeetingDone',
+  ] as const)('draft_invalidated is refused from %s', (state) => {
+    expectError(() => transitionLead(lead(state), { type: 'draft_invalidated' }, context(at('2026-03-01'))), 'invalid_transition');
+  });
+
+  it.each(['Excluded', 'HQRoute', 'Won', 'Lost', 'Declined', 'Stopped'] as const)('draft_invalidated is refused from terminal %s', (state) => {
+    expectError(() => transitionLead(lead(state), { type: 'draft_invalidated' }, context(at('2026-03-01'))), 'terminal_state');
+  });
+
+  it('a lead sent back to Candidate becomes Ready again with a passing draft', () => {
+    const back = transitionLead(lead('Ready'), { type: 'draft_invalidated' }, context(at('2026-03-01'))).lead;
+    expect(transitionLead(back, { type: 'draft_validated' }, context(at('2026-03-01'))).lead.state).toBe('Ready');
+  });
+
   it('Ready to Contacted sets the first follow-up date seven days after sending', () => {
     const result = transitionLead(
       lead('Ready'),
