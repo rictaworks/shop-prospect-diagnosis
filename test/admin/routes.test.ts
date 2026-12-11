@@ -130,7 +130,7 @@ describe('admin routes in development', () => {
       }),
     });
     const html = await (await app.request('/incidents', {}, DEV_ENV)).text();
-    expect(html).toContain('No code recorded');
+    expect(html).toContain('Uncoded');
     expect(html).not.toContain('No recent errors.');
   });
 
