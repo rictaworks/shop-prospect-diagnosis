@@ -6,6 +6,8 @@
       "!node_modules",
       "!dist",
       "!.wrangler",
+      "!playwright-report",
+      "!test-results",
       "!app-ui",
       "!requirements.md"
     ]
