@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Prospect Diagnosis - top page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@600;700;800&amp;family=Noto+Sans+JP:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#f5f7fa}
+a{color:#0a1628}a:hover{color:#0a1628;text-decoration:underline;text-underline-offset:4px}
+a:focus-visible{outline:3px solid #f47c20;outline-offset:2px}
+.skip{position:absolute;left:-9999px;top:8px;padding:8px 12px;background:#fff;color:#0a1628;border-radius:6px}
+.skip:focus{left:16px}
+.snav a{display:inline-flex;align-items:center;min-height:44px;font-size:14px;color:#fff;text-decoration:none}
+.snav a:hover{color:#fff;text-decoration:underline;text-underline-offset:4px}
+.onnavy a{color:#fff}
+.onnavy a:hover{color:#fff}
+.fnav a{display:inline-flex;align-items:center;min-height:44px;font-size:14px;color:#c8d4e8}
+.fnav a:hover{color:#fff}
+.flink a{display:inline-flex;align-items:center;min-height:44px}
+</style>
+</helmet>
+<div style="font-family: 'Noto Sans JP', sans-serif; color: #0a1628; background: #f5f7fa; line-height: 1.6; display: flex; flex-direction: column">
+  <a class="skip" href="#main">Skip to main content</a>
+
+  <header style="background: #0a1628; padding: 8px clamp(16px, 4vw, 48px); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; border-bottom: 1px solid #122245">
+    <a href="/" style="display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-family: Barlow, sans-serif; font-weight: 800; font-size: 18px; color: #fff; text-decoration: none; letter-spacing: .02em">
+      <svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><path d="M4 6l10 16L24 6" fill="none" stroke="#f47c20" stroke-width="3.5" stroke-linejoin="round"/></svg>Prospect Diagnosis</a>
+    <nav aria-label="Main navigation" class="snav" style="display: flex; flex-wrap: wrap; gap: 0 20px">
+      <a href="/manual/">Manual</a>
+      <a href="/terms/">Terms of Use</a>
+      <a href="/privacy/">Privacy Policy</a>
+      <a href="/operator/">Operator</a>
+      <a href="/ai/">AI Use</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section id="top" aria-labelledby="hero-title" style="background: #0a1628; color: #fff; padding: clamp(48px, 7vw, 96px) clamp(16px, 4vw, 48px) clamp(56px, 8vw, 112px)">
+      <div style="max-width: 1200px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 48px">
+        <div style="flex: 1 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+          <p style="margin: 0; font-size: 13px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: #c8d4e8">For teams that sell marketing support to local stores</p>
+          <h1 id="hero-title" style="margin: 0; font-family: Barlow, 'Noto Sans JP', sans-serif; font-weight: 800; font-size: clamp(36px, 5.2vw, 64px); line-height: 1.08; letter-spacing: -.01em; text-wrap: balance">Diagnose local stores. Draft contact messages you check yourself.</h1>
+          <div style="width: 50px; height: 3px; background: #f47c20"></div>
+          <p style="margin: 0; font-size: 17px; line-height: 1.8; color: #c8d4e8; max-width: 560px">Prospect Diagnosis is a web application that helps sales representatives diagnose local stores based on observations of their public pages and draft contact messages. The service is provided as free open-source software.</p>
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 8px">
+            <a href="/app-sign-in" style="display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 24px; border-radius: 6px; background: #f47c20; color: #0a1628; font-weight: 700; font-size: 16px; text-decoration: none">
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 12H12.5"/></svg>Sign in with Google</a>
+            <a href="/manual/" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: #fff; font-weight: 500; font-size: 15px; text-underline-offset: 4px">Read the Manual
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          </div>
+        </div>
+        <div style="flex: 1 1 420px; min-width: 0">
+          <div data-picture-slot style="width: 100%; aspect-ratio: 4 / 3; border-radius: 12px; background: #122245; border: 1px dashed #7a90b0; display: flex; align-items: center; justify-content: center; text-align: center; color: #c8d4e8; font-size: 14px; padding: 16px; box-sizing: border-box">Hero image placeholder (made later)</div>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="how-title" style="padding: clamp(56px, 7vw, 96px) clamp(16px, 4vw, 48px)">
+      <div style="max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 36px">
+        <div style="display: flex; flex-direction: column; gap: 12px">
+          <h2 id="how-title" style="margin: 0; font-family: Barlow, 'Noto Sans JP', sans-serif; font-weight: 800; font-size: clamp(28px, 3.4vw, 40px); line-height: 1.15">How it works</h2>
+          <div style="width: 50px; height: 3px; background: #f47c20"></div>
+        </div>
+        <ol style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 20px">
+          <li style="background: #fff; border: 1px solid #dde3ec; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+            <span aria-hidden="true" style="width: 44px; height: 44px; border-radius: 10px; background: #0a1628; color: #f47c20; font-family: Barlow, sans-serif; font-weight: 800; font-size: 22px; display: flex; align-items: center; justify-content: center">1</span>
+            <h3 style="margin: 0; font-size: 18px; font-weight: 700">Register a store</h3>
+            <p style="margin: 0; font-size: 15px; color: #4a5b78">Enter only the store name, industry and city, with the store website URL or its Google Maps URL.</p>
+          </li>
+          <li style="background: #fff; border: 1px solid #dde3ec; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+            <span aria-hidden="true" style="width: 44px; height: 44px; border-radius: 10px; background: #0a1628; color: #f47c20; font-family: Barlow, sans-serif; font-weight: 800; font-size: 22px; display: flex; align-items: center; justify-content: center">2</span>
+            <h3 style="margin: 0; font-size: 18px; font-weight: 700">Observe and diagnose</h3>
+            <p style="margin: 0; font-size: 15px; color: #4a5b78">Record what you see on the store's public pages, with an evidence URL. The application checks eligibility and finds the primary issue.</p>
+          </li>
+          <li style="background: #fff; border: 1px solid #dde3ec; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+            <span aria-hidden="true" style="width: 44px; height: 44px; border-radius: 10px; background: #0a1628; color: #f47c20; font-family: Barlow, sans-serif; font-weight: 800; font-size: 22px; display: flex; align-items: center; justify-content: center">3</span>
+            <h3 style="margin: 0; font-size: 18px; font-weight: 700">Draft and check</h3>
+            <p style="margin: 0; font-size: 15px; color: #4a5b78">Draft with Gemini using your own key, or write by hand. Code checks must pass before the message is ready to send.</p>
+          </li>
+          <li style="background: #fff; border: 1px solid #dde3ec; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+            <span aria-hidden="true" style="width: 44px; height: 44px; border-radius: 10px; background: #0a1628; color: #f47c20; font-family: Barlow, sans-serif; font-weight: 800; font-size: 22px; display: flex; align-items: center; justify-content: center">4</span>
+            <h3 style="margin: 0; font-size: 18px; font-weight: 700">Send it yourself and follow up</h3>
+            <p style="margin: 0; font-size: 15px; color: #4a5b78">The sales representative sends the message, not the application. Follow-ups are limited to a maximum of two.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section aria-labelledby="features-title" style="background: #fff; border-top: 1px solid #dde3ec; border-bottom: 1px solid #dde3ec; padding: clamp(56px, 7vw, 96px) clamp(16px, 4vw, 48px)">
+      <div style="max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 36px">
+        <div style="display: flex; flex-direction: column; gap: 12px">
+          <h2 id="features-title" style="margin: 0; font-family: Barlow, 'Noto Sans JP', sans-serif; font-weight: 800; font-size: clamp(28px, 3.4vw, 40px); line-height: 1.15">What it does</h2>
+          <div style="width: 50px; height: 3px; background: #f47c20"></div>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 20px">
+          <div style="border: 1px solid #dde3ec; border-radius: 12px; padding: 24px; background: #f5f7fa; display: flex; flex-direction: column; gap: 12px">
+            <span style="width: 44px; height: 44px; border-radius: 10px; background: #0a1628; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#f47c20" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M8 11l2 2 4-4"/></svg></span>
+            <h3 style="margin: 0; font-size: 18px; font-weight: 700">Eligibility and diagnosis</h3>
+            <p style="margin: 0; font-size: 15px; color: #4a5b78">Each store is checked for eligibility first. A diagnosis is made only for eligible stores, names the primary issue and is valid for 30 days.</p>
+          </div>
+          <div style="border: 1px solid #dde3ec; border-radius: 12px; padding: 24px; background: #f5f7fa; display: flex; flex-direction: column; gap: 12px">
+            <span style="width: 44px; height: 44px; border-radius: 10px; background: #0a1628; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#f47c20" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13 7l4 4"/></svg></span>
+            <h3 style="margin: 0; font-size: 18px; font-weight: 700">Drafts with your own Gemini key, or by hand</h3>
+            <p style="margin: 0; font-size: 15px; color: #4a5b78">Contact drafts are generated from the diagnosis. The sales representative reviews every draft before sending and can edit it.</p>
+          </div>
+          <div style="border: 1px solid #dde3ec; border-radius: 12px; padding: 24px; background: #f5f7fa; display: flex; flex-direction: column; gap: 12px">
+            <span style="width: 44px; height: 44px; border-radius: 10px; background: #0a1628; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#f47c20" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 9l2 2 4-4M8 16h8"/></svg></span>
+            <h3 style="margin: 0; font-size: 18px; font-weight: 700">Checks before sending</h3>
+            <p style="margin: 0; font-size: 15px; color: #4a5b78">Every draft is checked by code rules for evidence, numbers, banned phrases, personal details, the stop link and length. Only a passing message is ready to send.</p>
+          </div>
+          <div style="border: 1px solid #dde3ec; border-radius: 12px; padding: 24px; background: #f5f7fa; display: flex; flex-direction: column; gap: 12px">
+            <span style="width: 44px; height: 44px; border-radius: 10px; background: #0a1628; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#f47c20" stroke-width="2"><path d="M4 5h16v11H9l-5 4V5z"/><path d="M8 10h8"/></svg></span>
+            <h3 style="margin: 0; font-size: 18px; font-weight: 700">Reply classification</h3>
+            <p style="margin: 0; font-size: 15px; color: #4a5b78">Paste a reply and Jev classifies it. Unclear results go to the representative, and a likely stop request pauses follow-ups.</p>
+          </div>
+          <div style="border: 1px solid #dde3ec; border-radius: 12px; padding: 24px; background: #f5f7fa; display: flex; flex-direction: column; gap: 12px">
+            <span style="width: 44px; height: 44px; border-radius: 10px; background: #0a1628; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#f47c20" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
+            <h3 style="margin: 0; font-size: 18px; font-weight: 700">Weekly report</h3>
+            <p style="margin: 0; font-size: 15px; color: #4a5b78">Weekly progress reports are compiled from your records. Without a Gemini key, the report shows the totals only and says so.</p>
+          </div>
+          <div style="border: 1px solid #dde3ec; border-radius: 12px; padding: 24px; background: #f5f7fa; display: flex; flex-direction: column; gap: 12px">
+            <span style="width: 44px; height: 44px; border-radius: 10px; background: #0a1628; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#f47c20" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg></span>
+            <h3 style="margin: 0; font-size: 18px; font-weight: 700">Stop ledger</h3>
+            <p style="margin: 0; font-size: 15px; color: #4a5b78">Every message carries a stop link. Stopped and declined stores go on the workspace stop ledger and cannot be registered again.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="not-title" class="onnavy" style="background: #0d1f3c; color: #fff; padding: clamp(56px, 7vw, 96px) clamp(16px, 4vw, 48px)">
+      <div style="max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 36px">
+        <div style="display: flex; flex-direction: column; gap: 12px">
+          <h2 id="not-title" style="margin: 0; font-family: Barlow, 'Noto Sans JP', sans-serif; font-weight: 800; font-size: clamp(28px, 3.4vw, 40px); line-height: 1.15">What it does not do</h2>
+          <div style="width: 50px; height: 3px; background: #f47c20"></div>
+        </div>
+        <ul style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr)); gap: 20px">
+          <li style="background: #122245; border-radius: 12px; padding: 24px; display: flex; gap: 16px; align-items: flex-start">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#f47c20" stroke-width="2.2" style="flex: none; margin-top: 2px"><path d="M3 11l18-8-8 18-2-8-8-2z"/><path d="M4 20L20 4"/></svg>
+            <div style="display: flex; flex-direction: column; gap: 6px"><h3 style="margin: 0; font-size: 17px; font-weight: 700">No sending for you</h3><p style="margin: 0; font-size: 15px; color: #c8d4e8">The application never sends messages to stores.</p></div>
+          </li>
+          <li style="background: #122245; border-radius: 12px; padding: 24px; display: flex; gap: 16px; align-items: flex-start">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#f47c20" stroke-width="2.2" style="flex: none; margin-top: 2px"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/><path d="M4 20L20 4"/></svg>
+            <div style="display: flex; flex-direction: column; gap: 6px"><h3 style="margin: 0; font-size: 17px; font-weight: 700">No scraping</h3><p style="margin: 0; font-size: 15px; color: #c8d4e8">It does not collect store information automatically.</p></div>
+          </li>
+          <li style="background: #122245; border-radius: 12px; padding: 24px; display: flex; gap: 16px; align-items: flex-start">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#f47c20" stroke-width="2.2" style="flex: none; margin-top: 2px"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/></svg>
+            <div style="display: flex; flex-direction: column; gap: 6px"><h3 style="margin: 0; font-size: 17px; font-weight: 700">Keys stay in your browser</h3><p style="margin: 0; font-size: 15px; color: #c8d4e8">Keys are saved only in your browser. They are never stored on the server.</p></div>
+          </li>
+          <li style="background: #122245; border-radius: 12px; padding: 24px; display: flex; gap: 16px; align-items: flex-start">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#f47c20" stroke-width="2.2" style="flex: none; margin-top: 2px"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/><path d="M4 20L20 4"/></svg>
+            <div style="display: flex; flex-direction: column; gap: 6px"><h3 style="margin: 0; font-size: 17px; font-weight: 700">No billing</h3><p style="margin: 0; font-size: 15px; color: #c8d4e8">It has no billing feature and does not display AI prices.</p></div>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section aria-labelledby="keys-title" style="padding: clamp(56px, 7vw, 96px) clamp(16px, 4vw, 48px)">
+      <div style="max-width: 1200px; margin: 0 auto; background: #fff; border: 1px solid #dde3ec; border-radius: 12px; padding: clamp(24px, 4vw, 48px); box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 24px 48px; align-items: center">
+        <div style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+          <h2 id="keys-title" style="margin: 0; font-family: Barlow, 'Noto Sans JP', sans-serif; font-weight: 800; font-size: clamp(26px, 3vw, 34px); line-height: 1.2">Your AI keys</h2>
+          <div style="width: 50px; height: 3px; background: #f47c20"></div>
+          <p style="margin: 0; font-size: 15px; line-height: 1.8; color: #4a5b78">You must provide your own AI keys to use the generation features. Keys are saved only in your browser and are sent only in the request header for the specific call. Without a key, you can still write drafts and classify replies by hand.</p>
+        </div>
+        <div style="flex: 0 1 auto; display: flex; flex-wrap: wrap; gap: 12px">
+          <a href="/ai/" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: 6px; border: 1px solid #0a1628; color: #0a1628; font-weight: 700; font-size: 15px; text-decoration: none">Read about AI Use</a>
+          <a href="/manual/ai-keys/" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; color: #0a1628; font-weight: 500; font-size: 15px">How to add keys</a>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="cta-title" style="padding: 0 clamp(16px, 4vw, 48px) clamp(56px, 7vw, 96px)">
+      <div style="max-width: 1200px; margin: 0 auto; background: #0a1628; color: #fff; border-radius: 12px; padding: clamp(28px, 4vw, 48px); box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 20px 40px; align-items: center; justify-content: space-between">
+        <div style="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+          <h2 id="cta-title" style="margin: 0; font-family: Barlow, 'Noto Sans JP', sans-serif; font-weight: 800; font-size: clamp(24px, 2.8vw, 32px); line-height: 1.2">Free and open source</h2>
+          <p style="margin: 0; font-size: 15px; color: #c8d4e8">The software is available under the MIT License.</p>
+        </div>
+        <a href="/app-sign-in" style="display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 24px; border-radius: 6px; background: #f47c20; color: #0a1628; font-weight: 700; font-size: 16px; text-decoration: none">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 12H12.5"/></svg>Sign in with Google</a>
+      </div>
+    </section>
+  </main>
+
+  <footer style="background: #0a1628; color: #c8d4e8; padding: 40px clamp(16px, 4vw, 48px)">
+    <div style="max-width: 1200px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 24px 48px; justify-content: space-between; align-items: flex-start">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <span style="display: inline-flex; align-items: center; gap: 10px; font-family: Barlow, sans-serif; font-weight: 800; font-size: 16px; color: #fff">
+          <svg width="22" height="22" viewBox="0 0 28 28" aria-hidden="true"><path d="M4 6l10 16L24 6" fill="none" stroke="#f47c20" stroke-width="3.5" stroke-linejoin="round"/></svg>Prospect Diagnosis</span>
+        <p class="onnavy flink" style="margin: 0; font-size: 14px">Questions: <a href="mailto:info@rictaworks.jp">info@rictaworks.jp</a></p>
+        <p class="onnavy flink" style="margin: 0; font-size: 14px"><a href="https://github.com/rictaworks/shop-prospect-diagnosis" rel="noopener noreferrer">Source code (MIT)</a></p>
+      </div>
+      <nav aria-label="Footer" class="fnav" style="display: flex; flex-wrap: wrap; gap: 0 20px">
+        <a href="/manual/">Manual</a>
+        <a href="/terms/">Terms of Use</a>
+        <a href="/privacy/">Privacy Policy</a>
+        <a href="/operator/">Operator</a>
+        <a href="/ai/">AI Use</a>
+      </nav>
+    </div>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":3480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

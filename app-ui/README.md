@@ -15,6 +15,7 @@ UI mock for the MVP screens in requirements.md 11.5. Design reference only: impl
 | Weekly report | `WeeklyReport.dc.html` | 11.5 Weekly report, 9 |
 | Settings (owner and personal) | `Settings.dc.html` | 11.5 Settings, 11.3 |
 | Opt-out (public) | `OptOut.dc.html` | 11.5 Opt-out, 10 |
+| Landing page (static site top page, reference for `site/index.html`) | `LandingPage.dc.html` | 11.5 Static site (top page) |
 
 ## Design system
 
