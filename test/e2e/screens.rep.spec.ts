@@ -10,18 +10,26 @@ test.describe('sign-in and workspaces', () => {
     await expect(page).toHaveURL(/\/workspaces$/);
     await expect(page.getByText('Development sales rep').first()).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Workspaces' })).toBeVisible();
-    await expect(page.getByText('Development workspace')).toBeVisible();
+    // The workspace card in the main content; the sidebar selector (issue 60) lists the same workspace.
+    await expect(page.locator('main').getByText('Development workspace')).toBeVisible();
     await expect(page.getByText('Sales rep', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Workspace', { exact: true }).locator('option', { hasText: 'Development workspace' })).toHaveCount(1);
   });
 
   test('creating a workspace makes the creator its Owner; an empty name is refused', async ({ page, global }) => {
     await page.goto('/workspaces');
     await page.getByLabel('Workspace name').fill(`E2E space ${ID}`);
     await page.getByRole('button', { name: 'Create' }).click();
-    await expect(page.getByText(`E2E space ${ID}`).first()).toBeVisible();
+    await expect(page).toHaveURL(/\/workspaces\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole('heading', { level: 1, name: `E2E space ${ID}` })).toBeVisible();
     await expect(page.getByText('Your role: Owner')).toBeVisible();
     await page.goto('/workspaces');
-    await expect(page.getByRole('row', { name: new RegExp(`E2E space ${ID}`) }).or(page.getByText(`E2E space ${ID}`).first())).toBeVisible();
+    await expect(page.locator('main').getByText(`E2E space ${ID}`)).toBeVisible();
+
+    // A blank name is refused and creates nothing.
+    await page.getByLabel('Workspace name').fill('   ');
+    await page.getByRole('button', { name: 'Create' }).click();
+    await expect(page.getByRole('heading', { name: 'Invalid input' })).toBeVisible();
   });
 
   test('a workspace the user does not belong to is a 404, not a leak', async ({ page, global }) => {
@@ -122,15 +130,28 @@ test.describe('weekly report', () => {
     await expect(page.getByRole('heading', { name: 'Invalid input' })).toBeVisible();
   });
 
-  test('the current week can be confirmed once; the Owner project later reads it', async ({ page, global }) => {
+  // Issue 70: a week is confirmed only after it ends (Sunday 24:00 JST, requirements 9). A past week is confirmed
+  // once in the test above; the current week stays a draft that the Owner does not see.
+  test('the current week cannot be confirmed before Sunday 24:00 JST and stays a draft', async ({ page, request, global }) => {
     await page.goto(`${WORKSPACE_PATH}/weekly-report`);
-    const confirm = page.getByRole('button', { name: 'Confirm report' });
-    if (await confirm.isVisible()) {
-      await confirm.click();
-      await expect(page.getByText('Report confirmed.')).toBeVisible();
-    }
-    await expect(page.getByText('Confirmed: visible to the owner')).toBeVisible();
+    await expect(page.getByText('The report can be confirmed only after Sunday 24:00 JST.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Confirm report' })).toHaveCount(0);
+    await expect(page.getByText('Draft: not visible to the owner yet')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Leads by state' })).toBeVisible();
+
+    // A direct confirm for the current week is refused too.
+    const origin = new URL(page.url()).origin;
+    const week = (/Week of (\d{4}-\d{2}-\d{2})/.exec(await page.locator('main').innerText()) ?? [])[1] ?? '';
+    expect(week).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const refused = await request.post(`${WORKSPACE_PATH}/weekly-report/confirm`, {
+      form: { week },
+      headers: { origin },
+      maxRedirects: 0,
+    });
+    expect(refused.status()).toBeGreaterThanOrEqual(400);
+    expect(await refused.text()).toContain('Report not ready');
+    await page.reload();
+    await expect(page.getByText('Draft: not visible to the owner yet')).toBeVisible();
   });
 });
 

@@ -4,6 +4,7 @@ import {
   dayFromNowJst,
   expect,
   runId,
+  sendCleanMessage,
   stateBadge,
   test,
   WORKSPACE_PATH,
@@ -26,8 +27,8 @@ async function stopPathOf(page: Page, leadPath: string): Promise<string> {
 
 async function markSent(page: Page, leadPath: string): Promise<void> {
   await page.goto(leadPath);
-  await page.getByRole('button', { name: 'Mark as sent' }).click();
-  await expect(stateBadge(page)).toHaveText('Contacted');
+  // The same draft is edited (the stop link with its token is kept), so the path from stopPathOf stays valid.
+  await sendCleanMessage(page);
 }
 
 // Only the hidden token field (the visitor's own input echoed back) and the CSP nonce may differ between pages.
@@ -51,7 +52,7 @@ test('the stop page is a bare public page: heading, one button, no name, contact
 test('an unknown or malformed token renders exactly the same page as a valid one', async ({ page, request, global }) => {
   const leadPath = await createEligibleLead(page, `Same ${ID}`, `same${ID}.example.jp`);
   const path = await stopPathOf(page, leadPath);
-    const unknown = 'Zz9_unknownTokenValue0123456789abcdefghijk';
+  const unknown = 'Zz9_unknownTokenValue0123456789abcdefghijk';
   const valid = await request.get(path);
   const guess = await request.get(`/opt-out?token=${unknown}`);
   const malformed = await request.get('/opt-out?token=short');
