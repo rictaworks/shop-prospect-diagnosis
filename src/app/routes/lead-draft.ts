@@ -237,10 +237,11 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
    * Moves a Candidate to Ready once a valid draft exists (6.1). The state write is conditional (issue 101): it happens
    * only while the lead is still Candidate and `draftId`, the text that just passed, is still its newest active draft
    * with a passing result, checked in the same statement as the write. When another actor moved the lead or a failing
-   * text was saved after it, nothing is written, as in markNotReady. Returns the access with the lead as it is now.
+   * text was saved after it, nothing is written, as in markNotReady. Returns nothing: neither caller reads the lead
+   * after this write (issue 103).
    */
-  async function markReady(p: Prepared, draftId: string): Promise<Access> {
-    if (p.access.lead.state !== CANDIDATE_STATE || !p.assessment.ok) return p.access;
+  async function markReady(p: Prepared, draftId: string): Promise<void> {
+    if (p.access.lead.state !== CANDIDATE_STATE || !p.assessment.ok) return;
     const result = transitionLead(
       p.access.lead,
       { type: 'draft_validated' },
@@ -250,7 +251,7 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
         draft: { diagnosisValidUntil: p.assessment.diagnosis.validUntil, invalidated: false },
       },
     );
-    const moved = await p.repo.updateLeadStatusIfState(
+    await p.repo.updateLeadStatusIfState(
       p.access.workspace.id,
       p.access.lead.id,
       CANDIDATE_STATE,
@@ -262,7 +263,6 @@ export function createLeadDraftRoutes(deps: AuthDeps, options: LeadDraftOptions)
       },
       { sendableLatestDraftId: draftId },
     );
-    return moved ? { ...p.access, lead: result.lead } : p.access;
   }
 
   /**
