@@ -68,7 +68,7 @@ TURNSTILE_SECRET_KEY=<Turnstile testing secret key>
 | B6 | 「Banned phrases」の「Add phrase」に 1 語を入れて「Add」を押す | 「Banned phrase added.」と出て、一覧に増える | |
 | B7 | 「Sender profile」の 3 項目を入力して「Save sender profile」を押す | 「Sender profile saved.」と出る | |
 | B8 | 「Manage members and invitations」を開き「Create invitation link」を押す | 招待リンクが作られる | |
-| B9 | 作られた招待リンクを、同じブラウザの新しいタブで開き「Accept invitation」を押す | 「You are already a member of this workspace.」と「Open workspace」が表示される（開発モードの固定ユーザーは、すでにメンバーのため） | |
+| B9 | 作られた招待リンクを、同じブラウザの新しいタブで開く | 「You are already a member of this workspace.」と「Open workspace」が表示され、「Accept invitation」ボタンは出ない（開発モードの固定ユーザーは、すでにメンバーのため） | |
 | B10 | 「Leads」を開く | 一覧が表示される。「Showing all leads in this workspace.」と出る。「Register store」ボタンは Owner には出ない（Rep 専用） | |
 | B11 | 「Weekly report」を開く | Owner 用の一覧が表示される。下書きは見えない | |
 | B12 | 「Sign out」を押す | サインアウトの操作が行われる。開発モードでは、再度開くと自動でログイン済みになる | |
@@ -80,20 +80,51 @@ TURNSTILE_SECRET_KEY=<Turnstile testing secret key>
 | # | 操作 | 期待する結果 | 合否 |
 |---|---|---|---|
 | C1 | 「Leads」を開く | 「Showing leads assigned to you.」と出る。「Register store」ボタンがある | |
-| C2 | 「Register store」を押し、次を入力する。Store website URL：`https://example.com/shop`、Store name：`Test Store`、Industry：Hair salon、City or ward：任意。「Register store」を押す | 「Store registered. The lead is now a candidate.」と出る。一覧に `Test Store` が増える（State：Candidate） | |
+| C2 | 「Register store」を押し、次を入力する（4 項目とも必須）。Store website URL：`https://example.com/shop`、Store name：`Test Store`、Industry：Hair salon、City or ward：`Setagaya`。「Register store」を押す | 「Store registered. The lead is now a candidate.」と出る。一覧に `Test Store` が増える（State：Candidate） | |
 | C3 | 登録した店名を押す | 店の詳細が開く。「Observations」「Eligibility」「Diagnosis」「Available channels」がある | |
 | C4 | 「Observations」をすべて「Unconfirmed」のまま「Save and diagnose」を押す | 「Observations saved and judged.」と出る。「Unconfirmed」は「No」として扱われない（「Confirm these items to continue」と出ることがある） | |
 | C5 | 確認済みの項目を入れる：E1・E2・E3 を「No」にして、Evidence URL（例：`https://example.com/shop/about`）と Observed の日付（今日以前）を入れ、再度「Save and diagnose」を押す | 保存できる。Evidence URL か日付がないと、エラー（「An evidence URL is required for a confirmed item.」など）が出る | |
 | C6 | 「Eligibility」を見る | 「Eligible」と表示される。「Eligibility checks」が「Pass」になる | |
-| C7 | 「Diagnosis」を見る | 「Primary issue」と「Valid until」が表示される（判定できる項目がある場合） | |
-| C8 | 「Message draft」で、使える「Channel」を選び「Write by hand」を押す | 「Starting text created. Write the message and save it.」と出て、文面が表示される。最初の行は固定 | |
+| C6a | 「Observations」に下の「C6a で入力する値」を追加し（E1〜E3 は C5 のまま）、「Save and diagnose」を押す | 「Observations saved and judged.」と出る。「Available channels」の「Email」「Contact form」「Phone or visit」が「Available」になる | |
+| C7 | 「Diagnosis」を見る | 「Primary issue」が「Discovery」と表示され、「Valid until」の日付が出る | |
+| C8 | 「Message draft」の「Channel」で「Contact form」を選び「Write by hand」を押す | 「Starting text created. Write the message and save it.」と出て、文面が表示される。最初の行は固定 | |
 | C9 | 文面を少し書き換えて「Save and check」を押す | 「Message saved and checked.」と出る。チェック項目ごとに合否が表示される（「No banned phrases」など） | |
 | C10 | 禁止語（B6 で追加した語）を文面に入れて「Save and check」を押す | 「No banned phrases」が不合格になり、「Not ready to send」と出る | |
-| C11 | すべてのチェックが合格する文面にして「Copy message」を押す | 「Copied to clipboard.」と出る。アプリは自分でメッセージを送らない（「The app never sends messages.」の説明がある） | |
+| C11 | 下の「C11 の文面と claim」のとおりに直して「Save and check」を押し、「Copy message」を押す | すべてのチェックが合格して「Ready to send」と出る。「Copied to clipboard.」と出る。アプリは自分でメッセージを送らない（「The app never sends messages.」の説明がある） | |
 | C12 | 「Mark as sent」を押す | 「Marked as sent. The message is locked.」と出る。それ以降、文面を編集できない。チェックが不合格のときは押せない | |
 | C13 | 返信の分類：「Classify by hand」で結果を選ぶ（AI キーなしの方法） | 結果が履歴（History）に記録される。返信の本文は保存されない | |
 | C14 | 「Weekly report」を開き、先週の日（「Any day in the week」）を入れて「Show week」を押す | 先週のレポートが表示される。今週のレポートは「Sunday 24:00 JST」を過ぎるまで確定できない | |
 | C15 | 先週のレポートで「Confirm report」を押す | 「Report confirmed.」と出る。「Confirmed: visible to the owner」に変わる | |
+
+### C6a で入力する値
+
+入力する項目には、すべて Evidence URL（`https://example.com/shop/about`）と Observed（今日の日付）を入れます。表にない項目（D4）は空欄のままにします。この値では、開発用の初期データのサービス定義に対して「Discovery」が主な課題になります。
+
+| 区分 | 値 |
+|---|---|
+| Contact Channels | M1：Own site、M2：Yes、M3：No |
+| Discovery | D1：No、D2：`6`、D3：Yes |
+| Choice | C1：`90`、C2：`5`、C3：`80, 100, 120` |
+| Action | A1：Yes、A2：Yes、A3：Yes |
+| Return | R1：Yes |
+
+### C11 の文面と claim
+
+1 行目の宛名と、停止用リンクの行は残し、その間を次のようにします。C10 で入れた禁止語は消します。`<事業者名>` は B7 で保存した「Business name」です（B7 を行っていない場合は `Sample Sender Co.`）。事業者名の行は、宛名のすぐ次に置きます。
+
+```text
+Test Store ご担当者様
+<事業者名> です。
+Google ビジネスプロフィールのオーナー確認が済んでいないようです。
+15分ほどご説明の時間をいただけますと幸いです。返信は任意です。
+（停止用リンクの行）
+```
+
+「Observation claims」の 1 行目は次のとおりにし、ほかの行は空欄にします。
+
+- Claim：`Google ビジネスプロフィールのオーナー確認が済んでいないようです。`（文面と同じ文）
+- Item：D1
+- Value：空欄
 
 ## D. 店舗側の停止ページ（認証なしの公開ページ）
 

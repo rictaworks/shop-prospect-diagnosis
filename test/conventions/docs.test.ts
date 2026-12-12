@@ -168,3 +168,18 @@ describe('README lists every static site page', () => {
     }
   });
 });
+
+describe('configuration comments and requirements match the product (issue #134)', () => {
+  it('wrangler.toml describes SITE_BASE_URL as the product page URL with an optional path', () => {
+    const comment = read('wrangler.toml').split('\n').find((line) => line.startsWith('# SITE_BASE_URL')) ?? '';
+    expect(comment).toContain('the product page URL');
+    expect(comment).toContain('optional path');
+    expect(comment).not.toContain('no path');
+  });
+
+  it('requirements 11.1 lists no terms, privacy policy or operator page on the static site', () => {
+    const row = read('requirements.md').split('\n').find((line) => line.startsWith('| 静的サイト |')) ?? '';
+    expect(row).toContain('LP・マニュアルを配信する');
+    expect(row).not.toMatch(/利用規約|プライバシーポリシー|運営者情報/);
+  });
+});
