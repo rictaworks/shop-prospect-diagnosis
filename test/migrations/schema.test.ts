@@ -19,6 +19,7 @@ const MIGRATION = [
   '0009_draft_ai_body.sql',
 
   '0010_workspace_store_profiles.sql', '0011_lead_state_history.sql',
+  '0012_revoked_sessions.sql',
 ]
   .map((name) => readFileSync(resolve(ROOT, 'migrations', name), 'utf8'))
   .join('\n');
@@ -45,6 +46,7 @@ const TABLES = [
   'invitations',
   'workspace_banned_phrases',
   'lead_state_history',
+  'revoked_sessions',
 ] as const;
 
 const LEAD_STATES = [
@@ -517,6 +519,7 @@ describe('migrations/0001_init.sql: keys and uniqueness (issue #2 acceptance)', 
     expect(pk('leads')).toEqual(['id']);
     expect(pk('sender_profiles')).toEqual(['workspace_id']);
     expect(pk('opt_outs').sort()).toEqual(['store_url', 'workspace_id']);
+    expect(pk('revoked_sessions')).toEqual(['sid']);
   });
 });
 

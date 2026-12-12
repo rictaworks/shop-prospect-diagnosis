@@ -203,6 +203,33 @@ sequenceDiagram
     App->>App: log run summary, throw ScheduledRunError when any lead or job failed
 ```
 
+## 7. Session check and sign-out
+
+Cookie-authenticated requests require a token with a `sid` and check `revoked_sessions`; revoked sessions do not authenticate, and a failed lookup causes an error. Sign-out records the `sid` and expiry only for a validly signed, unexpired token, then clears the cookie; otherwise it only clears the cookie, and expired rows are deleted when the next sign-out is recorded.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant App as App Worker
+    participant D1
+
+    Note over User,D1: With APP_ENV=development no cookie is read, the fixed development user is signed in
+    User->>App: request with the session cookie (page or JSON route)
+    App->>App: verify signature and expiry, require sub and sid
+    App->>D1: is the sid in revoked_sessions
+    alt valid and not revoked
+        App-->>User: the requested page or JSON
+    else missing, invalid or revoked
+        App-->>User: redirect to /login
+    end
+
+    User->>App: POST /logout (same-origin, otherwise 403 and nothing is written)
+    opt the cookie holds a validly signed, unexpired token with a sid
+        App->>D1: one batch: delete expired rows, record sid and expiry
+    end
+    App-->>User: clear the cookie, redirect to /login
+```
+
 ## Sources
 
 - `src/app/index.tsx`, `src/app/scheduled.ts`, `wrangler.toml` (Workers, cron expression)
@@ -214,3 +241,4 @@ sequenceDiagram
 - `src/app/routes/opt-out.ts`, `src/app/adapters/turnstile.ts`, `src/core/opt-out.ts`
 - `src/app/routes/weekly-report.ts`, `src/app/routes/ai-summary.ts`, `src/app/adapters/d1/weekly-source.ts`, `src/core/weekly-report.ts`
 - `src/app/jobs/lock-release.ts`, `src/app/jobs/follow-up-due.ts`, `src/app/jobs/dormant.ts`, `src/app/jobs/diagnosis-expiry.ts`
+- `src/app/routes/auth.ts`, `src/app/auth/session.ts`, `src/app/auth/token.ts`, `src/app/adapters/d1/revoked-sessions.ts`, `migrations/0012_revoked_sessions.sql`
