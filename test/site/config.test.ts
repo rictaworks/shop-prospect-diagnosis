@@ -50,9 +50,12 @@ describe('static site Worker configuration', () => {
     ]);
     for (const { host, zone } of routes) {
       expect(host).toMatch(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/);
-      expect(zone).toBe(host);
+      expect(zone).toMatch(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/);
+      // The host is the zone or a subdomain of it; the leading dot keeps badexample.com out of example.com.
+      expect(host === zone || host.endsWith(`.${zone}`), `host ${host} is outside zone ${zone}`).toBe(true);
     }
     expect(new Set(routes.map((route) => route.host)).size).toBe(1);
+    expect(new Set(routes.map((route) => route.zone)).size).toBe(1);
     expect(toml).not.toContain('custom_domain');
     expect(toml).toMatch(/^workers_dev = false$/m);
     expect(toml.indexOf('routes = [')).toBeLessThan(toml.indexOf('[assets]'));
