@@ -22,6 +22,15 @@ function repoTextFiles(dir: string = ROOT): string[] {
   return out;
 }
 
+/** The entries of `routes` in a wrangler config (commented lines ignored), each pattern split into host and path. */
+function routesOf(toml: string): { host: string; path: string; zone: string }[] {
+  const block = (toml.match(/^routes = \[([\s\S]*?)^\]/m)?.[1] ?? '').replace(/^\s*#.*$/gm, '');
+  return (block.match(/\{[^}]*\}/g) ?? []).map((entry) => {
+    const [, host = '', path = ''] = entry.match(/\bpattern = "([^"/]*)([^"]*)"/) ?? [];
+    return { host, path, zone: entry.match(/\bzone_name = "([^"]*)"/)?.[1] ?? '' };
+  });
+}
+
 describe('static site Worker configuration', () => {
   const toml = read('wrangler.site.toml');
   const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
@@ -32,12 +41,19 @@ describe('static site Worker configuration', () => {
     expect(toml).toMatch(/^name = "shop-prospect-diagnosis-site"$/m);
   });
 
-  // C1 (fails today: no routes)
-  it('routes the Worker only at rictaworks.jp/shop-prospect-diagnosis/* (zone rictaworks.jp) and keeps workers_dev = false', () => {
-    expect(toml).toMatch(/^routes = \[/m);
-    expect(toml).toContain('pattern = "rictaworks.jp/shop-prospect-diagnosis/*"');
-    expect(toml).toContain('zone_name = "rictaworks.jp"');
-    expect(toml).not.toContain('custom_domain = true');
+  // C1: self-hosters put their own zone here (README), so the shape of the routes is fixed and the zone is not.
+  it('routes the Worker only at /shop-prospect-diagnosis and below on one zone and keeps workers_dev = false', () => {
+    const routes = routesOf(toml);
+    expect(routes.map((route) => route.path).sort()).toEqual([
+      '/shop-prospect-diagnosis',
+      '/shop-prospect-diagnosis/*',
+    ]);
+    for (const { host, zone } of routes) {
+      expect(host).toMatch(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/);
+      expect(zone).toBe(host);
+    }
+    expect(new Set(routes.map((route) => route.host)).size).toBe(1);
+    expect(toml).not.toContain('custom_domain');
     expect(toml).toMatch(/^workers_dev = false$/m);
     expect(toml.indexOf('routes = [')).toBeLessThan(toml.indexOf('[assets]'));
   });
