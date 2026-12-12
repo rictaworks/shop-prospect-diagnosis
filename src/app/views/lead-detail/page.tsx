@@ -13,7 +13,7 @@ import { ObservationForm } from './observations';
 // Lead detail, upper half (requirements 11.5): observations, eligibility, diagnosis and channels.
 // Styles follow app-ui/LeadDetail.dc.html. Every style is a class in the nonce'd block (CSP: no inline style attributes).
 export const LEAD_DETAIL_STYLES = `
-.detail-stack { display: grid; gap: 24px; max-width: 1040px; }
+.detail-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; max-width: 1040px; }
 .detail-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
 .detail-head h1 { margin-bottom: 8px; }
 .detail-meta { margin: 0; color: #4a5b78; font-size: 14px; }
@@ -33,7 +33,6 @@ export const LEAD_DETAIL_STYLES = `
 .notice { margin: 12px 0 0; padding: 12px 16px; border-radius: 8px; background: #e6ecf5; color: #0a1628; font-size: 14px; }
 .obs-section { margin-top: 16px; }
 .obs-heading { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
-.table-scroll { overflow-x: auto; }
 .obs-table { width: 100%; min-width: 720px; border-collapse: separate; border-spacing: 0; font-size: 14px; }
 .obs-table th { text-align: left; font-weight: 500; color: #4a5b78; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; padding: 10px 12px; border-bottom: 1px solid #dde3ec; }
 .obs-table td { padding: 10px 12px; border-bottom: 1px solid #eef1f6; vertical-align: middle; }
@@ -46,7 +45,7 @@ export const LEAD_DETAIL_STYLES = `
 .field-input { box-sizing: border-box; width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid #b8c4d6; border-radius: 6px; font: inherit; font-size: 14px; color: #0a1628; background: #ffffff; }
 .hint { margin: 4px 0 0; font-size: 12px; color: #4a5b78; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.observation-form { display: grid; gap: 8px; }
+.observation-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .form-alert { margin: 12px 0 0; padding: 12px 16px; border-radius: 8px; background: #fdecea; color: #b42318; font-weight: 700; font-size: 14px; }
 .form-alert ul { margin: 6px 0 0; padding-left: 20px; font-weight: 400; }
 .panel { padding: 20px; }

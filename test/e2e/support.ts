@@ -62,6 +62,18 @@ export const test = base.extend<{ global: Global }>({
 });
 export { expect };
 
+/** The page itself never scrolls sideways (issue #132); a wide table may scroll inside its own box. */
+export async function expectNoSidewaysScroll(page: Page): Promise<void> {
+  const widths = await page.evaluate(() => {
+    const view = globalThis as unknown as {
+      document: { documentElement: { scrollWidth: number; clientWidth: number } };
+    };
+    const root = view.document.documentElement;
+    return { scroll: root.scrollWidth, client: root.clientWidth };
+  });
+  expect(widths.scroll, `page width at ${page.url()}`).toBeLessThanOrEqual(widths.client);
+}
+
 export function runId(): string {
   return Date.now().toString(36);
 }

@@ -10,13 +10,14 @@ import { Layout, type SidebarInfo } from './layout';
 // Styles follow app-ui/README.md tokens. Values avoid multi-word letter pairs (hardcoded-text convention).
 export const PAGE_STYLES = `
 .section-title { font-family: Barlow, sans-serif; font-weight: 700; font-size: 20px; margin: 0 0 12px; }
-.stack { display: grid; gap: 20px; }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .form-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 0; }
 .field { min-height: 44px; min-width: 240px; padding: 0 14px; border: 1px solid #dde3ec; border-radius: 6px; font: inherit; font-size: 14px; background: #ffffff; color: #0a1628; }
 .button-secondary { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: 6px; border: 1px solid #dde3ec; background: #ffffff; color: #0a1628; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; text-decoration: none; }
 button.button { border: 0; font: inherit; cursor: pointer; }
 .table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .table th, .table td { text-align: left; padding: 12px 8px; border-bottom: 1px solid #dde3ec; }
+.table-scroll { position: relative; overflow-x: auto; }
 .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; background: #122245; color: #ffffff; font-size: 12px; }
 .muted { color: #4a5b78; }
 .form-error { color: #b42318; font-weight: 700; }

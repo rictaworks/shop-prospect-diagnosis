@@ -8,7 +8,7 @@ import type { Shell } from './render';
 export const LEADS_STYLES = `
 .lead-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
 .lead-header p { margin: 0; color: #4a5b78; font-size: 14px; }
-.lead-stack { max-width: 1040px; margin: 0 auto; display: grid; gap: 24px; }
+.lead-stack { max-width: 1040px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .filter-form { background: #ffffff; border: 1px solid #dde3ec; border-radius: 12px; padding: 20px; display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; }
 .filter-field { flex: 1 1 180px; display: grid; gap: 6px; }
 .filter-field.wide { flex: 2 1 240px; }
@@ -25,7 +25,6 @@ export const LEADS_STYLES = `
 .lead-meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: #4a5b78; font-weight: 400; }
 .state-pill { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #e6ecf5; font-size: 12px; font-weight: 500; }
 .issue-severity { color: #4a5b78; font-size: 12px; margin-left: 8px; }
-.table-scroll { overflow-x: auto; }
 .empty-state { text-align: center; padding: 40px 16px; color: #4a5b78; }
 .empty-state .icon { font-size: 36px; color: #f47c20; margin-bottom: 12px; }
 .empty-state h3 { margin: 0 0 8px; color: #0a1628; font-size: 18px; }
