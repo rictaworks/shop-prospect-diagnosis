@@ -1,6 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { D1Like } from '../../src/app/adapters/d1/database';
+import { listLeadHistory } from '../../src/app/adapters/d1/history';
+import { D1LeadRepository } from '../../src/app/adapters/d1/leads';
 import en from '../../src/app/i18n/en.json';
-import { REP_A, OWNER, createFixture, detailPath, getAs, postFormAs, seedDiagnosis, type Fixture } from './lead-flow-harness';
+import { NOW, REP_A, OWNER, W1, createFixture, detailPath, getAs, postFormAs, seedDiagnosis, type Fixture } from './lead-flow-harness';
 
 // History panel of the lower half (issue 18): built only from stored structured events, never from reply text.
 
@@ -77,5 +80,79 @@ describe('history panel', () => {
     const history = historyOf(await (await getAs(fx, detailPath(leadId), REP_A)).text());
     expect(history).toContain(en['history.classified_manual']);
     expect(history).toContain(en['history.reply_recorded']);
+  });
+});
+
+// Issue 133: contact events are ordered by the time they were recorded, not at a fixed time of their day.
+describe('history order', () => {
+  const database = (): D1Like => fx.env.DB as unknown as D1Like;
+  const historyKinds = async (leadId: string): Promise<string[]> =>
+    (await listLeadHistory(database(), W1, leadId)).map((event) => event.kind);
+  const registeredAt = (leadId: string, utc: string): void => {
+    fx.db.prepare('UPDATE leads SET recorded_at = ? WHERE id = ?').run(utc, leadId);
+  };
+  const contactAt = (leadId: string, id: string, kind: 'sent_initial' | 'reply_recorded', utc: string, day: string) =>
+    new D1LeadRepository(database(), () => new Date(utc)).appendContactEvent(W1, leadId, {
+      id,
+      kind,
+      channel: kind === 'sent_initial' ? 'email' : null,
+      occurredOn: day,
+    });
+  const classifiedAt = (leadId: string, id: string, instant: string): Promise<void> =>
+    new D1LeadRepository(database()).saveReplyClassification(W1, leadId, id, {
+      intent: 'question',
+      confidence: 0.8,
+      stopProbability: 0.1,
+      model: 'jev-1.13.0',
+      classifiedAt: instant,
+      humanConfirmed: false,
+    });
+
+  it('lists an afternoon registration, send and reply of one day in the order they were done', async () => {
+    const leadId = fx.seedLead({ state: 'Candidate' });
+    registeredAt(leadId, '2026-12-10T05:00:00.000Z'); // 14:00 JST
+    await contactAt(leadId, 'c-sent', 'sent_initial', '2026-12-10T06:00:00.000Z', '2026-12-10'); // 15:00 JST
+    await classifiedAt(leadId, 'r-reply', '2026-12-10T16:00:00+09:00');
+    await contactAt(leadId, 'c-reply', 'reply_recorded', '2026-12-10T07:00:00.250Z', '2026-12-10'); // 16:00 JST
+
+    expect(await historyKinds(leadId)).toEqual(['classified_jev', 'reply_recorded', 'sent_initial', 'registered']);
+  });
+
+  it('shows rows without a recording time at 12:00 of their day, the later written one first', async () => {
+    const leadId = fx.seedLead({ state: 'Candidate' });
+    const insert = fx.db.prepare(
+      "INSERT INTO contact_events (id, lead_id, kind, channel, occurred_on) VALUES (?, ?, ?, 'email', '2026-12-09')",
+    );
+    insert.run('b-written-first', leadId, 'sent_initial');
+    insert.run('a-written-second', leadId, 'reply_recorded');
+    await classifiedAt(leadId, 'r-before', '2026-12-09T11:59:00+09:00');
+    await classifiedAt(leadId, 'r-after', '2026-12-09T12:01:00+09:00');
+
+    expect(await historyKinds(leadId)).toEqual(['classified_jev', 'reply_recorded', 'sent_initial', 'classified_jev']);
+  });
+
+  it('lists the classification above its reply when one action records both in the same second', async () => {
+    const leadId = fx.seedLead({ state: 'Contacted' });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(NOW);
+      await postFormAs(fx, `${detailPath(leadId)}/reply/resolve`, REP_A, { choice: 'question' });
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect((await historyKinds(leadId)).slice(0, 2)).toEqual(['classified_manual', 'reply_recorded']);
+  });
+
+  it('keeps a contact entered for an earlier day on the day it happened', async () => {
+    const leadId = fx.seedLead({ state: 'Candidate' });
+    registeredAt(leadId, '2026-12-09T05:00:00.000Z');
+    await contactAt(leadId, 'c-visit', 'sent_initial', '2026-12-10T06:00:00.000Z', '2026-12-08');
+
+    const events = await listLeadHistory(database(), W1, leadId);
+    expect(events.map((event) => [event.kind, event.day])).toEqual([
+      ['registered', '2026-12-09'],
+      ['sent_initial', '2026-12-08'],
+    ]);
   });
 });
