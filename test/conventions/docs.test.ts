@@ -161,7 +161,7 @@ describe('README lists every static site page', () => {
 
   it.each(listFiles(siteRoot, ['.html']).map((file) => [rel(file), file]))('%s is listed', (_name, file) => {
     const f = file as string;
-    if (f.endsWith('/404.html')) {
+    if (rel(f).endsWith('/404.html')) {
       expect(section).toContain('any unknown path');
     } else {
       expect(section).toContain(`\`${urlOf(f)}\``);

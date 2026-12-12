@@ -13,7 +13,7 @@ function listAll(root: string, base: string = root): string[] {
   for (const name of readdirSync(root, { withFileTypes: true })) {
     const path = join(root, name.name);
     if (name.isDirectory()) out.push(...listAll(path, base));
-    else out.push(relative(base, path));
+    else out.push(relative(base, path).replace(/\\/g, '/'));
   }
   return out.sort();
 }
