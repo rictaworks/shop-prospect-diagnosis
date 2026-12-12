@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { JEV_MODEL, JevReplyClassifier } from '../../../src/app/adapters/jev';
 import type { ByokCredential } from '../../../src/core/ports';
 
-const KEY = 'jev-test-key-0123456789';
+const KEY = 'jev-test-key';
 const REPLY = 'Thanks. Please stop contacting us from now on.';
 const TIMEOUT_MS = 5000;
 

@@ -1,0 +1,17 @@
+# Reviewed gitleaks findings. Entry format: commit:file:rule:line.
+# Every entry names a past commit, so a new value on the same line is still reported.
+
+# Dummy test value, not a credential: the fake Jev key of the adapter tests (the request is mocked), in a past commit.
+dbbcb7ad4086af13163aebf425f0f17515610196:test/app/adapters/jev.test.ts:generic-api-key:5
+
+# Dummy test value, not a credential: the fake Jev key of the adapter tests (the request is mocked), in a past commit.
+05978bdab2be376d972f1f9f8e6b0576026f0035:test/app/adapters/jev.test.ts:generic-api-key:5
+
+# Dummy test value, not a credential: a made-up sequential analytics token of the app tests, in a past commit.
+1f989875932c4c48dcd5541fe0c7faa9f022d76f:test/app/app.test.ts:generic-api-key:12
+
+# Dummy test value, not a credential: a made-up sequential analytics token of the app tests, in a past commit.
+0b90223a7b3f4cf5c29a16e88e324ca13583e24f:test/app/app.test.ts:generic-api-key:12
+
+# Dummy test value, not a credential: a made-up sequential analytics token of the app tests, in a past commit.
+e66ed98527700875ae7a1e423601c33bab596094:test/app/app.test.ts:generic-api-key:12

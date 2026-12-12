@@ -10,7 +10,7 @@ const app = {
 
 const DEV_ENV = { APP_ENV: 'development' };
 const PROD_ENV = { APP_ENV: 'production', SITE_BASE_URL: 'https://site.example.test' };
-const TOKEN = '0123456789abcdef0123456789abcdef';
+const TOKEN = 'ab'.repeat(16);
 
 afterEach(() => {
   vi.restoreAllMocks();
