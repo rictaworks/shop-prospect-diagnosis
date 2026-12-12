@@ -63,4 +63,9 @@ describe('site/_headers', () => {
     expect(headers.has('permissions-policy')).toBe(true);
     expect(headers.has('set-cookie')).toBe(false);
   });
+
+  // The site is served under rictaworks.jp, so includeSubDomains would bind every subdomain of the company domain.
+  it('does not extend HSTS to subdomains (issue #134)', () => {
+    expect(read('site/_headers')).not.toMatch(/includeSubDomains/i);
+  });
 });
