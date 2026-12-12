@@ -73,11 +73,11 @@ describe('wrangler.site.toml (static site Worker)', () => {
   const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
 
   // W1 (fails today: there is no route)
-  it('is assets only, not on workers.dev, and routed only at the product page base on the rictaworks.jp zone', () => {
+  it('is assets only, not on workers.dev, and routed at the product page base', () => {
     expect(toml).toMatch(/^workers_dev = false$/m);
     expect(toml).not.toMatch(/^main\s*=/m);
-    expect(toml).toContain('pattern = "rictaworks.jp/shop-prospect-diagnosis/*"');
-    expect(toml).toContain('zone_name = "rictaworks.jp"');
+    // The zone is the deployer's own; test/site/config.test.ts checks zone_name against the route host.
+    expect(toml).toMatch(/^\s*\{ pattern = "[^"/]+\/shop-prospect-diagnosis\/\*"/m);
   });
 
   // W2 (fails today: the build script still passes --dev and the flat output)
