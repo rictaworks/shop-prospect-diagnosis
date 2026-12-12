@@ -1,0 +1,30 @@
+# 01.01.00 Approval record
+
+Times are JST. "Owner" is the repository owner. No personal names are recorded. The wording in the last column is the owner's message as sent in the working session.
+
+| Date and time | Approver | What was approved or decided | Owner's words |
+|---|---|---|---|
+| 2026-12-12 16:38 | Owner | The release (tag and GitHub release) is made from the Windows PC; no version tag is created by the working session | instruction message |
+| 2026-12-12 18:05 | Owner | Publishing a release does not deploy anything (open-source project) | instruction message |
+| 2026-12-12 19:07 | Owner | Correct the commit statement in the release notes and push it to main (commit 4e96584) | "Aで進めて" |
+| 2026-12-12 19:14 | Owner | Let one repository check skip the release records, and record that in the release notes (commits 10661ad, 4793641) | "ｙ" |
+| 2026-12-12 19:27 | Owner | Proceed under the development rules: user test, code review, fixes through issues and pull requests, audit, security gate, records and report | "開発ルールに従え" |
+| not yet given | Owner | Create the annotated tag v01.01.00 and publish the GitHub release | - |
+
+## Verification performed
+
+| Check | Performed by | Result record |
+|---|---|---|
+| Automated tests and end-to-end tests | GitHub Actions on main | the CI run of the tagged commit |
+| Security review before commits | AI reviewer | pull request descriptions |
+| Code review of the released diff | AI reviewer | code-review.md |
+| User test on a local development environment | AI tester | user-test.md |
+| Audit of origin/main e1fc728 only | AI auditor (release-audit) | audit.md |
+| Security gate on origin/main e1fc728 only | AI auditor (release-security-gate) | security-gate.md |
+
+The audit and the security gate were run on origin/main e1fc728. Runtime code and served files changed after that commit (PRs #141, #142, #143, #147 and #151). Neither the audit nor the security gate covers these changes.
+
+## Deviations from the development rules
+
+- Commits 4e96584, 10661ad and 4793641 were pushed without the security review that is required before a commit. A review made afterwards found no material security issue.
+- The main branch CI failed on seven runs from commit 573efd8 to commit 4e96584, because a repository check flagged the release records. The run on commit 4793641 succeeded. The working session did not check CI until commit 4e96584.

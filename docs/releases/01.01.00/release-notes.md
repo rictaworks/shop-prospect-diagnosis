@@ -1,33 +1,38 @@
 # 01.01.00 Release notes
-
 Date: 2026-12-12 (JST)
-Commit: this release commit (the tagged commit). Runtime code is identical to e1fc728 (audited). Commits after e1fc728 add release records (573efd8, a1f9278, 9e9580c, 25b4318, 4e96584 and this commit), retire two user-test specs (fa31c6c, 71edfec), and make one repository check skip the release records (10661ad); no runtime code changed.
 
 ## Summary
+This is the first release of shop-prospect-diagnosis, a tool that supports diagnosis-based, non-intrusive prospecting for local-store marketing services (MVP). The software is released under the MIT license. It is designed to be self-hosted on Cloudflare Workers, D1, and Turnstile, with the admin Worker protected by Cloudflare Access. A static product page with a user manual is included. Publishing this release does not deploy anything; each operator deploys their own instance by following the instructions in README.md.
 
-First release of shop-prospect-diagnosis: a self-hosted, MIT-licensed prospect diagnosis app on Cloudflare Workers, D1 and Turnstile, with a static product page.
+## Features
+- Google sign-in, workspaces, Owner and Sales rep roles, and invitation links protected by Turnstile.
+- Sales reps can register a store from its website URL or Google Maps URL, record an observation checklist, and receive an eligibility and diagnosis result.
+- Message drafts can be written by hand or generated with Gemini using the user's own key. Drafts must be checked before being marked ready. The application does not send messages; sends made outside the application are recorded by hand.
+- Store replies are classified with Jev using the user's own key or by hand. Stop-contact handling is included, featuring a public page where a store owner can stop contact.
+- Functionality includes meetings, follow-ups, lead history, a dashboard with notifications, and weekly reports.
+- AI keys are stored only in the browser.
+- A developer console Worker provides stop-list audit and incident lookup.
+- Three JSON endpoints used by the application pages are described in SPEC/api/openapi.yaml. There is no public token-based API.
+- The product page and manual are served under the path /shop-prospect-diagnosis/.
 
-## Changes since the pre-release history
-
-- Static product page served at rictaworks.jp/shop-prospect-diagnosis/, with the manual and the AI use page (#119, #124, #127).
-- Static site served under the base path; legal pages and the sign-in link removed from the site (#125).
-- SITE_BASE_URL accepts a path (origin plus optional path); app footer links point only to the product page and the manual (#126).
-- Screenshot script for the product page with fictional sample data (#124).
-- README: Windows setup and production deployment steps (#117, #120).
-- Retired the pr-issue-112 and pr-issue-119 user-test specs and their screenshots; they were superseded by the product page (fa31c6c, 71edfec). Not covered by audit.md or security-gate.md, which cover e1fc728.
-
-## Migrations
-
-- No new D1 migration is part of this release relative to the code audited; see audit.md section 5 for data-dependent risks.
+## Installing and migrations
+- A new installation applies all D1 migrations, 0001 to 0011, using the command provided in README.md.
+- SITE_BASE_URL must be the full URL of the product page, including its path. The older setting SITE_APP_ORIGIN is not used (relevant only to deployments made from pre-release code).
+- Self-hosters deploying the static pages must first change the route and zone_name in wrangler.site.toml to their own zone.
 
 ## Known issues
+The following issues are all minor or occur only in unusual situations, and they are tracked as GitHub issues:
+- #135: Sign-in sessions are valid for 7 days and cannot be revoked on the server; signing out only clears the cookie.
+- #136: The sign-in failure log can contain a free-text error message.
+- #137: GitHub Actions in CI are referenced by tag, not by commit SHA.
+- #138: Some source code comments about SITE_BASE_URL are out of date.
+- #139: The "Copied to clipboard." message can appear off screen, and the draft area mentions buttons that are not shown when a lead has no primary issue.
+- #140: If drafts are saved from several browser tabs at the same time, a lead with a sendable draft can return to the Candidate state.
+- #145: In the lead history, "Reply recorded" can be listed above its classification when the two are saved across a change of second.
+- #150: The weekly report returns a server error instead of a bad request for a date that does not exist typed into the address bar.
+- #152: The API description fails to document that the X-Gemini-Model header is required for AI steps, and an automated test may overlook certain undocumented JSON endpoints.
 
-- Sessions are stateless HMAC tokens valid for 7 days and cannot be revoked; logout only clears the cookie (security-gate.md, Low 1).
-- Sign-in failure logs can contain free-text error messages (security-gate.md, Low 2).
-- GitHub Actions are referenced by tag, not by commit SHA (security-gate.md, Low 3).
-- requirements.md section 11.1 still lists the removed legal pages (audit.md, deduction).
-- Production settings (Cloudflare Access, secrets, headers under the new path) are not verified from the repository (audit.md, section 5).
-
-## Upgrade notes
-
-- Set SITE_BASE_URL to the full product page URL including the path, for example https://rictaworks.jp/shop-prospect-diagnosis. SITE_APP_ORIGIN is no longer used.
+## Verification
+- The user test was run on a local development environment. Steps requiring real Gemini or Jev keys were not run.
+- Production settings, including Cloudflare Access, secrets, and response headers on the deployed site, are not verified from the repository.
+- The records of this release are located in docs/releases/01.01.00/ and include code-review.md, audit.md, security-gate.md, user-test.md, approvals.md, and a one-page PDF report.

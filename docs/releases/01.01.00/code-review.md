@@ -12,3 +12,40 @@ Reviewed range: 8f35b5b..origin/main (commit e1fc728 at review time). Effort: me
 
 - Screenshot script and path-aware URL logic were reviewed only for the comment mismatch above.
 - Tests and Playwright were not run in this review; see audit.md for the test counts run at the audited commit.
+
+---
+
+## Later reviews
+
+All reviews were read-only. Each finding is fixed, tracked as a GitHub issue, or closed with the reason given in the Result column.
+
+### Range 604261f..e1fc728
+
+| Finding | Result |
+|---|---|
+| The HSTS header of the static site used includeSubDomains on the company domain | Fixed by PR #141 |
+| README told every deployer to deploy the static site to the maintainer's zone | Fixed by PR #141 |
+| The manual said the app is operated by the publisher | Fixed by PR #141 |
+| The comment on SITE_BASE_URL in wrangler.toml was wrong | Fixed by PR #141. The same comment in three source files is #138 |
+| requirements.md listed removed pages | Fixed by PR #141 |
+
+### Range e1fc728..6cdd163
+
+| Finding | Result |
+|---|---|
+| "Reply recorded" can be listed above its classification across a change of second | #145 |
+| Following README to use another zone made npm test fail | Fixed by PR #148 and PR #151 |
+| The release notes were out of date | Rewritten for this release |
+| Stale SITE_BASE_URL comments in source files | #138 |
+| Origin of the new public text was not visible in the diff | The text was written by Gemini and fact-checked by GPT |
+
+### Range 6cdd163..7fff411
+
+The first finding is existing behaviour. The other three concern files or text that this range added or rewrote.
+
+| Finding | Result |
+|---|---|
+| A date that does not exist in the week parameter gives a server error (existing behaviour) | #150 |
+| The product page refers to releases before the first one is published | Accurate after the release is published. Deploy the static site after publishing |
+| The API description test can miss some endpoints | #152 |
+| The X-Gemini-Model header is described as optional without saying what happens without it | #152 |
