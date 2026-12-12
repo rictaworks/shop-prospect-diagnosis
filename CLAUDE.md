@@ -54,7 +54,7 @@ issue > setting & coding > security review > add, commit, push > reviewer & pr-c
 - PR のユーザーテストは Claude Desktop の sandbox > Chrome で行い、ログインを要求する。
 - issue は「環境構築」「実装」「デバッグ」を分離する。MVP は 20 件程度を目安とする（`Manager.md`）。
 - 全 issue 完了後にユーザーテストと code-review スキルを実施する。
-- CI は GitHub Actions（`.github/workflows/ci.yml`）。CD（GitHub Releases をトリガーとするデプロイ）は Claude Desktop で設定する。
+- CI は GitHub Actions（`.github/workflows/ci.yml`）。CD は設けない。GitHub Release を公開しても何もデプロイしない（OSS のため、各運用者が README に従って自分の環境へデプロイする）。audit と security-gate は、Release を公開する前にデスクトップで実行する（本人指示 2026-12-12）。
 
 ## 5. テストコマンド
 

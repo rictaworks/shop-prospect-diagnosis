@@ -10,4 +10,4 @@ Only implemented behavior is documented here. The design before implementation i
 - [class.md](class.md) - class and module diagram of `src/core`
 - [state.md](state.md) - lead state transition diagram (18 states)
 - [usecase.md](usecase.md) - use cases per role (Owner, Sales rep, admin developer, store owner)
-- [api/](api/) - API specifications (OpenAPI)
+- [api/](api/) - OpenAPI 3.1 description of the JSON endpoints used by the app's pages

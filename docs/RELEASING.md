@@ -32,4 +32,4 @@ Verification and approval records are kept as versioned files in the repository 
 
 ## Deployment
 
-Publishing a GitHub release triggers deployment (CD is configured from Claude Desktop). The audit and security gate run on the release before deployment.
+Publishing a GitHub release does not deploy anything. This is an open source project and each operator deploys their own instance by following README. The audit and the security gate are run on the desktop before the release is published.
