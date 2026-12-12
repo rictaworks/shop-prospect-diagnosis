@@ -1,0 +1,156 @@
+# ユーザーテスト手順書：shop-prospect-diagnosis 01.01.00
+
+- 対象：リリース候補（main）。開発モードのローカル環境で、ブラウザだけを使って確認します。
+- 実施：Claude Desktop の sandbox から Chrome を開いて行います。
+- 所要時間：約 60 分（AI キーを使う確認は任意で、さらに 15 分）。
+- 画面の文言は英語のみです。この手順書では、画面に出る英語をそのまま「 」で示します。
+- 開発モードでは自動でログイン済みになります（本番の Google ログインは、この手順の対象外です）。
+
+---
+
+## 0. 準備（開発者が行います。ブラウザだけの人は読み飛ばしてください）
+
+PowerShell を、サーバーごとに別のウィンドウで開きます。前のサーバーが「ready」と出てから次を起動します。
+
+1. 依存関係とデータベースを用意する（初回のみ）。
+
+```powershell
+npm ci
+Copy-Item .env.example .dev.vars
+npx wrangler d1 migrations apply shop-prospect-diagnosis --local
+npm run dev:seed
+```
+
+2. `.dev.vars` に、Turnstile のテスト用キー（Cloudflare が公開している、常に合格するキー）を 2 行追加する。値はチャットや Git に書かない。
+
+```text
+TURNSTILE_SITE_KEY=<Turnstile testing site key>
+TURNSTILE_SECRET_KEY=<Turnstile testing secret key>
+```
+
+3. サーバーを起動する。
+
+| サーバー | コマンド | ブラウザで開く URL |
+|---|---|---|
+| アプリ | `npx wrangler dev` | `http://localhost:8787/workspaces` |
+| 管理画面 | `npx wrangler dev -c wrangler.admin.toml --port 8788 --var APP_ENV:development` | `http://localhost:8788/stops` |
+| 静的サイト | `npm run dev:site` | `http://localhost:8790/shop-prospect-diagnosis/` |
+
+4. 営業担当（Rep）として試す部分（C 章）の前に、`.dev.vars` へ `DEV_AUTH_AS=rep` を追加して、アプリのサーバーを再起動する。Owner に戻すときは、この行を消して再起動する。
+
+---
+
+## A. 製品ページ（静的サイト）
+
+ブラウザで `http://localhost:8790/shop-prospect-diagnosis/` を開きます。
+
+| # | 操作 | 期待する結果 | 合否 |
+|---|---|---|---|
+| A1 | ページを開く | 見出しが表示され、エラーにならない。「Sign in」「ログイン」などのボタンやリンクがない | |
+| A2 | 上から下までスクロールする | 特長、仕様、画面（スクリーンショット 4 枚）、入手方法、動作環境、使い方、末尾の `#legal` の順に並んでいる | |
+| A3 | スクリーンショット 4 枚を見る | 4 枚とも表示される（欠けた画像のマークがない）。説明文（キャプション）がある | |
+| A4 | 末尾の法的情報（`#legal`）を読む | MIT ライセンスへのリンク、免責、連絡先（Ricta Works、info@rictaworks.jp、https://rictaworks.jp）がある。個人名・住所・電話番号がない | |
+| A5 | 上部の「Manual」「AI Use」「GitHub」を順に押す | Manual と AI Use のページが開く。GitHub は GitHub のリポジトリのページへ移る | |
+| A6 | 手動で `http://localhost:8790/shop-prospect-diagnosis/nope` を開く | 「見つかりません」のページ（404）が出る | |
+| A7 | ブラウザの幅を狭くする（スマホ幅 390px 程度） | 横にスクロールが出ない。文字や画像が切れない | |
+
+## B. アプリ：Owner として
+
+開発モードでは、`http://localhost:8787/workspaces` を開くと、そのまま「Workspaces」画面になります（Owner の「Development user」）。
+
+| # | 操作 | 期待する結果 | 合否 |
+|---|---|---|---|
+| B1 | `/login` を開く | 自動的に「Workspaces」へ移る（開発モードのため） | |
+| B2 | 一覧のワークスペースを開く | ワークスペースのホームが開く。左のメニューに Dashboard / Leads / Weekly report / Settings / Sign out がある | |
+| B3 | 画面の下のリンクを見る（「Site pages」） | 「Home」と「Manual」の 2 つだけ。押すと、それぞれ製品ページとマニュアルが開く | |
+| B4 | 「Dashboard」を開く | 「Follow-ups due today」などの数字が表示される。日付（JST）が表示される | |
+| B5 | 「Settings」を開く | 「Service definition」「Sender profile」「Banned phrases」「Personal: AI keys」が表示される | |
+| B6 | 「Banned phrases」の「Add phrase」に 1 語を入れて「Add」を押す | 「Banned phrase added.」と出て、一覧に増える | |
+| B7 | 「Sender profile」の 3 項目を入力して「Save sender profile」を押す | 「Sender profile saved.」と出る | |
+| B8 | 「Manage members and invitations」を開き「Create invitation link」を押す | 招待リンクが作られる | |
+| B9 | 作られた招待リンクを、同じブラウザの新しいタブで開き「Accept invitation」を押す | 「You are already a member of this workspace.」と「Open workspace」が表示される（開発モードの固定ユーザーは、すでにメンバーのため） | |
+| B10 | 「Leads」を開く | 一覧が表示される。「Showing all leads in this workspace.」と出る。「Register store」ボタンは Owner には出ない（Rep 専用） | |
+| B11 | 「Weekly report」を開く | Owner 用の一覧が表示される。下書きは見えない | |
+| B12 | 「Sign out」を押す | サインアウトの操作が行われる。開発モードでは、再度開くと自動でログイン済みになる | |
+
+## C. アプリ：営業担当（Rep）として
+
+準備 4 の手順で `DEV_AUTH_AS=rep` にして、アプリを再起動します。以降の操作は「Development sales rep」で行います。
+
+| # | 操作 | 期待する結果 | 合否 |
+|---|---|---|---|
+| C1 | 「Leads」を開く | 「Showing leads assigned to you.」と出る。「Register store」ボタンがある | |
+| C2 | 「Register store」を押し、次を入力する。Store website URL：`https://example.com/shop`、Store name：`Test Store`、Industry：Hair salon、City or ward：任意。「Register store」を押す | 「Store registered. The lead is now a candidate.」と出る。一覧に `Test Store` が増える（State：Candidate） | |
+| C3 | 登録した店名を押す | 店の詳細が開く。「Observations」「Eligibility」「Diagnosis」「Available channels」がある | |
+| C4 | 「Observations」をすべて「Unconfirmed」のまま「Save and diagnose」を押す | 「Observations saved and judged.」と出る。「Unconfirmed」は「No」として扱われない（「Confirm these items to continue」と出ることがある） | |
+| C5 | 確認済みの項目を入れる：E1・E2・E3 を「No」にして、Evidence URL（例：`https://example.com/shop/about`）と Observed の日付（今日以前）を入れ、再度「Save and diagnose」を押す | 保存できる。Evidence URL か日付がないと、エラー（「An evidence URL is required for a confirmed item.」など）が出る | |
+| C6 | 「Eligibility」を見る | 「Eligible」と表示される。「Eligibility checks」が「Pass」になる | |
+| C7 | 「Diagnosis」を見る | 「Primary issue」と「Valid until」が表示される（判定できる項目がある場合） | |
+| C8 | 「Message draft」で、使える「Channel」を選び「Write by hand」を押す | 「Starting text created. Write the message and save it.」と出て、文面が表示される。最初の行は固定 | |
+| C9 | 文面を少し書き換えて「Save and check」を押す | 「Message saved and checked.」と出る。チェック項目ごとに合否が表示される（「No banned phrases」など） | |
+| C10 | 禁止語（B6 で追加した語）を文面に入れて「Save and check」を押す | 「No banned phrases」が不合格になり、「Not ready to send」と出る | |
+| C11 | すべてのチェックが合格する文面にして「Copy message」を押す | 「Copied to clipboard.」と出る。アプリは自分でメッセージを送らない（「The app never sends messages.」の説明がある） | |
+| C12 | 「Mark as sent」を押す | 「Marked as sent. The message is locked.」と出る。それ以降、文面を編集できない。チェックが不合格のときは押せない | |
+| C13 | 返信の分類：「Classify by hand」で結果を選ぶ（AI キーなしの方法） | 結果が履歴（History）に記録される。返信の本文は保存されない | |
+| C14 | 「Weekly report」を開き、先週の日（「Any day in the week」）を入れて「Show week」を押す | 先週のレポートが表示される。今週のレポートは「Sunday 24:00 JST」を過ぎるまで確定できない | |
+| C15 | 先週のレポートで「Confirm report」を押す | 「Report confirmed.」と出る。「Confirmed: visible to the owner」に変わる | |
+
+## D. 店舗側の停止ページ（認証なしの公開ページ）
+
+C8 で作った文面の中に、`.../opt-out?token=...` という形の停止用リンクがあります。
+
+| # | 操作 | 期待する結果 | 合否 |
+|---|---|---|---|
+| D1 | 停止用リンクを、新しいタブ（またはシークレットウィンドウ）で開く | 「Stop contact」の画面が出る。サインインを求められない。「Security check」の枠が表示される | |
+| D2 | 「Stop contact」ボタンを押す | 「Stop request received」と出る | |
+| D3 | Rep のまま、Dashboard と、その店の詳細を開く | Dashboard の通知に「Stop request received」が出る。店の State が「Stopped」になっている。店の詳細に「The Store asked to stop contact. It is on this Workspace Stop list.」と出る | |
+| D4 | 同じ店（同じ Store website URL）を、もう一度登録しようとする | 「This store is on the stop list of this workspace, so it cannot be registered.」と出て、登録できない | |
+| D5 | （任意）Owner に戻して（準備 4）、Dashboard を開く | 通知に「Stop request received」が出る | |
+| D6 | 管理画面 `http://localhost:8788/stops` を開く | 停止の件数が表示される。店の URL・連絡先・返信本文・キーは表示されない | |
+
+## E. 個人の AI キー（BYOK）
+
+ここでは、本物のキーは使わずに、ダミーの文字列（例：`dummy-key-123`）で確認します。
+
+| # | 操作 | 期待する結果 | 合否 |
+|---|---|---|---|
+| E1 | 「Settings」の「Personal: AI keys」に、Gemini API key にダミー値を入れて「Save in this browser」を押す | 「Saved in this browser.」と出る | |
+| E2 | ページを再読み込みする | 「Saved in this browser」の表示が残る。キーの全文は画面に表示されない | |
+| E3 | 「Clear keys」を押し「Remove from this browser」を押す | 「Keys removed from this browser.」と出る | |
+| E4 | 「How Gemini uses your data」を押す | データの扱いの説明ページが開く。「Back to Settings」で戻れる | |
+
+### E 章（任意）本物のキーで AI 機能を確認する
+
+自分の Gemini と Jev のキー（自分のアカウントのもの）を使います。キーはブラウザの中にだけ保存され、サーバー・ログには残りません。Claude やチャットにキーを貼らないでください。
+
+| # | 操作 | 期待する結果 | 合否 |
+|---|---|---|---|
+| E5 | リード詳細で「Draft with Gemini」を押す | 「Draft created and checked. Read it before you send it.」と出る。または、キーが無効なら「Gemini rejected the key.」と出る | |
+| E6 | 週次レポートで「Generate summary」を押す | 要約が表示される。「Summary ready. It is saved when you confirm the weekly report.」と出る | |
+| E7 | 返信の貼り付け欄に架空の返信を入れ「Jev」で分類する | 分類結果（Interested / Question / Decline など）が表示される。返信の本文は保存されない | |
+
+## F. 全体の確認
+
+| # | 確認 | 期待する結果 | 合否 |
+|---|---|---|---|
+| F1 | 画面の文言を見る | すべて英語。絵文字がない。ブラウザの標準ポップアップ（alert・confirm）が出ない | |
+| F2 | 戻る・進むを使う | 画面が壊れない | |
+| F3 | Chrome のスマホ表示（390px 幅）でアプリの主要画面を見る | 横にスクロールが出ない。ボタンが押せる大きさ | |
+
+---
+
+## 結果の記入と報告
+
+- 上の表の「合否」に、○（期待どおり）、×（違う）、△（判断に迷う）を記入します。
+- × と △ は、次の内容をまとめて報告してください。
+  1. どの項目か（例：C9）
+  2. 操作した内容
+  3. 画面に出た文言（スクリーンショットがあると確実です）
+  4. 開いていた URL
+- 連絡先は info@rictaworks.jp です（個人名は使いません）。
+
+## この手順書で確認できないこと
+
+- 本番の Google ログイン（開発モードでは自動ログインのため）
+- 本番の Cloudflare Access（管理画面の保護）と本番ドメインでの動作
+- AI キーを使った動作の品質（E5〜E7 は任意で、動作の有無のみ）
