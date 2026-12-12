@@ -219,3 +219,29 @@ describe('README deployment guide (issue #117)', () => {
     expect(PRODUCTION).toContain('export CLOUDFLARE_ACCOUNT_ID');
   });
 });
+
+describe('README static site steps for self-hosted deployments (issue #134)', () => {
+  const UPDATING = PRODUCTION.slice(PRODUCTION.indexOf('### Updating'));
+
+  it('step 5 says the static site route must be on a zone the reader owns', () => {
+    expect(PRODUCTION).toContain(
+      '- Static site: The product page is served from the site/ directory. You must change the route and zone_name in wrangler.site.toml to a zone you own before deploying, or the command will fail.',
+    );
+    expect(PRODUCTION).not.toContain('Only the maintainer deploys it');
+  });
+
+  it('step 10 starts with the zone note', () => {
+    expect(PRODUCTION).toMatch(
+      /^10\. Before building and deploying, you must update the route and zone_name in wrangler\.site\.toml to a zone you own\./m,
+    );
+  });
+
+  it('Updating keeps deploy:site out of the commands everyone runs', () => {
+    const [everyone] = fences(UPDATING);
+    expect(everyone?.body).toContain('npx wrangler deploy -c wrangler.admin.toml');
+    expect(everyone?.body).not.toContain('deploy:site');
+    const note = UPDATING.indexOf('Only run npm run deploy:site if you are deploying the static pages yourself.');
+    expect(note).toBeGreaterThan(-1);
+    expect(UPDATING.indexOf('\nnpm run deploy:site')).toBeGreaterThan(note);
+  });
+});
