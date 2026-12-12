@@ -85,40 +85,42 @@ export const MembersPage: FC<{
       <div class="underline"></div>
       <div class="stack">
         <section class="card">
-          <table class="table">
-            <thead>
-              <tr>
-                <th scope="col">{t('members.name')}</th>
-                <th scope="col">{t('members.role')}</th>
-                <th scope="col">{t('members.joined')}</th>
-                {isOwner ? <th scope="col">{t('members.actions')}</th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {members.map((member) => (
+          <div class="table-scroll">
+            <table class="table">
+              <thead>
                 <tr>
-                  <td>{member.displayName}</td>
-                  <td>{roleLabel(t, member.role)}</td>
-                  <td>{member.joinedAt}</td>
-                  {isOwner ? (
-                    <td>
-                      {member.role === 'Rep' ? (
-                        <form
-                          method="post"
-                          action={`/workspaces/${workspace.id}/members/${encodeURIComponent(member.sub)}/remove`}
-                          class="inline-form"
-                        >
-                          <button type="submit" class="button-secondary">
-                            {t('members.remove')}
-                          </button>
-                        </form>
-                      ) : null}
-                    </td>
-                  ) : null}
+                  <th scope="col">{t('members.name')}</th>
+                  <th scope="col">{t('members.role')}</th>
+                  <th scope="col">{t('members.joined')}</th>
+                  {isOwner ? <th scope="col">{t('members.actions')}</th> : null}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {members.map((member) => (
+                  <tr>
+                    <td>{member.displayName}</td>
+                    <td>{roleLabel(t, member.role)}</td>
+                    <td>{member.joinedAt}</td>
+                    {isOwner ? (
+                      <td>
+                        {member.role === 'Rep' ? (
+                          <form
+                            method="post"
+                            action={`/workspaces/${workspace.id}/members/${encodeURIComponent(member.sub)}/remove`}
+                            class="inline-form"
+                          >
+                            <button type="submit" class="button-secondary">
+                              {t('members.remove')}
+                            </button>
+                          </form>
+                        ) : null}
+                      </td>
+                    ) : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
         {isOwner ? (
           <section class={classes('card', 'stack')}>

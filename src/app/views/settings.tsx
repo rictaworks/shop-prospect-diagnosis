@@ -44,11 +44,11 @@ const AXIS_KEYS: Readonly<Record<Axis, { label: string; help: string }>> = {
 
 // Layout values from app-ui/Settings.dc.html. Each declaration is on its own line (CSP forbids style attributes).
 const SETTINGS_STYLES = `
-.settings-stack { display: grid; gap: 24px; max-width: 1040px; }
-.settings-section { display: grid; gap: 16px; }
+.settings-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; max-width: 1040px; }
+.settings-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .settings-section.is-owner-only { border-color: #0a1628; }
 .settings-help { margin: 0; font-size: 13px; color: #4a5b78; }
-.settings-table-wrap { overflow-x: auto; }
+.settings-table-wrap { position: relative; overflow-x: auto; }
 .settings-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
 .settings-table th, .settings-table td { padding: 12px; border-bottom: 1px solid #eef1f6; vertical-align: middle; text-align: left; }
 .settings-table th { font-weight: 500; }
