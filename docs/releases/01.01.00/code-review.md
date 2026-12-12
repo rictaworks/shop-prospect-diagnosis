@@ -49,3 +49,17 @@ The first finding is existing behaviour. The other three concern files or text t
 | The product page refers to releases before the first one is published | Accurate after the release is published. Deploy the static site after publishing |
 | The API description test can miss some endpoints | #152 |
 | The X-Gemini-Model header is described as optional without saying what happens without it | #152 |
+
+### Range 7fff411..8077bff
+
+This range adds the release records only. No runtime code changed, so no code review was run.
+
+### Range 8077bff..6120359
+
+No important correctness bug found.
+
+| Finding | Result |
+|---|---|
+| The comments in src/admin/index.ts and test/admin/routes.test.ts give an inaccurate reason for leaving out includeSubDomains | Added to #138 |
+
+Tracked separately: signing in again without signing out does not revoke the replaced session cookie, which stays valid until it expires: #156.

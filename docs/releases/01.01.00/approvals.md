@@ -9,6 +9,7 @@ Times are JST. "Owner" is the repository owner. No personal names are recorded. 
 | 2026-12-12 19:07 | Owner | Correct the commit statement in the release notes and push it to main (commit 4e96584) | "Aで進めて" |
 | 2026-12-12 19:14 | Owner | Let one repository check skip the release records, and record that in the release notes (commits 10661ad, 4793641) | "ｙ" |
 | 2026-12-12 19:27 | Owner | Proceed under the development rules: user test, code review, fixes through issues and pull requests, audit, security gate, records and report | "開発ルールに従え" |
+| 2026-12-12 23:46 | Owner | Fix the sign-out session finding (#135) in this release, record the two dummy test values for the secret scanner, and run the audit and security gate again | chose "今回直す（推奨）" |
 | not yet given | Owner | Create the annotated tag v01.01.00 and publish the GitHub release | - |
 
 ## Verification performed

@@ -15,7 +15,7 @@
 ## Tag format
 
 - Tags are annotated from the first release: `git tag -a v01.01.00 -m "<summary>"`. Lightweight tags are not allowed.
-- The tag points to the merge commit on `main` that was audited.
+- The audit and security gate run on the release candidate commit; their records are then committed under docs/; the tag points to a commit on main whose only differences from the audited commit are under docs/.
 
 ## Required release assets
 
