@@ -4,11 +4,14 @@
 //   npx wrangler dev (port 8787)
 //   E2E_PR_BASE_URL=http://localhost:8787 npx playwright test test/pr-issue-133 --project=pr
 import { expect, test } from '@playwright/test';
-import { createEligibleLead, runId, stateBadge, todayJst } from '../e2e/support';
+import { fillObservations, registerStore, runId, saveObservations, stateBadge, todayJst } from '../e2e/support';
 
 test('registration, phone contact and reply of one day are listed newest first, in the order they were done', async ({ page }) => {
   const id = runId();
-  await createEligibleLead(page, `History ${id}`, `history${id}.example.jp`);
+  await registerStore(page, { host: `history${id}.example.jp`, name: `History ${id}` });
+  // The smallest set of observations that makes the lead eligible and a fit (the same as in the PR's manual steps).
+  await fillObservations(page, `https://history${id}.example.jp/`, { E1: 'no', E2: 'no', E3: 'no', D1: 'no', D3: 'yes' });
+  await saveObservations(page);
 
   await page.locator('#contact-date').fill(todayJst());
   await page.getByRole('button', { name: 'Save record' }).click();
@@ -21,7 +24,7 @@ test('registration, phone contact and reply of one day are listed newest first, 
   const rows = page.locator('.history-list li');
   await expect(rows).toHaveCount(5);
   // The reply and its hand classification are saved by one button press, so their order to each other is not judged.
-  const newest = [await rows.nth(0).innerText(), await rows.nth(1).innerText()].join('\n');
+  const newest = (await rows.allTextContents()).slice(0, 2).join('\n');
   expect(newest).toContain('Reply classified by hand: Question');
   expect(newest).toContain('Reply recorded');
   await expect(rows.nth(2)).toContainText('First message sent');
