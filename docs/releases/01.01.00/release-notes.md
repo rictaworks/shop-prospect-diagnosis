@@ -1,5 +1,5 @@
 # 01.01.00 Release notes
-Date: 2026-12-12 (JST)
+Date: 2026-12-13 (JST)
 
 ## Summary
 This is the first release of shop-prospect-diagnosis, a tool that supports diagnosis-based, non-intrusive prospecting for local-store marketing services (MVP). The software is released under the MIT license. It is designed to be self-hosted on Cloudflare Workers, D1, and Turnstile, with the admin Worker protected by Cloudflare Access. A static product page with a user manual is included. Publishing this release does not deploy anything; each operator deploys their own instance by following the instructions in README.md.

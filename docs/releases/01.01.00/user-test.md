@@ -251,3 +251,79 @@ C8 で作った文面の中に、`.../opt-out?token=...` という形の停止�
 | ログアウトでセッションを失効させた（PR #155、migration 0012） | 自動テスト、本番モードのローカルサーバーでの Cookie の再送、ヘッドレスの Chromium でのサイドバーの「Sign out」 |
 
 この 2 件について、手順書によるブラウザのユーザーテストは実施していない。実物の Google サインインでの確認もしていない。
+
+> 追記（2026-12-13）：この 2 件は、後で main の 1c2cefc でブラウザのユーザーテストを実施した（下の「追加の結果」）。実物の Google サインインでの確認は、引き続きしていない。
+
+---
+
+## 追加の結果（2026-12-13 JST、実施は AI）：PR #154・#155・#158
+
+### 実施条件
+
+- 対象は main の 1c2cefc（PR #158 のマージ後）。
+- 手順は、上の A〜F ではなく、各 PR の説明に書いたユーザーテスト手順を使った。
+- ローカル環境で `wrangler dev` を起動し、インストール済みの Chrome を Playwright（headless）で操作した。
+- データベースは、このテストのために新しく作ったローカルの D1 で、migration 0001〜0012 と開発用の初期データ（`scripts/dev-seed.sql`）を適用した。
+- 開発者ツールの画面は操作していない。同じ内容を、ブラウザが受け取った応答と Cookie の保存内容で確認した。Cookie の書き戻しは、ページ内の `document.cookie` で行った。
+
+| PR | 内容 | 結果 |
+|---|---|---|
+| #154 | 管理画面の Strict-Transport-Security | 合格 |
+| #155 | サインアウトでサーバー側のセッションを失効 | 合格（Google サインインは代替の方法） |
+| #158 | 末尾スラッシュなしの URL のセキュリティヘッダー | 合格 |
+
+### PR #154：管理画面（開発モード）
+
+| 開いた URL | 確認した結果 |
+|---|---|
+| `/stops` | 200。「Developer console」の見出し、「Totals by source」の表、「No Stop list entries yet.」が表示された |
+| `/nope` | 404、`not_found` |
+| `/incidents` | 503、`log_source_not_configured` |
+| `/incidents?requestId=abc` | 400、`request_id_invalid` |
+
+4 つの応答は、どれも `Strict-Transport-Security: max-age=31536000` が 1 行だけで、`includeSubDomains` と `preload` はなかった。
+
+### PR #158：静的サイト
+
+| 操作 | 確認した結果 |
+|---|---|
+| `/shop-prospect-diagnosis`（末尾スラッシュなし）を開く | 307、`location: /shop-prospect-diagnosis/`。続いて製品ページが表示され、アドレスは `/` で終わった |
+| `/shop-prospect-diagnosis/` | 200、`location` はない |
+| `/shop-prospect-diagnosis?x=1` を開く | 307、`location: /shop-prospect-diagnosis/?x=1` |
+| `/shop-prospect-diagnosis/no-such-page` を開く | 404、「Page not found」のページ |
+| 見た目とメニュー | 配色とレイアウトは正常。メニューの内部リンク（Prospect Diagnosis、Manual、AI Use、Legal and contact）が動いた。GitHub への外部リンクは押していない |
+
+上の 4 つの URL の応答は、どれも次の 7 つのヘッダーが、期待する値で 1 回ずつ付いていた：Content-Security-Policy、Strict-Transport-Security、X-Content-Type-Options、Referrer-Policy、X-Frame-Options、Permissions-Policy、Cross-Origin-Opener-Policy。
+
+リンクを順に押している間に、Google Fonts のファイル 1 件の取得失敗が記録された（理由は記録していない。CSP はこの取得元を許可している）。
+
+### PR #155：サインアウト（本番モード）
+
+- `APP_ENV=production` で、ローカルの HTTPS を使った。秘密鍵などの値は、テスト用の使い捨ての値。
+- 本物の Google サインインはこの環境では実行できないので、アプリの `createSessionToken`（ソースを変えずに esbuild でまとめたもの）で作った `__Host-sp_session` Cookie をブラウザに設定した。
+- ユーザーは、初期データの営業担当（Rep）。店舗を登録できるのは Rep だけのため。
+
+| 操作 | 確認した結果 |
+|---|---|
+| サインインした状態で、順に開いて操作する：ワークスペース、Leads、Dashboard の「Register store」、テスト用 URL の店舗登録、店の詳細、「Save and diagnose」、「Back to leads」、Weekly report、Settings、Dashboard | 「Store registered.」と「Observations saved and judged.」が表示された。5xx の応答と、`/login` への移動はなかった |
+| 同じユーザーの 2 つ目のセッションを、別のブラウザコンテキストで開く | 「Workspaces」が表示された |
+| 1 つ目のセッションで、サイドバーの「Sign out」を押す | サインインのページに移り、Cookie は消えた |
+| サインアウト前の Cookie を書き戻し、11 のページを開く（ワークスペースの一覧とホーム、Dashboard（2 つの URL）、Leads、店舗登録、登録した店の詳細、Weekly report、Settings（2 つの URL）、Members） | すべて `/login` に移った |
+| 書き戻した Cookie のまま、`POST /workspaces` を送る | ワークスペースは作られなかった |
+| 2 つ目のセッションを再読み込みする | サインインしたままで、1 つ目で登録した店も表示された |
+| 2 つ目のセッションでもサインアウトし、古い Cookie を書き戻す | `/login` に移った |
+| 1 つ目のブラウザに、新しく作ったセッションの Cookie を設定する（Google で再びサインインする代わり） | ワークスペースと Leads が通常どおり使えた |
+
+上の操作は 2 回実行し、どちらの回もサーバーの記録に 5xx はなかった。データベースの `revoked_sessions` には、サインアウトしたセッションが計 4 件（1 回につき 2 件）記録された。
+
+### 確認していないこと
+
+- 本物の Google サインイン（PR #155 の手順 1・2・9）。OAuth のコールバックの処理は通っていない。
+- 本物の Gemini・Jev のキーを使う機能（下書きの生成、返信の分類など）。E5〜E7 は未実施のまま。
+- 本番（デプロイした）環境、リモートの D1、migration 0012 を適用せずに新しい Worker を動かした場合の 500（PR #155 の Impact）。
+- 下書きの作成と送信の記録、停止ページ、返信の分類、週次レポートの確定。`APP_BASE_URL` を設定しなかったため、店の詳細の下書き欄は「The app address is not configured」の表示だった。
+- Owner での主要な操作（Owner は `/workspaces` の表示だけを確認した）。
+- 開発者ツールの画面（Network、Application、Console）そのものの操作。
+- PR #154 の 401 と 403（開発モードでは Cloudflare Access の確認を行わないため）。
+- PR #158 の `/shop%2Dprospect%2Ddiagnosis` と、本番のルートでのクエリ付き URL。
+- 製品ページのスクリーンショット 4 枚の表示。遅延読み込みのため、今回の操作では画像を読み込んでいない（4 枚の読み込みは、CI の E2E テストが確認している）。

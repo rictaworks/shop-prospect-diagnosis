@@ -63,3 +63,16 @@ No important correctness bug found.
 | The comments in src/admin/index.ts and test/admin/routes.test.ts give an inaccurate reason for leaving out includeSubDomains | Added to #138 |
 
 Tracked separately: signing in again without signing out does not revoke the replaced session cookie, which stays valid until it expires: #156.
+
+### Range 6120359..1c2cefc
+
+This range has two commits. 0e5190d changes only the release records and docs/RELEASING.md. 1c2cefc (PR #158, issue #157) changes site/_headers and two test files; no file under src/ changed. The pull request was reviewed at edf5c50, whose tree is identical to that of 1c2cefc.
+
+The code-review skill was not run for this range. The rows below come from the pull request review and the security review recorded in the description of PR #158. The review found nothing that had to be fixed, and the security review found no material security issue.
+
+| Finding | Result |
+|---|---|
+| A comment in test/site/headers.test.ts says `/*` where it means the `/shop-prospect-diagnosis/*` rule | Added to #138 |
+| The E2E helper does not assert Permissions-Policy or Cross-Origin-Opener-Policy on responses | Not changed (non-blocking). A unit test checks that the two rules are identical and that Permissions-Policy is present; no automated test checks Cross-Origin-Opener-Policy. The user test of 2026-12-13 checked all seven headers on the responses of a local server |
+
+Noted in the pull request and not tracked as issues: `/shop%2Dprospect%2Ddiagnosis` (percent-encoded hyphens) still returns 307 without the headers, and it has not been checked whether the production route sends the slash-less URL with a query string to this Worker.
