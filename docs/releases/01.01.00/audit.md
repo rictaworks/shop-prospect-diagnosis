@@ -1,191 +1,173 @@
-# 監査ログ: リリース 01.01.00
+# リリース検証報告書
 
-- 日付: 2026-12-12 (JST)
-- 対象: `origin/main` e1fc728 (リリース候補 01.01.00)、worktree `release-01-01-00`
-- 役割: auditor (ソースは読み取り専用。src/ 変更、commit、push、削除は行っていない)
-- 適用ルール: リポジトリの CLAUDE.md、`/home/user/context/setup/` の QC10 / TM / OWASP10 / CC / CRAP / DP
-- 表記: 推測は「推測」、不明は「不明」と明記する。
+## 1. ヘッダ
 
-## Release gate results
-
-### セキュリティゲート (`docs/releases/01.01.00/security-gate.md` からの引用)
-
-> **Verdict: PASS** (0 Critical, 0 High, 0 Medium, 3 Low, 1 Info). None of the findings blocks the release. Fix the Low items in a follow-up issue.
-
-Low 3 件: (1) セッションが 7 日間有効なステートレス HMAC トークンで、ログアウトはクッキー削除のみ (`src/app/routes/auth.ts:129`)。(2) サインイン失敗ログの `reason` に `error.message` が入る (`src/app/routes/auth.ts:109`)。(3) CI の第三者アクションがコミット SHA ではなくメジャータグ固定 (`.github/workflows/ci.yml`)。Info 1 件: テスト fixture のキー形式のダミー文字列。
-
-### テスト結果 (本監査で `npm ci && npm run typecheck && npm test` を実行、件数のみ)
-
-| 項目 | 結果 |
+| 項目 | 値 |
 |---|---|
-| `npm ci` | 成功。`found 0 vulnerabilities` |
-| `npm run typecheck` | 成功 (tsc --noEmit、エラー 0) |
-| `npm test` | Test Files 79 passed (79) / Tests 1857 passed (1857)、失敗 0 |
-| `npm run lint` (参考) | エラー 0、warning 96、info 22 (スタイル系) |
+| 対象リポジトリ | shop-prospect-diagnosis（GitHub 公開リポジトリ、既定ブランチ main） |
+| リリース候補 | 22b07c528c2ed51a5ed88a3f2634eb707445f6f3（origin/main の先頭、予定版 01.01.00） |
+| 比較基準 | 4ea7925d280df3411586ce2d98681d85ff3681e0（リポジトリの初期コミット） |
+| 監査モード | フル監査（公開済みリリース・タグが存在しない初回リリース） |
+| 監査範囲 | 全要点（R1〜R8） |
+| 実行モード | フル（gh CLI と GITHUB_TOKEN の双方が利用可能。GITHUB_TOKEN は証拠収集のプロセスにのみ設定し、値は出力・記録していない） |
+| レジストリ版 | 1.0.0 |
+| 実行日時 | 2026-12-13 01:49（JST） |
+| スキルバージョン | 01.02.00 |
 
-セキュリティゲートの記載 (79 files / 1857 tests) と本監査の結果は一致した。
+適用した既定値・解釈（SR-8）:
 
-## 1. 作業概要
+- リリース候補は、`git fetch` 後の origin/main の先頭（22b07c5）とした。作業依頼時点の main は 1c2cefc であったが、その後に 22b07c5（docs/releases/01.01.00/ の 3 ファイルのみを変更するコミット）が追加されていた（証拠 E-SUP-14）。
+- 比較基準は、公開済みタグが無いため初期コミットとした（`collection.git.base.initial_commit: true`）。
+- 証拠収集の結果、`release_notes` と `attachments` の 2 区分は `not_published`（GitHub Release が未公開）として欠損した。本報告書では「リリースノート案」を、候補コミット E-COMMIT-EC32D00F568543BB のツリーに含まれる `docs/releases/01.01.00/release-notes.md` と解釈して判定に用いた。添付物は未公開のため、添付物の実体を要する基準は判定不能とした。
+- `scripts/collect_evidence` が収集しない種別（CI 実行の結論、依存関係一覧、脆弱性情報、秘密情報の走査結果、Issue の状態等）は、Phase 2 で読み取り専用のコマンドにより補助的に収集し、`E-SUP-*` の識別子を付けて証拠集合に加えた（6 章）。各補助証拠は監査作業記録（リポジトリ外の `audit-evidence/`）に保存した。
+- 作業ツリーに未コミット変更は無い（`collection.git.uncommitted_changes: false`）。
+- 保存先は依頼者が指定したパス（リポジトリ外）である。
 
-### 目的 (明示)
-- 01.01.00 の監査ログを作成する (`docs/RELEASING.md` の必須アセット 3 番「監査とセキュリティゲートの結果」)。
-- 対象は MVP の最初のリリース候補。直近の変更は静的サイト (Workers Static Assets) の追加と、製品ページへの作り直し (PR #114 から #131)。
+本監査で扱いを保留とした記録（依頼条件による）:
 
-### 目的 (暗黙、推測)
-- 初回リリースで、タグ `v01.01.00` を切ってよいかの判断材料を残す (推測)。
-- Windows のクローンから導入できること、本番デプロイ手順が README だけで再現できることの確認 (issue #117、#120 の経緯からの推測)。
+- `docs/releases/01.01.00/audit.md`、`security-gate.md`、`report-01.01.00.pdf` は e1fc728 を対象とした旧版であり、本監査とセキュリティゲートの出力および新しい PDF で差し替える予定である。`approvals.md` の「Verification performed」表も同じ docs のみのコミットで更新する予定である。これらは「未完了（予定）」として扱い、不適合とはしていない。
 
-### 成功条件
-- main の e1fc728 で typecheck と全テストが通る。結果: 達成。
-- セキュリティゲートが PASS。結果: 達成 (Critical から Medium は 0)。
-- README と SPEC が実装と一致する。結果: 一部未達 (本書の 3、8 参照。requirements.md の静的サイト記述が古い)。
-- 本番環境での動作確認。結果: 未検証 (リポジトリ外の設定は確認できない)。
+## 2. 検証結論
 
-## 2. 実装スコープ
+**検証結論: 条件付合格**
 
-### やったこと (このリリース候補の直近の変更、issue 111 から 127 / PR 114 から 131)
-| PR | 内容 |
-|---|---|
-| #114 (issue 111) | 静的サイトの土台 (Workers Static Assets、`wrangler.site.toml`)。42 files、+977 / -28 |
-| #115 (issue 112) | トップ、規約、プライバシー、運営者、AI 利用の静的ページ |
-| #116 (issue 113) | 利用者向けマニュアルの静的ページ |
-| #121 (issue 120) | `SITE_APP_ORIGIN` を環境変数から読み、Windows で `deploy:site` が動くようにした |
-| #123 (issue 117) | README に導入とデプロイ手順 (Windows PowerShell 前提) を記載 |
-| #122 (issue 118、119) | LP モックを作り、トップページをモックに合わせて作り直し |
-| #128 (issue 124) | 製品ページ用スクリーンショットの再現可能な撮影スクリプト |
-| #129 (issue 125) | 静的サイトを `/shop-prospect-diagnosis/` 配下に移し、規約・プライバシー・運営者ページとサインインの仕組みを撤去。41 files、+657 / -864 |
-| #130 (issue 126) | アプリのフッターを Home と Manual のみにし、`SITE_BASE_URL` をパス付きに |
-| #131 (issue 127) | トップページを製品ページとして作り直し |
+要旨: Blocker 0 件、Major 0 件、Minor 1 件、判定不能 5 件である。候補コミットは main の履歴に実在し、候補コミットに対する CI（test・e2e）は成功している。初期コミットから候補までの 95 コミットはすべて証拠に含まれる。リリースノート案の主張（ライセンス、マイグレーション 0001〜0012、3 つの JSON エンドポイント、既知の不具合 9 件がすべて未解決の Issue であること等）は観測できる事実と一致した。gitleaks による履歴走査と npm audit の結果、秘密情報と既知の脆弱性は検出されなかった。指摘は Minor 1 件で、セキュリティ応答ヘッダー（Strict-Transport-Security を含む）を送る挙動がリリースノート案に記載されていないことである。判定不能は、GitHub Release が未公開で添付物の実体を確認できないこと（R1-03・R2-04・R3-03・R8-03 の添付物部分）と、リリース規程が求める本監査・セキュリティゲート・PDF の記録が候補時点では未完了（予定）であること（R8-02）による。これらを解消するには、記録の差し替え後に、添付物を付けた Release 案に対して添付物の確認を行う必要がある。
 
-### 累積の範囲 (リリース 01.01.00 としての全体、git log による)
-- 初期 (2026-12-10 から): Initial commit、要件定義 (`requirements.md`)、#25 リポジトリ規則・CI、#26 wrangler / D1 / Biome、#27 から #39 Domain Core と D1 アダプタ、Gemini / Jev アダプタ、管理画面 Worker、Cron。
-- 画面: #40 から #49 サインイン、設定 (BYOK)、リード一覧、ダッシュボード、週次報告、リード詳細、返信分類、文面。
-- 品質: #50 E2E と欠陥修正、#51 コードレビュー指摘、#52 から #110 の UI 文言、F5 / 週次報告 / 状態遷移の修正、E2E を CI に追加 (#110)。
-- コミット総数: 74 (origin/main)。
+## 3. 監査要点別サマリ
 
-### やらなかったこと
-- メール・DM・電話の自動送信 (requirements 1.4 により対象外)。
-- 公開 API。README の API 節は「Not implemented yet」。SPEC/api は README のみ。
-- CD ワークフロー (リポジトリに無い。デプロイは手動、README 記載)。
-- 本番へのデプロイと本番応答の確認。
-- Playwright E2E の本監査での実行 (CI で実行)。
+| 要点コード | 要点名称 | 適合 | 不適合 | 判定不能 | 対象外 |
+|---|---|---|---|---|---|
+| R1 | 実在性 | 3 | 0 | 1 | 0 |
+| R2 | 網羅性 | 2 | 1 | 1 | 0 |
+| R3 | 正確性 | 2 | 0 | 1 | 0 |
+| R4 | 帰属の適切性 | 3 | 0 | 0 | 0 |
+| R5 | 権利の適切性 | 3 | 0 | 0 | 0 |
+| R6 | 評価の妥当性 | 3 | 0 | 0 | 0 |
+| R7 | 表示の妥当性 | 3 | 0 | 0 | 0 |
+| R8 | 準拠性・安全性 | 2 | 0 | 2 | 0 |
+| 計 | | 21 | 1 | 5 | 0 |
 
-### 変更
-- 本監査で変更したファイルは `docs/releases/01.01.00/audit.md` の新規作成のみ。
+フル監査のため、全体基準も全件判定した（対象外 0 件）。
 
-## 3. 設計判断ログ
+### 3.1 基準ごとの判定
 
-| # | 判断 | 選択内容 | 理由 | 代替案 |
-|---|---|---|---|---|
-| D1 | 静的サイトの配信 | 別 Worker (Workers Static Assets のみ、スクリプトなし、Cookie なし) | requirements 11.1 の構成。CLAUDE.md の「Cloudflare のみ」に沿う | アプリ Worker から配信 (攻撃面と CSP が混ざる) |
-| D2 | 配信パス | `/shop-prospect-diagnosis/` 配下 (PR #129) | 同一ドメインの他サイトと共存できる (理由は PR と README からの推測) | ドメイン直下 |
-| D3 | 規約・プライバシー・運営者ページ | 撤去し、ライセンス・免責・連絡先を製品ページの `#legal` に集約 (issue 125) | OSS のため。方針転換は issue 本文に基づく | 別ページを維持 |
-| D4 | サインイン導線 | 静的サイトからサインインを撤去 (issue 125) | 静的サイトを状態を持たない公開ページに限定 | トップにサインインボタン |
-| D5 | `SITE_BASE_URL` | パス付き可、本番は https 必須、不正なら `SITE_BASE_URL_MISSING` / `_INVALID` でエラーページ (README) | 黙って別 URL に切り替えない (フォールバック禁止) | 既定値で補う |
-| D6 | ビルド出力 | 出力先に未知のファイルがあれば `SITE_OUT_STALE` で停止し、削除は人に依頼 | 絶対ルール「削除しない」 | ビルド側で消去 |
-| D7 | `SITE_APP_ORIGIN` | #121 で環境変数読み取りに変更後、README に「環境変数を取らない」とある (#129 以降) | 経緯から、後続 PR で不要になったと推測 | 不明: 取り下げの理由は PR 本文を未確認 |
-| D8 | スクリーンショット | 架空データのシードから再現可能に撮影 (#128) | 個人情報を載せない | 実データのキャプチャ |
-| D9 | BYOK | キーはブラウザの localStorage のみ。同一オリジン POST のヘッダーで送り、D1・ログに出さない | CLAUDE.md の絶対ルール。ゲートで確認済み | サーバー保存 |
-| D10 | 認証 | 自前の HMAC セッション (7 日、ステートレス) | Workers 上で状態を持たずに済む (推測) | D1 セッション (ゲート指摘 1 の修正案) |
-
-## 4. 仮定一覧
-
-| # | 仮定 | 根拠 | リスク |
+| 基準ID | 判定 | 根拠 | 証拠ID |
 |---|---|---|---|
-| A1 | 本番の Cloudflare Access が管理画面 Worker に正しく適用されている | `wrangler.admin.toml` にルート宣言が無く、リポジトリ外設定。ゲートも未確認と明記 | 高 |
-| A2 | 本番シークレット (SESSION_SECRET、GOOGLE_CLIENT_*、TURNSTILE_SECRET_KEY 等) が設定済み | README の手順のみ。未設定なら起動時エラーで検知できる (推測) | 中 |
-| A3 | Observability 用の Cloudflare API トークンが読み取り専用 | 不明 (ゲートも未確認) | 中 |
-| A4 | CI の E2E 成功が main の品質を担保する | PR #110 で CI に追加。本監査では E2E を実行していない | 中 |
-| A5 | README 手順が Windows PowerShell のクローンから通る | issue 117 と #120 の修正履歴から、実機検証はされたと推測。本監査では未実行 | 中 |
-| A6 | スクリーンショットの架空データに個人情報が無い | ゲートが 1 枚のみ目視。他 3 枚は同じシードから生成 | 低 |
-| A7 | 7 日セッションは MVP の利用規模で許容できる | ゲート Low 1。メンバー削除は D1 で毎回確認されるため失効する | 低 |
-| A8 | 単一運営者・小規模ワークスペースの利用 | requirements の MVP 範囲 (推測) | 低 |
+| R1-01 | 適合 | 候補 22b07c5 はコミットとして実在し、origin/main の先頭と一致する | E-COMMIT-EC32D00F568543BB, E-SUP-01 |
+| R1-02 | 適合 | リリースノート案の各機能・既知の不具合は、マージ済み PR 76 件または未解決 Issue に対応付く（PR #155 のサインアウト時の失効、PR #147 の OpenAPI、PR #114〜#131 の製品ページ等） | E-COMMIT-EC32D00F568543BB, E-PR-3B982A68DF32E254, E-PR-CDE052C393DBEB89, E-PR-1FCC4445C39C729B, E-SUP-04, E-SUP-05, E-SUP-07 |
+| R1-03 | 判定不能 | Release 未公開のため添付物の一覧・チェックサムが取得できない。`verify_artifacts` は `valid: true` だが、照合対象の添付物証拠が 0 件で（`matched: []`）、実体の確認にならない | E-SUP-16 |
+| R1-04 | 適合 | 候補コミットに対する CI 実行 48999456650（workflow CI、event push）が実在し、`conclusion: success`、ジョブ test・e2e とも success | E-CI_RUN-BD692F65564D8454, E-SUP-02 |
+| R2-01 | 適合 | `git rev-list` の 95 コミットと証拠のコミット 95 件が一致する（欠落 0、余剰 0）。うちマージコミット 2 件 | E-COMMIT-1A2353497D984C6D, E-COMMIT-EC32D00F568543BB, E-SUP-01 |
+| R2-02 | 不適合 | マージ済み PR 76 件のうち 74 件はリリースノート案の記載に対応付くが、PR #154（管理画面 Worker の Strict-Transport-Security）と PR #158（末尾スラッシュなし URL のセキュリティヘッダー）は対応する記載が無い（指摘 F-01） | E-PR-FA584832C80EF937, E-PR-2AEAD443566AD59D, E-SUP-05, E-SUP-15 |
+| R2-03 | 適合 | 変更ファイル 325 件の領域（src/app、src/admin、site、migrations、SPEC/api、config、README）は、リリースノート案の機能・導入手順の記載範囲に含まれる | E-COMMIT-EC32D00F568543BB, E-SUP-01, E-SUP-06 |
+| R2-04 | 判定不能 | 規程（docs/RELEASING.md）は必須添付物 4 種を定めるが、Release 未公開で添付物が存在しない。加えて監査・セキュリティゲートの記録と PDF は差し替え予定である | E-SUP-03, E-SUP-13 |
+| R3-01 | 適合 | ライセンス MIT、マイグレーション 0001〜0012、OpenAPI のパス 3 件、`SITE_APP_ORIGIN` がコード・設定に存在しないこと、wrangler.site.toml の route と zone_name、日次 Cron、既知の不具合 9 件がすべて OPEN であることを確認した。未解決 Issue の一覧も同じ 9 件である | E-COMMIT-EC32D00F568543BB, E-CI_RUN-BD692F65564D8454, E-SUP-06, E-SUP-07 |
+| R3-02 | 適合 | 版 01.01.00 は規程の初期値と一致し、package.json の version は規程どおり 1.1.0 である。日付 2026-12-13（JST）は候補コミットの日時（2026-12-13 01:45 +09:00）と矛盾しない。タグは未作成（ローカル・リモートとも 0 件） | E-COMMIT-EC32D00F568543BB, E-SUP-01, E-SUP-06 |
+| R3-03 | 判定不能 | 添付物が未公開で、名称・形式を実体と照合できない | E-SUP-03, E-SUP-16 |
+| R4-01 | 適合 | 比較基準は初期コミット 4ea7925。範囲内のコミットはすべて 01.01.00 の開発履歴で、Revert や cherry-pick の痕跡は無い。未解決の不具合は既知の不具合として次版へ送られている | E-COMMIT-1A2353497D984C6D, E-SUP-01, E-SUP-07 |
+| R4-02 | 適合 | 初回リリースであり、リリースノート案の記載はすべて比較基準 4ea7925 以降の差分範囲内の変更である | E-COMMIT-EC32D00F568543BB, E-SUP-05 |
+| R4-03 | 適合 | 取り消し・取り込み直しのコミットは無い。PR #130 は claude/issue-125 へマージされたが、そのマージコミット 475530b は main から到達可能で証拠に含まれる | E-COMMIT-2373EA9361566A86, E-PR-D1547069AC9024D9, E-SUP-01, E-SUP-04 |
+| R5-01 | 適合 | LICENSE は MIT License、package.json の license は MIT。README と製品ページも MIT と記載する | E-COMMIT-EC32D00F568543BB, E-SUP-06, E-SUP-09 |
+| R5-02 | 適合 | package-lock.json（lockfileVersion 3）の 243 件すべてに license がある。実行時依存は hono（MIT）の 1 件のみで、LGPL-3.0-or-later・MPL-2.0 等は開発時依存に限られ、リポジトリに同梱されない。サードパーティのコード・フォントのファイルは同梱されていない（Font Awesome と Google Fonts は外部 URL からの読み込み） | E-SUP-08, E-SUP-09 |
+| R5-03 | 適合 | フル監査のため、差分で追加された依存は全依存と同一であり、R5-02 と同じ確認で全件のライセンスが把握されている | E-SUP-08 |
+| R6-01 | 適合 | 公開済みの版が無いため、利用者に対する破壊的変更は存在しない。リリース前のコードから導入した運用者向けの注意（migration 0012 の先行適用、SITE_APP_ORIGIN の廃止）は記載されている | E-COMMIT-EC32D00F568543BB, E-PR-3B982A68DF32E254, E-SUP-06 |
+| R6-02 | 適合 | docs/RELEASING.md は刻みの意味規則と「The first release is 01.01.00」を定めており、初回リリースの 01.01.00 はこれと一致する | E-COMMIT-EC32D00F568543BB, E-SUP-13 |
+| R6-03 | 適合 | 影響範囲は、リリースノート案の既知の不具合・検証の範囲、code-review.md の範囲別の記録、user-test.md の PR #154・#155・#158 の結果、および候補の CI 成功で説明されている | E-CI_RUN-BD692F65564D8454, E-PR-FA584832C80EF937, E-PR-3B982A68DF32E254, E-PR-2AEAD443566AD59D, E-SUP-13 |
+| R7-01 | 適合 | 分類（Summary / Features / Installing and migrations / Known issues / Verification）は初回リリースの内容と一致する | E-COMMIT-EC32D00F568543BB, E-SUP-05 |
+| R7-02 | 適合 | 公開済みの版に対する破壊的変更は無い。リリース前のデプロイに必要な対応は「Installing and migrations」に明示されている | E-COMMIT-EC32D00F568543BB, E-SUP-06 |
+| R7-03 | 適合 | 新規導入時のマイグレーション 0001〜0012、リリース前のコードからの更新時の migration 0012、SITE_BASE_URL、wrangler.site.toml のゾーン変更が記載されている | E-COMMIT-EC32D00F568543BB, E-SUP-06 |
+| R8-01 | 適合 | docs/RELEASING.md（版の形式・タグ形式・必須添付物・記録・デプロイしないこと）と CLAUDE.md の開発フロー・リリース節が存在する | E-COMMIT-EC32D00F568543BB, E-SUP-13 |
+| R8-02 | 判定不能 | 規程は「監査とセキュリティゲートを候補コミットに対して実施し、その記録を docs/ に commit してからタグを作る」ことを求める。候補時点の audit.md・security-gate.md は e1fc728 を対象とした旧版で、PDF も旧版であり、承認記録のタグ作成は「not yet given」である。手続の完了を示す記録が候補時点では未完了（予定）のため、適合とも不適合とも確認できない。code-review.md と user-test.md は 1c2cefc までの範囲を記録している | E-COMMIT-EC32D00F568543BB, E-COMMIT-A5E288B312F5E25B, E-SUP-13, E-SUP-14 |
+| R8-03 | 判定不能 | gitleaks 8.30.1（`gitleaks git --redact --log-opts=<候補>`、リポジトリの .gitleaksignore を適用）は「90 commits scanned」「no leaks found」で、差分とリリースノート案から秘密情報は検出されなかった。添付物は未公開で内容を取得できないため、基準全体としては判定不能とした | E-SUP-10, E-SUP-03 |
+| R8-04 | 適合 | npm 11.19.1 の `npm audit --package-lock-only --json` は脆弱性 0 件（info・low・moderate・high・critical いずれも 0） | E-SUP-08, E-SUP-11 |
 
-## 5. 本番リスク分析
+## 4. 指摘事項一覧
 
-### 環境依存
-- Cloudflare Access のアプリとポリシー、`CF_ACCESS_TEAM_DOMAIN` / `CF_ACCESS_AUD` の値は本番側の設定で、本監査では不明。設定が欠けると管理画面は 500 で閉じる (fail closed)。
-- `APP_BASE_URL` (停止リンク用) と `SITE_BASE_URL` は本番で必須。欠けるとエラーページになる。設定ミスは公開直後に顕在化する。
-- 静的サイトの `_headers` は出力ルート直下のみ有効 (README)。パス配下化後に本番のヘッダーが実際に付くかは未検証。
-- Windows と Linux の差 (#120 で既に発生)。他の npm スクリプトに同種の差が残る可能性 (推測)。
+| 指摘ID | 重大度 | 基準ID | 事実 | 証拠ID | 是正の方向性 |
+|---|---|---|---|---|---|
+| F-01 | Minor | R2-02 | 3 つの Worker がセキュリティ応答ヘッダーを送り、そのうち管理画面 Worker（PR #154）と静的サイト（site/_headers、PR #158）は `Strict-Transport-Security: max-age=31536000` を返す。リリースノート案にはこの挙動の記載が無い（Verification 節で「デプロイ先の応答ヘッダーは未確認」とあるのみ）。README は静的サイトについてのみ HSTS に触れている | E-PR-FA584832C80EF937, E-PR-2AEAD443566AD59D, E-SUP-05, E-SUP-15 | リリースノート案の Features または Installing 節に、各 Worker がセキュリティ応答ヘッダー（HSTS は max-age 1 年、includeSubDomains なし）を送ることを 1 行加える。docs のみの変更で、今すぐ是正できる |
 
-### データ依存
-- D1 マイグレーション (`migrations/`) は初回適用のみを想定。本番 D1 への適用順と空 DB からの再現は本監査で実行していない (不明)。
-- 店舗・連絡先の個人情報は D1 に保存される。保持・削除運用の手順は ENV/PRODUCTION.md (gitignore、本 worktree に無い) にあるはずだが不明。
+### 4.1 助言（検証結論の算定に影響しない）
 
-### スケール時
-- 7 日間有効のステートレスセッションは、利用者が増えても失効できない (ゲート Low 1)。
-- 一覧は件数上限で切り詰めて通知する設計 (#85)。上限を超える規模での性能は未検証。
-- Cron の日次ジョブは単純な全件走査かどうか不明。ワークスペース増加時の実行時間は未検証 (推測: 小規模では問題ない)。
-- Gemini / Jev は BYOK で利用者負担。レート制限時は失敗を明示する (フォールバックなし)。
+| 助言ID | 関連基準 | 内容 | 証拠ID |
+|---|---|---|---|
+| A-01 | R8-02 | code-review.md は、6120359..1c2cefc の範囲について code-review スキルを実行せず、PR #158 のレビューとセキュリティレビューで代えたと記録している。開発フローは code-review を audit の前に置くため、approvals.md の「Deviations from the development rules」にもこの扱いを記載することを勧める | E-SUP-13, E-PR-2AEAD443566AD59D |
+| A-02 | R8-04 | Dependabot alerts がこのリポジトリで無効である（API が 403 で "Dependabot alerts are disabled" を返す）。公開後の既知脆弱性の把握のため、有効化を検討することを勧める | E-SUP-12 |
+| A-03 | R5-02 | 製品ページとアプリは Font Awesome（cdnjs）と Google Fonts を外部 URL から読み込む。同梱ではないため配布条件上の問題は無いが、README に利用している外部資源の一覧を置くと利用者が把握しやすい | E-SUP-09 |
+| A-04 | R3-02 | リリースノート案の日付は 2026-12-13（JST）である。Release を別の日に公開する場合は日付を合わせて更新することを勧める | E-SUP-06 |
 
-### 未検証
-- 本番ドメインへの `curl` によるヘッダー確認。
-- CD (Release トリガーのデプロイ) の権限。リポジトリに無い。
-- 本監査での Playwright E2E。
-- 本番の Cloudflare Web Analytics 動作。
+## 5. 判定不能事項一覧
 
-## 6. 生成コードの責任分界
-
-### AI が主体的に決めた箇所
-- 静的サイトのビルド方式 (`scripts/build-site.mjs`、`SITE_OUT_STALE` による停止)。
-- 製品ページの文面構成の具体 (ただし画面文言は CLAUDE.md の AI_POLICY 上 Gemini 担当。Claude 起因の文面が残っていないかは不明)。
-- html-validate による QC01 検証と、マニュアルのラベルと `en.json` の一致テスト。
-- ログのマスキング方式、`failureCodeOf` によるエラーコード化 (一部で未適用、ゲート Low 2)。
-
-### 人間が指示した箇所
-- issue 111 から 127 の範囲と分割 (環境構築、実装、デバッグ、デザインの分離)。
-- 規約・プライバシー・運営者ページの撤去とサインイン撤去 (issue 125)。
-- `/shop-prospect-diagnosis/` 配下配信 (issue 125)。
-- アプリのフッターを Home と Manual のみにする (issue 126)。
-- LP モックの作成と、モックに合わせた作り直し (issue 118、119、127)。
-- Windows での導入・デプロイ手順 (issue 117、120)。
-
-### 曖昧な箇所
-- requirements 11.1 は静的サイトの配信物を「LP・利用規約・プライバシーポリシー・運営者情報・マニュアル」としているが、#129 で法務ページを撤去した。仕様の正本が実装と食い違う。どちらが意図かは issue 125 から撤去が意図と推測するが、正本の更新有無は不明。
-- AI 利用ページ (`/ai/`) は残っており、README の記載と整合しているが、規約ページ撤去後のデータ利用説明の置き場の方針は不明。
-- 7 日セッションは人間の指示か AI の既定値かは不明。
-
-## 7. 作りすぎ検査
-
-- 静的サイトに 3 つの ビルド・検証スクリプト (build-site、test:site、screenshot) があるが、いずれも issue に対応しており、範囲内と判断する。
-- 製品ページ用スクリーンショットスクリプトは、公開 1 ページのためにシード SQL と撮影ツールを持つ。保守対象が増えるが、再現可能性という issue 124 の要件に基づく。やや重い (推測)。
-- #114 から #116 で作った規約・プライバシー・運営者ページ (数千行規模、#115 は +1081 行) は、#129 で撤去された (864 行削除)。結果として一度作った機能を捨てており、issue の分割と先行確認が不足していた (手戻り)。
-- アプリ側は 1857 テスト、79 ファイルで MVP としては厚いが、不要とは言えない。TDD 厳守 (CLAUDE.md) の結果と判断する。
-- 公開 API は作っていない。「API 一覧」の記載は未実装と明示されており、過剰ではない。
-- 結論: 機能面の作りすぎは小。手戻りによる工数の無駄が主な指摘。
-
-## 8. 不確実性一覧
-
-| # | 内容 | 状態 |
+| 基準ID | 理由 | 不足していた証拠種別 |
 |---|---|---|
-| U1 | 本番の Cloudflare Access 適用状況 | 不明 |
-| U2 | 本番シークレットの設定状況と Observability トークンの権限 | 不明 |
-| U3 | 本番ドメインでの応答ヘッダー (パス配下化後の `_headers`) | 未検証 |
-| U4 | requirements.md 11.1 と実装 (法務ページ撤去) の差。11.1 は 310 行目に残存 | 事実。更新要否は不明 |
-| U5 | Playwright E2E の最新結果 | 本監査では未実行。CI 結果は未確認 |
-| U6 | README 手順の Windows 実機での再現 | 不明 (推測: 確認済み) |
-| U7 | 初回本番マイグレーションの再現性 | 不明 |
-| U8 | `ENV/PRODUCTION.md` の内容 (gitignore のため参照不可) | 不明 |
-| U9 | lint の 96 warning の内訳が品質に与える影響 | 不明 (スタイルのみとゲートは記載) |
-| U10 | `docs/RELEASING.md` の必須アセットのうち、リリースノート、コードレビュー結果、1 ページ PDF の有無 | 本 worktree では audit.md と security-gate.md のみ確認。他は不明 |
+| R1-03 | 証拠取得不能（GitHub Release 未公開のため添付物が存在しない。`collection.missing` の attachments: not_published） | 添付物 |
+| R2-04 | 証拠取得不能（添付物が未公開。監査・セキュリティゲートの記録と PDF は差し替え予定） | 添付物 |
+| R3-03 | 証拠取得不能（添付物が未公開） | 添付物 |
+| R8-02 | 規程が要求する手続の実施記録が候補時点で未完了（本監査・セキュリティゲートの記録、PDF、approvals.md の検証表の差し替えが予定段階） | リリース規程が求める記録 |
+| R8-03 | 証拠取得不能（添付物の内容が未公開。差分とリリースノート案は検出 0 件） | 添付物 |
 
-## 9. 反証モード (失敗原因 上位 3)
+縮退モードに起因する判定不能は無い（実行モードはフル）。
 
-「このリリースは安全に動く」を反証する観点で、起こりうる失敗を可能性と影響で順位付けする。
+## 6. 証拠一覧
 
-1. 本番設定の不備による公開直後の障害 (最有力)。`SITE_BASE_URL` / `APP_BASE_URL` / Access / シークレットの設定漏れ、パス配下化後の `_headers` 不適用。コードとテストは本番設定を検証できず、設定の再現手順が README 頼みで、ENV 文書はリポジトリ外。管理画面は fail closed のため漏えいではなく停止として現れる。
-2. セッション失効不可による権限残存。コピーされたクッキーは最長 7 日有効 (ゲート Low 1)。メンバー削除は有効だが、ログアウト後の盗用セッションは止められない。影響は限定的だが、個人情報を扱う製品として顕在化したときの説明が難しい。
-3. 仕様正本と実装の乖離による誤運用。requirements.md が法務ページを配信すると書いたまま。運営者が規約・プライバシーが存在すると誤解する、または後続 issue が古い仕様に基づいて法務ページを再作成する恐れ。加えて、画面文言は Gemini 担当というポリシーのため、文面の出所確認が漏れる可能性 (推測)。
+収集スクリプトの証拠（`scripts/collect_evidence --from-git --mode auto`、schema_version 1）: commit 95 件、pr 76 件、ci_run 1 件。主に参照したものを示す。
 
-次点: サインイン失敗ログにランタイムのエラー文が入る (ゲート Low 2) こと、CI アクションのタグ固定 (Low 3)。
+| 証拠ID | 種別 | 参照 |
+|---|---|---|
+| E-COMMIT-EC32D00F568543BB | commit | 22b07c528c2ed51a5ed88a3f2634eb707445f6f3（リリース候補） |
+| E-COMMIT-1A2353497D984C6D | commit | 4ea7925d280df3411586ce2d98681d85ff3681e0（比較基準・初期コミット） |
+| E-COMMIT-22AFB827F1F5CE0F | commit | 1c2cefc39a004d52dc8bf8ce1b69282995ff95fd |
+| E-COMMIT-A5E288B312F5E25B | commit | e1fc728ca8f9f102677317fc77826a7fecf809ce（旧監査の対象） |
+| E-COMMIT-2373EA9361566A86 | commit | 475530b7b4d7a888e340ca58c3b0e663a98efc61（PR #130 のマージ） |
+| E-PR-FA584832C80EF937 | pr | #154 |
+| E-PR-3B982A68DF32E254 | pr | #155 |
+| E-PR-2AEAD443566AD59D | pr | #158 |
+| E-PR-CDE052C393DBEB89 | pr | #147 |
+| E-PR-1FCC4445C39C729B | pr | #129 |
+| E-PR-D1547069AC9024D9 | pr | #130 |
+| E-CI_RUN-BD692F65564D8454 | ci_run | run 48999456650（head 22b07c5、workflow 448468967） |
 
-## ロバストネススコア: 8 / 10
+補助証拠（Phase 2 で読み取り専用のコマンドにより収集。ファイルは監査作業記録 `audit-evidence/` に保存）:
 
-| 減点 | 内容 |
-|---|---|
-| -1 | 本番設定 (Access、シークレット、ヘッダー) が未検証で、障害の最有力要因がコード外にある |
-| -0.5 | ゲート Low 3 件 (セッション失効不可、ログに自由文、アクション未固定) が未修正 |
-| -0.5 | requirements.md 11.1 が実装 (法務ページ撤去) と食い違い、正本が未更新 |
+| 証拠ID | 種別 | 参照 |
+|---|---|---|
+| E-SUP-01 | git 履歴の確認 | `git-checks.txt`（候補の実在、コミット数 95、初期コミット以降 94、マージ 2、Revert・cherry-pick 0、タグ 0、証拠との照合で欠落 0・余剰 0） |
+| E-SUP-02 | CI 実行の結論 | `ci-run-48999456650.json`（status completed、conclusion success、ジョブ test・e2e とも success） |
+| E-SUP-03 | Release 一覧 | `gh-releases.json`（空、公開済み Release 0 件） |
+| E-SUP-04 | マージ済み PR 一覧 | `merged-prs.json`（76 件、番号・ベースブランチ・マージコミット） |
+| E-SUP-05 | PR とリリースノート案の対応表 | `pr-to-notes-map.txt`（76 件中 74 件対応、未対応 #154・#158） |
+| E-SUP-06 | リリースノート案の主張の照合 | `notes-claims.txt`（LICENSE、package.json、migrations、OpenAPI のパス、SITE_APP_ORIGIN、wrangler.site.toml、Cron、migration 0012） |
+| E-SUP-07 | Issue の状態 | `known-issues.txt`（#136〜#156 の 9 件すべて OPEN）、`open-issues.txt`（未解決 Issue は同じ 9 件） |
+| E-SUP-08 | 依存関係一覧とライセンス | `package-lock.22b07c5.json`、`licenses.txt`（243 件、license 欠落 0、実行時依存は hono MIT のみ） |
+| E-SUP-09 | 第三者資源 | `third-party.txt`、`third-party-notice.txt`（同梱ファイル 0、外部 URL 読み込みのみ） |
+| E-SUP-10 | 秘密情報の走査 | `gitleaks-version.txt`（8.30.1）、`gitleaks-history.log`、`gitleaks-history.json`（90 commits scanned、no leaks found、終了コード 0） |
+| E-SUP-11 | 脆弱性情報 | `npm-version.txt`（11.19.1）、`npm-audit.json`（`--package-lock-only --json`、total 0、終了コード 0） |
+| E-SUP-12 | Dependabot alerts | `dependabot-open.txt`（HTTP 403、Dependabot alerts are disabled） |
+| E-SUP-13 | リリース規程と記録 | `release-records.txt`、`record-hashes.txt`（docs/RELEASING.md、CLAUDE.md、docs/releases/01.01.00/ 配下 7 ファイルの候補時点の sha256） |
+| E-SUP-14 | 候補直前との差分 | `candidate-delta.txt`（1c2cefc..22b07c5 は 1 コミット、docs/releases/01.01.00/ の 3 ファイルのみ） |
+| E-SUP-15 | セキュリティ応答ヘッダーの記載 | `hsts-disclosure.txt`（site/_headers、src/admin/index.ts、src/app/index.tsx の該当行と、README・リリースノート案での記載の有無） |
+| E-SUP-16 | 添付物の検証 | `verify_artifacts.json`（スキーマ valid）、`verify_artifacts_dir.json`（`--artifacts-dir docs/releases/01.01.00`、matched 0・unmatched 0） |
 
-減点なしの根拠: typecheck エラー 0、1857 テスト全通過、依存の脆弱性 0、セキュリティゲート PASS (Critical から Medium は 0)、BYOK と no-fallback の規則が実装で守られている。なお本監査は E2E と本番確認を実施していないため、スコアは上限が付く (推測)。
+## 7. 定型記載
+
+本報告書は、ソフトウェアリリースを対象とするシステム監査の方法論に基づく検証であり、公認会計士法上の監査証明業務（財務書類の監査又は証明）には該当しない。
+
+本報告書の検証結論はリリース可否の判断材料であり、公開の実行判断は利用者が行う。本スキルは読み取り専用で動作し、公開操作を行わない。
+
+## 8. 反証確認
+
+本節は、本報告書の公開用写しを作る際に、別の確認者が各指摘・判定と証拠を git・gh・コードで照合した結果である。本文の判定と検証結論（条件付合格）は変更していない。証拠ファイルは監査作業記録（リポジトリ外）にあり、公開物には含まれない。
+
+照合して一致したもの:
+
+- 候補 22b07c5 は、照合時点でもローカル main・origin/main・GitHub 上の main（`git ls-remote`）と一致した。セキュリティゲートも同じ候補を対象としている。1c2cefc からの差分は docs/releases/01.01.00/ の 3 ファイルだけである。
+- コミット 95 件（マージ 2 件、初期コミット以降 94 件）、マージ済み PR 76 件、CI 実行 48999456650（head 22b07c5、conclusion success、ジョブ test・e2e とも success）、未解決 Issue 9 件（#136〜#156。リリースノート案の既知の不具合と同じ 9 件）、Release 0 件、タグ 0 件、変更ファイル 325 件、ライセンス情報（243 件、欠落 0）、npm audit 0 件は、証拠と gh・git の再取得で一致した。
+- 添付予定 7 ファイルの SHA-256（record-hashes.txt）は、候補コミットの blob から再計算した値と一致した。
+- PR #130 のマージコミット 475530b は main から到達可能である。
+- A-02（Dependabot alerts 無効）は、`vulnerability-alerts` API が 404 を返すことでも確認した。なお GitHub の secret scanning と push protection は有効で、secret scanning のアラートは 0 件だった（判定には用いていない）。
+
+誤りまたは証拠の不足:
+
+- F-01 の「是正の方向性」にある「HSTS は max-age 1 年、includeSubDomains なし」は、3 つの Worker すべてには当てはまらない。管理画面 Worker と静的サイトは `max-age=31536000`（includeSubDomains なし）だが、App Worker は hono 5.0.1 の secureHeaders の既定値 `max-age=15552000; includeSubDomains` を送る（`src/app/index.tsx` は strictTransportSecurity を指定していない。セキュリティゲートの工程 E の実測でも同じ値）。リリースノート案に追記する場合は、Worker ごとの値を区別して書く必要がある。F-01 の事実認定（記載がないこと）と重大度は変わらない。
+- R8-03 と E-SUP-10 は gitleaks の「90 commits scanned」を引用しているが、`git rev-list` の 95 件（マージを除くと 93 件）と一致しない理由に触れていない。走査対象から漏れたコミットがないことは、この数字だけでは示されない（全 ref・ツリーの走査でも検出 0 件であることはセキュリティゲート側の証拠にある）。
+- R1-02・R2-02 の PR とリリースノート案の対応（E-SUP-05）は、監査者が PR の題名から行った判断であり、機械的な照合ではない。静的サイトのセキュリティヘッダーは PR #141 でも変更されているが、対応表では「公開前の不具合修正（吸収）」に分類されている。

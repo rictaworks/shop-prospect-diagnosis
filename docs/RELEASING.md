@@ -23,7 +23,7 @@ Each GitHub release attaches:
 
 1. Release notes (changes, migrations, known issues).
 2. The code-review result for the released diff.
-3. The audit and security-gate result for the released commit.
+3. The audit and security-gate result for the audited release candidate commit.
 4. The one-page report (PDF) summarizing code-review to release.
 
 ## Verification and approval records

@@ -76,3 +76,17 @@ The code-review skill was not run for this range. The rows below come from the p
 | The E2E helper does not assert Permissions-Policy or Cross-Origin-Opener-Policy on responses | Not changed (non-blocking). A unit test checks that the two rules are identical and that Permissions-Policy is present; no automated test checks Cross-Origin-Opener-Policy. The user test of 2026-12-13 checked all seven headers on the responses of a local server |
 
 Noted in the pull request and not tracked as issues: `/shop%2Dprospect%2Ddiagnosis` (percent-encoded hyphens) still returns 307 without the headers, and it has not been checked whether the production route sends the slash-less URL with a query string to this Worker.
+
+### Range 6120359..22b07c5 (code-review skill)
+
+Run on 2026-12-13 at medium effort, after PR #158 was merged. No important bug found. The range was reviewed by reading only.
+
+| Finding | Result |
+|---|---|
+| In production the slash-less product URL with a query string may not reach the static site Worker, because the route pattern is exact (pre-existing, not verified) | Not changed. To be checked after the static site is deployed |
+| approvals.md listed fewer pull requests than had changed after e1fc728 | Fixed: the audit and security gate were run again |
+| The one-page report described an earlier candidate | Regenerated |
+| docs/RELEASING.md required results "for the released commit" while the tag rule allows later commits under docs/ | Fixed |
+| The feature list in the release notes mixed unrelated topics | Fixed |
+| Squash merges on GitHub are authored with an address other than the project contact address | Not changed. History is not rewritten without the owner's decision |
+| No automated test checks Cross-Origin-Opener-Policy | Not changed (recorded above) |

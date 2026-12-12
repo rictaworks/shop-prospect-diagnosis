@@ -8,9 +8,11 @@ This is the first release of shop-prospect-diagnosis, a tool that supports diagn
 - Google sign-in, workspaces, Owner and Sales rep roles, and invitation links protected by Turnstile.
 - Owner settings include service definition (saving it diagnoses leads again and voids unsent drafts), sender profile (required for the email channel), custom banned phrases, member list and member removal.
 - Sales reps can register a store from its website URL or Google Maps URL, record an observation checklist, and receive an eligibility and diagnosis result. A store on the stop list, or one already locked by an active lead, cannot be registered.
-- Each lead shows the available contact channels (email, contact form, Instagram DM, phone or visit) with reasons; eligibility is shown rule by rule. The lead list includes filters for state, primary issue, due date, and store name.
+- Lead management: each lead shows available contact channels (email, contact form, Instagram DM, phone or visit) with reasons; eligibility is shown rule by rule. The lead list includes filters for state, primary issue, due date, and store name.
 - Daily automatic jobs handle notices, moving inactive leads to Dormant, and releasing duplicate locks.
-- Message drafts can be written by hand or generated with Gemini using the user's own key. Drafts must be checked before being marked ready. The application does not send messages; sends made outside the application are recorded by hand. Functionality includes meeting briefs and talking points, recording a phone or visit contact, closing a lead as lost, starting re-engagement, and lead history.
+- Message drafting: drafts can be written by hand or generated with Gemini using the user's own key. Drafts must be checked before being marked ready. The application does not send messages; sends made outside the application are recorded by hand.
+- Recording contacts, meetings and outcomes: functionality includes meeting briefs, talking points, phone or visit contacts, closing a lead as lost, starting re-engagement, and lead history.
+- Dashboard with notifications, follow-ups, and meeting scheduling and recording.
 - Store replies are classified with Jev using the user's own key or by hand. Stop-contact handling is included, featuring a public page where a store owner can stop contact.
 - Signing out ends the session on the server, so a copy of the old session cookie is refused afterwards.
 - Weekly reports: the Rep confirms them, the Owner sees confirmed ones only; a Rep can ask Gemini for a text summary with their own key. Measurement events are recorded in the operator database (D1) and feed the weekly report. They hold no names, addresses, phone numbers or reply text, and are linked to a lead by its internal id.
@@ -18,7 +20,7 @@ This is the first release of shop-prospect-diagnosis, a tool that supports diagn
 - A developer console Worker provides stop-list audit and incident lookup.
 - Three JSON endpoints used by the application pages are described in SPEC/api/openapi.yaml. There is no public token-based API.
 - The product page and manual are served under the path /shop-prospect-diagnosis/.
-- Dashboard with notifications, follow-ups, and meeting scheduling and recording.
+- Security headers: all three Workers (application, admin, static site) send security response headers, including Strict-Transport-Security. The application Worker sends max-age=15552000 with includeSubDomains. The admin Worker and the static site send max-age=31536000 without includeSubDomains.
 
 ## Installing and migrations
 - A new installation applies all D1 migrations, 0001 to 0012, using the command provided in README.md. A deployment made from pre-release code must apply migration 0012 before deploying the new application Worker.
@@ -35,7 +37,7 @@ The following issues are all minor or occur only in unusual situations, and they
 - #145: In the lead history, "Reply recorded" can be listed above its classification when the two are saved across a change of second.
 - #150: The weekly report returns a server error instead of a bad request for a date that does not exist typed into the address bar.
 - #152: The API description marks the X-Gemini-Model header optional but does not say that leaving it out makes the Gemini steps report an unsupported model, and a test that checks the API description may miss some JSON endpoints.
-- #156: signing in again without signing out does not revoke the previous session cookie, which stays valid until it expires (up to 7 days).
+- #156: Signing in again without signing out does not revoke the previous session cookie, which stays valid until it expires (up to 7 days).
 
 ## Verification
 - The user test was run on a local development environment. Steps requiring real Gemini or Jev keys were not run.
