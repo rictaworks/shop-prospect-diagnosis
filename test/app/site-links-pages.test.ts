@@ -22,38 +22,59 @@ function captureLogs(): string[] {
   return lines;
 }
 
+// The href values of the site-pages nav inside the footer (page footer or stop page footer), in document order.
+function footerLinks(html: string): string[] {
+  const footer = html.match(/<footer class="(?:page-footer|footer)">[\s\S]*?<\/footer>/);
+  if (footer === null) return [];
+  const nav = footer[0].match(/<nav aria-label="Site pages"[^>]*>[\s\S]*?<\/nav>/);
+  if (nav === null) return [];
+  return [...nav[0].matchAll(/href="([^"]+)"/g)].map((match) => match[1] as string);
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 const SITE = SITE_BASE_URL;
+const PRODUCT = 'https://rictaworks.jp/shop-prospect-diagnosis';
 
 describe('footer link to the static site (app pages)', () => {
-  it('development: a signed-in page links to the default local site address', async () => {
+  it('development: a signed-in page links to the default local product page and manual', async () => {
     const res = await request('/workspaces', envWithoutSite({ APP_ENV: 'development' }));
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain('<footer class="page-footer">');
-    expect(html).toContain('href="http://localhost:8790/"');
-    expect(html).toContain('href="http://localhost:8790/terms/"');
-    expect(html).toContain('href="http://localhost:8790/privacy/"');
-    expect(html).toContain('href="http://localhost:8790/operator/"');
+    expect(footerLinks(html)).toEqual(['http://localhost:8790/shop-prospect-diagnosis/', 'http://localhost:8790/shop-prospect-diagnosis/manual/']);
+    expect(html).not.toContain('/terms/');
+    expect(html).not.toContain('/privacy/');
+    expect(html).not.toContain('/operator/');
   });
 
   it('development: SITE_BASE_URL overrides the default', async () => {
     const res = await request('/workspaces', testEnv(createTestDb(), { APP_ENV: 'development', SITE_BASE_URL: SITE }));
-    expect(await res.text()).toContain(`href="${SITE}/"`);
+    expect(footerLinks(await res.text())).toEqual([`${SITE}/`, `${SITE}/manual/`]);
   });
 
-  it('production: the login page links to SITE_BASE_URL', async () => {
-    const res = await request('/login', testEnv(createTestDb()));
+  it('production: the login page links to the product page and the manual only', async () => {
+    const res = await request('/login', testEnv(createTestDb(), { SITE_BASE_URL: PRODUCT }));
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain('<footer class="page-footer">');
-    expect(html).toContain(`href="${SITE}/"`);
-    const hrefs = ['/', '/terms/', '/privacy/', '/operator/'].map((path) => html.indexOf(`href="${SITE}${path}"`));
-    expect(hrefs.every((index) => index >= 0)).toBe(true);
-    expect([...hrefs].sort((a, b) => a - b)).toEqual(hrefs);
+    expect(footerLinks(html)).toEqual([`${PRODUCT}/`, `${PRODUCT}/manual/`]);
+    expect(html).not.toContain('/terms/');
+    expect(html).not.toContain('/privacy/');
+    expect(html).not.toContain('/operator/');
+  });
+
+  it('production: a trailing slash on SITE_BASE_URL does not produce a double slash', async () => {
+    const res = await request('/login', testEnv(createTestDb(), { SITE_BASE_URL: `${PRODUCT}/` }));
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).not.toContain('shop-prospect-diagnosis//');
+    expect(footerLinks(html)).toEqual([`${PRODUCT}/`, `${PRODUCT}/manual/`]);
+  });
+
+  it('production: a bare origin SITE_BASE_URL links to the origin root', async () => {
+    const res = await request('/login', testEnv(createTestDb(), { SITE_BASE_URL: SITE }));
+    expect(footerLinks(await res.text())).toEqual([`${SITE}/`, `${SITE}/manual/`]);
   });
 
   it('production: a missing SITE_BASE_URL is an explicit 500 with its code and no footer', async () => {
@@ -64,9 +85,16 @@ describe('footer link to the static site (app pages)', () => {
     expect(lines.join('\n')).toContain('SITE_BASE_URL_MISSING');
   });
 
-  it('production: an invalid SITE_BASE_URL is an explicit 500', async () => {
+  it('production: an http SITE_BASE_URL is an explicit 500', async () => {
     const lines = captureLogs();
-    const res = await request('/login', testEnv(createTestDb(), { SITE_BASE_URL: 'http://site.example.test' }));
+    const res = await request('/login', testEnv(createTestDb(), { SITE_BASE_URL: 'http://rictaworks.jp/shop-prospect-diagnosis' }));
+    expect(res.status).toBe(500);
+    expect(lines.join('\n')).toContain('SITE_BASE_URL_INVALID');
+  });
+
+  it('production: a SITE_BASE_URL with a query is an explicit 500 (no fallback)', async () => {
+    const lines = captureLogs();
+    const res = await request('/login', testEnv(createTestDb(), { SITE_BASE_URL: `${PRODUCT}?x=1` }));
     expect(res.status).toBe(500);
     expect(lines.join('\n')).toContain('SITE_BASE_URL_INVALID');
   });
@@ -79,11 +107,12 @@ describe('footer link to the static site (app pages)', () => {
 });
 
 describe('footer link to the static site (stop page)', () => {
-  it('production: the stop page footer links to SITE_BASE_URL', async () => {
-    const res = await request('/opt-out?token=x', testEnv(createTestDb()));
+  it('production: the stop page footer links to the product page and the manual only', async () => {
+    const res = await request('/opt-out?token=x', testEnv(createTestDb(), { SITE_BASE_URL: PRODUCT }));
     expect(res.status).toBe(200);
     const html = await res.text();
-    for (const path of ['/', '/terms/', '/privacy/', '/operator/']) expect(html).toContain(`href="${SITE}${path}"`);
+    expect(footerLinks(html)).toEqual([`${PRODUCT}/`, `${PRODUCT}/manual/`]);
+    expect(html).not.toContain('/terms/');
   });
 
   it('production: the stop page fails explicitly without SITE_BASE_URL', async () => {
