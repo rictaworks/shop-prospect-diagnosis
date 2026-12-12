@@ -30,6 +30,7 @@ const STOP_ROWS: readonly StopAuditRow[] = [
 ];
 
 const DEV_ENV = { APP_ENV: 'development', DB: fakeDb(STOP_ROWS) };
+const PROD_ENV = { APP_ENV: 'production', CF_ACCESS_TEAM_DOMAIN: TEAM, CF_ACCESS_AUD: AUD, DB: fakeDb(STOP_ROWS) };
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -217,8 +218,6 @@ describe('admin routes in development', () => {
 });
 
 describe('admin routes in production', () => {
-  const PROD_ENV = { APP_ENV: 'production', CF_ACCESS_TEAM_DOMAIN: TEAM, CF_ACCESS_AUD: AUD, DB: fakeDb(STOP_ROWS) };
-
   it('rejects a request without the Access assertion with 401 and never reaches the data', async () => {
     const app = createAdminApp();
     const res = await app.request('/stops', {}, PROD_ENV);
@@ -260,5 +259,26 @@ describe('admin routes in production', () => {
       { APP_ENV: 'Development', CF_ACCESS_TEAM_DOMAIN: TEAM, CF_ACCESS_AUD: AUD, DB: fakeDb(STOP_ROWS) },
     );
     expect(res.status).toBe(401);
+  });
+});
+
+describe('admin Strict-Transport-Security', () => {
+  // The admin Worker is served under the operator's domain, so the header must not cover subdomains.
+  const UNCONFIGURED_ENV = { APP_ENV: 'production', DB: fakeDb(STOP_ROWS) };
+  const MALFORMED = { headers: { 'Cf-Access-Jwt-Assertion': 'not-a-jwt' } };
+
+  it.each([
+    { status: 200, path: '/stops', init: {}, env: DEV_ENV },
+    { status: 400, path: '/incidents?requestId=../../etc', init: {}, env: DEV_ENV },
+    { status: 401, path: '/stops', init: {}, env: PROD_ENV },
+    { status: 403, path: '/stops', init: MALFORMED, env: PROD_ENV },
+    { status: 404, path: '/nope', init: {}, env: DEV_ENV },
+    { status: 405, path: '/stops', init: { method: 'POST' }, env: DEV_ENV },
+    { status: 500, path: '/stops', init: {}, env: UNCONFIGURED_ENV },
+    { status: 503, path: '/incidents', init: {}, env: DEV_ENV },
+  ])('is sent on a $status response', async ({ status, path, init, env }) => {
+    const res = await createAdminApp().request(path, init, env);
+    expect(res.status).toBe(status);
+    expect(res.headers.get('Strict-Transport-Security')).toBe('max-age=31536000');
   });
 });

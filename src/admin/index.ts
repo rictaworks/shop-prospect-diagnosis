@@ -22,6 +22,8 @@ export function createAdminApp(options: AdminAppOptions = {}): Hono<AdminContext
     c.header('X-Request-Id', requestId);
     c.header('Cache-Control', 'no-store');
     c.header('X-Robots-Tag', 'noindex, nofollow');
+    // No includeSubDomains: this Worker is served under the operator's domain, whose other hosts are not ours to bind.
+    c.header('Strict-Transport-Security', 'max-age=31536000');
     c.header('Content-Security-Policy', "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
     c.header('X-Content-Type-Options', 'nosniff');
     c.header('X-Frame-Options', 'DENY');
