@@ -2,7 +2,7 @@
 
 Reverse-engineered from the code listed under Sources. The notation is a Mermaid flowchart: rectangles are external entities, rounded boxes are processes, cylinders are data stores. Only flows that exist in the code are drawn.
 
-- Two Workers share one D1 database: the App Worker (Owner, Rep, store owner) and the admin Worker (developer, read-only). A third Worker serves the static public site (Workers Static Assets, no script, no D1); the App Worker only links to it through `SITE_BASE_URL` and exchanges no data with it.
+- Two Workers share one D1 database: the App Worker (Owner, Rep, store owner) and the admin Worker (developer, read-only). A third Worker serves the static public site (Workers Static Assets, no script, no D1); the App Worker only links to it (product page and manual) through `SITE_BASE_URL`, the product page URL, and exchanges no data with it.
 - AI keys (Gemini, Jev) never reach the database. The browser holds them in `localStorage` and sends one key per call in a request header; the Worker uses it for that call only (requirements 11.3).
 - The app never sends a message to a store. The Rep sends it from their own account and records it afterwards.
 - A reply body is sent to Jev for one classification and is not stored (no reply-body column exists, see [er.md](er.md)).

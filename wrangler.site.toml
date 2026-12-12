@@ -1,18 +1,24 @@
-# Static site Worker (Workers Static Assets only; no script, no bindings): the public pages
-# (top, terms, privacy, operator and AI use pages; the manual page is added by issue #113).
-# Local: `npm run dev:site` -> http://localhost:8790 (the app's default SITE_BASE_URL in development).
+# Static site Worker (Workers Static Assets only; no script, no bindings): the product page of the project and its
+# sub pages (manual/, ai/), served at https://rictaworks.jp/shop-prospect-diagnosis/.
+# Local: `npm run dev:site` -> http://localhost:8790/shop-prospect-diagnosis/
 name = "shop-prospect-diagnosis-site"
 compatibility_date = "2026-12-10"
-# Served only through its custom domain (<site subdomain>.rictaworks.jp, attached in the dashboard; see ENV/PRODUCTION.md).
-# The *.workers.dev address would expose the backend domain.
+# Served only through the route below. The *.workers.dev address would expose the backend domain.
 workers_dev = false
+# Only paths under /shop-prospect-diagnosis/ on rictaworks.jp reach this Worker; the rest of the zone is served by the
+# main site. The pages are built into <dir>/shop-prospect-diagnosis/ to match (scripts/build-site.mjs).
+# The second entry sends the slash-less URL here too (it redirects to the slash form).
+routes = [
+  { pattern = "rictaworks.jp/shop-prospect-diagnosis/*", zone_name = "rictaworks.jp" },
+  { pattern = "rictaworks.jp/shop-prospect-diagnosis", zone_name = "rictaworks.jp" },
+]
 
 [assets]
-# Written only by `npm run deploy:site` (production build with SITE_APP_ORIGIN, scripts/build-site.mjs).
-# Dev, E2E and the build check pass `--assets <dir>` instead, so a dev build can never be deployed by mistake;
-# without a production build `wrangler deploy` fails because this directory does not exist.
+# Written only by `npm run deploy:site` (scripts/build-site.mjs). Dev, E2E and the build check pass `--assets <dir>`
+# instead, so a dev build can never be deployed by mistake; without a production build `wrangler deploy` fails because
+# this directory does not exist.
 directory = "./dist/site-public"
-# Unknown paths get site/404.html with status 404.
+# Unknown paths under the base get shop-prospect-diagnosis/404.html with status 404.
 not_found_handling = "404-page"
 # /page serves page.html or page/index.html; /index.html redirects to /.
 html_handling = "auto-trailing-slash"

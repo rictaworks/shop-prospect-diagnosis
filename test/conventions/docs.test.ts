@@ -154,8 +154,8 @@ describe('README lists every static site page', () => {
     expect(section).not.toContain('added by a later issue');
   });
 
-  it('documents the build-time sign-in link and the deploy command', () => {
-    expect(section).toContain('SITE_APP_ORIGIN');
+  it('documents the route and the deploy command', () => {
+    expect(section).toContain('wrangler.site.toml');
     expect(section).toContain('npm run deploy:site');
   });
 

@@ -67,3 +67,24 @@ describe('wrangler.admin.toml (admin Worker)', () => {
     expect(admin).toBe(app);
   });
 });
+
+describe('wrangler.site.toml (static site Worker)', () => {
+  const toml = read('wrangler.site.toml');
+  const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
+
+  // W1 (fails today: there is no route)
+  it('is assets only, not on workers.dev, and routed only at the product page base on the rictaworks.jp zone', () => {
+    expect(toml).toMatch(/^workers_dev = false$/m);
+    expect(toml).not.toMatch(/^main\s*=/m);
+    expect(toml).toContain('pattern = "rictaworks.jp/shop-prospect-diagnosis/*"');
+    expect(toml).toContain('zone_name = "rictaworks.jp"');
+  });
+
+  // W2 (fails today: the build script still passes --dev and the flat output)
+  it('dry-runs the site Worker with the route in npm run build', () => {
+    expect(pkg.scripts['build']).toContain('--config wrangler.site.toml');
+    expect(pkg.scripts['build']).toContain('--assets .wrangler/site-check');
+    expect(pkg.scripts['build']).toContain('build-site.mjs --out .wrangler/site-check');
+    expect(pkg.scripts['build']).not.toContain('--dev');
+  });
+});

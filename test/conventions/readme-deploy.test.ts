@@ -122,7 +122,6 @@ describe('README deployment guide (issue #117)', () => {
         'GOOGLE_CLIENT_ID',
         'GOOGLE_CLIENT_SECRET',
         'SESSION_SECRET',
-        'SITE_APP_ORIGIN',
         'SITE_BASE_URL',
         'TURNSTILE_SECRET_KEY',
         'TURNSTILE_SITE_KEY',
@@ -152,7 +151,6 @@ describe('README deployment guide (issue #117)', () => {
       'npx wrangler deploy -c wrangler.admin.toml',
       'npm run deploy:site',
       'npx wrangler secret put',
-      '$env:SITE_APP_ORIGIN',
     ]) {
       expect(PRODUCTION, command).toContain(command);
     }

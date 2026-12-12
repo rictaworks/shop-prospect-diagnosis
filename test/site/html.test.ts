@@ -4,7 +4,7 @@ import { FileSystemConfigLoader, HtmlValidate } from 'html-validate/node';
 import { describe, expect, it } from 'vitest';
 import en from '../../src/app/i18n/en.json';
 import settings from '../../config/settings.json';
-import { KEY_URLS, SITE_DIR, read, relativeToRoot, siteHtmlFiles } from './files';
+import { KEY_URLS, ROOT, SITE_DIR, read, relativeToRoot, siteHtmlFiles } from './files';
 
 const EMOJI = /\p{Extended_Pictographic}/u;
 const FILES = siteHtmlFiles();
@@ -18,21 +18,13 @@ const MANUAL_PAGES = [
   'site/manual/stop-requests/index.html',
   'site/manual/faq/index.html',
 ];
-const PAGES = [
-  'site/index.html',
-  'site/terms/index.html',
-  'site/privacy/index.html',
-  'site/operator/index.html',
-  'site/ai/index.html',
-  ...MANUAL_PAGES,
-];
+const BASE = '/shop-prospect-diagnosis/';
+const PAGES = ['site/index.html', 'site/ai/index.html', ...MANUAL_PAGES];
 const NAV_PATHS: Record<string, string> = {
-  'site/manual/index.html': '/manual/',
-  'site/terms/index.html': '/terms/',
-  'site/privacy/index.html': '/privacy/',
-  'site/operator/index.html': '/operator/',
-  'site/ai/index.html': '/ai/',
+  'site/manual/index.html': `${BASE}manual/`,
+  'site/ai/index.html': `${BASE}ai/`,
 };
+const LEGAL_DIRS = ['site/terms', 'site/privacy', 'site/operator'];
 const NAV_RE = /<nav class="site-nav"[\s\S]*?<\/nav>/;
 
 function providerTermsHosts(): string[] {
@@ -62,7 +54,8 @@ function textOf(html: string, selector: RegExp): string {
 }
 
 describe('static site HTML (QC01)', () => {
-  it('has exactly the top page, the legal pages, the AI use page, the manual pages and the not-found page', () => {
+  // Fails today: the three legal pages are still in site/.
+  it('has exactly the top page, the AI use page, the manual pages and the not-found page', () => {
     const names = FILES.map((file) => relativeToRoot(file)).sort();
     expect(names).toEqual([...PAGES, 'site/404.html'].sort());
   });
@@ -86,7 +79,7 @@ describe('static site HTML (QC01)', () => {
     });
 
     it('uses the shared stylesheet and no script, inline style, frame or form', () => {
-      expect(html).toContain('href="/assets/site.css"');
+      expect(html).toContain(`href="${BASE}assets/site.css"`);
       expect(html).not.toMatch(/<script/i);
       expect(html).not.toMatch(/<style/i);
       expect(html).not.toMatch(/\sstyle=/i);
@@ -170,7 +163,7 @@ describe('static site HTML (QC01)', () => {
       if (MANUAL_PAGES.includes(name) && name !== 'site/manual/index.html') {
         // A manual sub-page marks the Manual section as current, not as the current page.
         expect(current).toEqual(['aria-current="true"']);
-        expect(nav).toContain('<a href="/manual/" aria-current="true">');
+        expect(nav).toContain(`<a href="${BASE}manual/" aria-current="true">`);
       } else if (expected === undefined) {
         expect(current).toHaveLength(0);
       } else {
@@ -181,19 +174,18 @@ describe('static site HTML (QC01)', () => {
     });
   });
 
-  it('uses the same navigation block on every page, and its labels match the app footer names', () => {
+  // Fails today: the nav has Terms, Privacy and Operator links and root-relative hrefs.
+  it('uses the same navigation block on every page, with only the Manual and AI Use links, all under the base', () => {
     const blocks = FILES.map((file) => (NAV_RE.exec(readFileSync(file, 'utf8'))?.[0] ?? '').replace(' aria-current="page"', '').replace(' aria-current="true"', ''));
     expect(blocks[0]).not.toBe('');
     for (const block of blocks) expect(block).toBe(blocks[0]);
     const nav = blocks[0] ?? '';
     const hrefs = [...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
-    expect(hrefs).toEqual(['/manual/', '/terms/', '/privacy/', '/operator/', '/ai/']);
-    expect(nav).toContain(`>${en['siteLinks.terms']}</a>`);
-    expect(nav).toContain(`>${en['siteLinks.privacy']}</a>`);
-    expect(nav).toContain(`>${en['siteLinks.operator']}</a>`);
+    expect(hrefs).toEqual([`${BASE}manual/`, `${BASE}ai/`]);
     for (const match of nav.matchAll(/href="([^"]+)"/g)) {
       const path = match[1] as string;
-      expect(existsSync(resolve(SITE_DIR, path.slice(1), 'index.html'))).toBe(true);
+      expect(path.startsWith(BASE)).toBe(true);
+      expect(existsSync(resolve(SITE_DIR, path.slice(BASE.length), 'index.html'))).toBe(true);
     }
   });
 
@@ -204,34 +196,42 @@ describe('static site HTML (QC01)', () => {
     expect(new Set(descriptions).size).toBe(PAGES.length);
   });
 
-  it('has the sign-in marker on the two sign-in buttons of the top page only (build-site.mjs replaces each)', () => {
-    const marker = 'href="/app-sign-in"';
-    const count = (file: string): number => readFileSync(file, 'utf8').split(marker).length - 1;
-    expect(count(resolve(SITE_DIR, 'index.html'))).toBe(2);
-    for (const file of FILES.filter((file) => !file.endsWith('/site/index.html'))) expect(count(file)).toBe(0);
-    expect(read('site/index.html').match(/<a class="button button-lg" href="\/app-sign-in">/g)).toHaveLength(2);
+  // Fails today: the top page still has two sign-in links to /app-sign-in.
+  it('has no page that links to the app sign-in or to the removed legal pages', () => {
+    for (const file of FILES) {
+      const html = readFileSync(file, 'utf8');
+      expect(html, relativeToRoot(file)).not.toContain('/app-sign-in');
+      expect(html, relativeToRoot(file)).not.toMatch(/href="[^"]*\/login"/);
+      expect(html, relativeToRoot(file)).not.toMatch(/href="[^"]*\/(terms|privacy|operator)\//);
+    }
+    for (const dir of LEGAL_DIRS) expect(existsSync(resolve(ROOT, dir)), dir).toBe(false);
   });
 
-  it('terms and privacy show a machine-readable last-updated date', () => {
-    for (const name of ['site/terms/index.html', 'site/privacy/index.html']) {
-      expect(read(name)).toMatch(/<time datetime="\d{4}-\d{2}-\d{2}">/);
+  // Fails today: every root-relative href or src points outside the base path.
+  it('no page links or loads a root-relative path outside the base', () => {
+    for (const file of FILES) {
+      const html = readFileSync(file, 'utf8');
+      expect(html, relativeToRoot(file)).not.toMatch(/(?:href|src)="\/(?!shop-prospect-diagnosis\/)/);
     }
   });
 
-  it('robots.txt allows crawling and names no sitemap', () => {
+  it('robots.txt allows the product page and names no sitemap or site-wide disallow', () => {
     const robots = read('site/robots.txt');
     expect(robots).toContain('User-agent: *');
+    expect(robots).toContain(`Allow: ${BASE}`);
     expect(robots).not.toMatch(/^Disallow:\s*\/\s*$/m);
     expect(robots).not.toContain('Sitemap');
   });
 
-  it('404.html reuses the app not-found texts and is not indexed', () => {
+  // Fails today: the back link points at /.
+  it('404.html reuses the app not-found texts, is not indexed and links back to the base', () => {
     const html = read('site/404.html');
     expect(textOf(html, /<h1>([\s\S]*?)<\/h1>/)).toBe(en['error.notFound.title']);
     expect(textOf(html, /<div class="card">[\s\S]*?<p>([\s\S]*?)<\/p>/)).toBe(en['error.notFound.body']);
     expect(html).toContain('<meta name="robots" content="noindex">');
     expect(html).not.toContain('og:title');
-    expect(textOf(html, /<a class="button" href="\/">([\s\S]*?)<\/a>/).length).toBeGreaterThan(0);
+    expect(html).toContain(`<a class="button" href="${BASE}">`);
+    expect(textOf(html, /<a class="button" href="[^"]*">([\s\S]*?)<\/a>/).length).toBeGreaterThan(0);
   });
 
   it('site.css exists and loads nothing from other origins', () => {
@@ -245,31 +245,9 @@ describe('static site HTML (QC01)', () => {
 });
 
 describe('public copy review fixes (issue 112)', () => {
-  const privacy = (): string => read('site/privacy/index.html');
   const ai = (): string => read('site/ai/index.html');
 
-  it('privacy lists every stored data category', () => {
-    const html = privacy();
-    for (const word of ['Workspace', 'Leads', 'Observations', 'Diagnoses', 'Contact events', 'Stop ledger', 'hash', 'Weekly reports', 'notifications', 'confidence', 'Service definition']) {
-      expect(html).toContain(word);
-    }
-  });
-
-  it('privacy limits the not-collected list to store data and says sender information is stored', () => {
-    expect(privacy()).toMatch(/For store recipient data[^<]*do not collect[^<]*Sender information is the business/);
-  });
-
-  it('privacy scopes the cookie statements to the application and mentions Cloudflare cookies', () => {
-    const html = privacy();
-    expect(html).toContain('The application sets only these sign-in cookies');
-    expect(html).toMatch(/Cloudflare services[^<]*may set their own cookies/);
-    expect(html).not.toContain('are cleared at sign-out');
-    expect(html).toMatch(/__Host-sp_oauth is set when Google sign-in starts and is cleared when sign-in finishes/);
-    expect(html).toMatch(/__Host-sp_session is set when sign-in succeeds and is cleared at sign-out/);
-  });
-
-  it('privacy and ai say Gemini also receives the weekly totals', () => {
-    expect(privacy()).toMatch(/Gemini receives[^<]*weekly totals/);
+  it('ai says Gemini also receives the weekly totals', () => {
     expect(ai()).toMatch(/Gemini also receives the weekly totals/);
   });
 

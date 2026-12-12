@@ -20,13 +20,15 @@ function parseHeaders(text: string): Block[] {
   return blocks;
 }
 
-const block = parseHeaders(read('site/_headers')).find((b) => b.path === '/*');
+const block = parseHeaders(read('site/_headers')).find((b) => b.path === '/shop-prospect-diagnosis/*');
 const csp = block?.headers.get('content-security-policy') ?? '';
 const directive = (name: string): string => csp.split(';').map((p) => p.trim()).find((p) => p.startsWith(`${name} `)) ?? '';
 
 describe('site/_headers', () => {
-  it('has a block for every path', () => {
+  // H1 (fails today: the only block is /*, and it is outside the base path)
+  it('has a block for the base path and none for the root', () => {
     expect(block).toBeDefined();
+    expect(parseHeaders(read('site/_headers')).some((b) => b.path === '/*')).toBe(false);
   });
 
   it('has a strict CSP', () => {

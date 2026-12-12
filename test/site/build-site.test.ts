@@ -3,10 +3,10 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFil
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import siteConfig from '../../config/site.json';
 import { ROOT, SITE_DIR } from './files';
 
 const SCRIPT = resolve(ROOT, 'scripts/build-site.mjs');
+const BASE_DIR = 'shop-prospect-diagnosis';
 
 function listAll(root: string, base: string = root): string[] {
   const out: string[] = [];
@@ -22,68 +22,95 @@ function freshOut(): string {
   return join(mkdtempSync(join(tmpdir(), 'site-build-')), 'out');
 }
 
-// The child env is built explicitly: SITE_APP_ORIGIN is removed from the inherited environment so that
-// a developer or CI machine with it exported cannot change what these tests observe.
+// The child env is the inherited one plus the explicit overrides of each test.
 function run(args: string[], env: Record<string, string> = {}): { status: number | null; stderr: string; stdout: string } {
-  const { SITE_APP_ORIGIN: _ignored, ...inherited } = process.env;
   const result = spawnSync(process.execPath, [SCRIPT, ...args], {
     encoding: 'utf8',
-    env: { ...inherited, ...env },
+    env: { ...process.env, ...env },
   });
   return { status: result.status, stderr: result.stderr, stdout: result.stdout };
 }
 
 describe('scripts/build-site.mjs', () => {
-  it('builds with an https app origin: sign-in link replaced, every file copied', () => {
+  // B1 (fails today: the output is flat and the script requires an app origin)
+  it('writes every site file under <out>/shop-prospect-diagnosis/ and _headers at the root, byte for byte', () => {
     const out = freshOut();
-    const result = run(['--out', out, '--app-origin', 'https://app.example.test']);
+    const result = run(['--out', out]);
     expect(result.status).toBe(0);
-    expect(listAll(out)).toEqual(listAll(SITE_DIR));
-    const index = readFileSync(join(out, 'index.html'), 'utf8');
-    expect(index).toContain('href="https://app.example.test/login"');
-    expect(index).not.toContain('/app-sign-in');
-    for (const name of listAll(SITE_DIR).filter((n) => n !== 'index.html')) {
-      expect(readFileSync(join(out, name)).equals(readFileSync(join(SITE_DIR, name)))).toBe(true);
+    const expected = listAll(SITE_DIR).map((name) => (name === '_headers' ? name : `${BASE_DIR}/${name}`));
+    expect(listAll(out)).toEqual(expected.sort());
+    for (const name of listAll(SITE_DIR)) {
+      const target = name === '_headers' ? join(out, name) : join(out, BASE_DIR, name);
+      expect(readFileSync(target).equals(readFileSync(join(SITE_DIR, name)))).toBe(true);
     }
-    expect(existsSync(join(out, '_headers'))).toBe(true);
   });
 
-  it.each([[[]], [['--app-origin', '']]])('stops with SITE_APP_ORIGIN_MISSING for %j and writes nothing', (extra) => {
+  // B2 (fails today: the root holds index.html, assets/ and the other pages)
+  it('writes nothing at the output root except _headers and the base directory', () => {
     const out = freshOut();
-    const result = run(['--out', out, ...(extra as string[])]);
+    expect(run(['--out', out]).status).toBe(0);
+    expect(readdirSync(out).sort()).toEqual(['_headers', BASE_DIR]);
+  });
+
+  // B3 (fails today: the links are root-relative and the build needs an origin)
+  it('the built HTML and CSS reference nothing outside the base, and every base link resolves to a file', () => {
+    const out = freshOut();
+    expect(run(['--out', out]).status).toBe(0);
+    const outsideBase = /(?:href|src)="\/(?!shop-prospect-diagnosis\/)/;
+    const cssUrlRoot = /url\(\s*['"]?\//;
+    const built = listAll(join(out, BASE_DIR)).filter((name) => /\.(html|css)$/.test(name));
+    expect(built.length).toBeGreaterThan(0);
+    for (const name of built) {
+      const text = readFileSync(join(out, BASE_DIR, name), 'utf8');
+      expect(text, name).not.toMatch(outsideBase);
+      expect(text, name).not.toMatch(cssUrlRoot);
+      for (const match of text.matchAll(/(?:href|src)="(\/shop-prospect-diagnosis\/[^"#?]*)"/g)) {
+        const path = match[1] as string;
+        const target = path.endsWith('/') ? join(out, path, 'index.html') : join(out, path);
+        expect(existsSync(target), `${name} links ${path}`).toBe(true);
+      }
+    }
+  });
+
+  // B4 (fails today: the header block is /*)
+  it('the built _headers applies to the base path', () => {
+    const out = freshOut();
+    expect(run(['--out', out]).status).toBe(0);
+    const first = readFileSync(join(out, '_headers'), 'utf8')
+      .split('\n')
+      .find((line) => line.length > 0 && !/^\s/.test(line));
+    expect(first).toBe(`/${BASE_DIR}/*`);
+  });
+
+  // B5 (fails today: 404.html is written at the output root)
+  it('404.html is under the base, not at the output root', () => {
+    const out = freshOut();
+    expect(run(['--out', out]).status).toBe(0);
+    expect(existsSync(join(out, BASE_DIR, '404.html'))).toBe(true);
+    expect(existsSync(join(out, '404.html'))).toBe(false);
+  });
+
+  // B6 (fails today: the flags are still accepted)
+  it.each(['--dev', '--app-origin'])('rejects the removed flag %s with SITE_ARGUMENT_UNKNOWN and writes nothing', (flag) => {
+    const out = freshOut();
+    const result = run(['--out', out, flag, 'https://app.example.test']);
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain('SITE_APP_ORIGIN_MISSING');
+    expect(result.stderr).toContain('SITE_ARGUMENT_UNKNOWN');
     expect(existsSync(out)).toBe(false);
   });
 
-  it.each(['http://app.example.test', 'https://app.example.test/path', 'https://u:p@app.example.test', 'not a url'])(
-    'stops with SITE_APP_ORIGIN_INVALID for %j',
-    (origin) => {
-      const out = freshOut();
-      const result = run(['--out', out, '--app-origin', origin]);
-      expect(result.status).toBe(1);
-      expect(result.stderr).toContain('SITE_APP_ORIGIN_INVALID');
-      expect(existsSync(out)).toBe(false);
-    },
-  );
-
-  it('accepts a trailing slash', () => {
+  // B7 (fails today: the sign-in origin from the environment is written into index.html)
+  it('reads no SITE_APP_ORIGIN and writes no app origin into any file', () => {
     const out = freshOut();
-    expect(run(['--out', out, '--app-origin', 'https://app.example.test/']).status).toBe(0);
-    expect(readFileSync(join(out, 'index.html'), 'utf8')).toContain('href="https://app.example.test/login"');
-  });
-
-  it('--dev uses the configured local app origin, and accepts an http override', () => {
-    const out = freshOut();
-    expect(run(['--dev', '--out', out]).status).toBe(0);
-    expect(readFileSync(join(out, 'index.html'), 'utf8')).toContain(`href="${siteConfig.devAppOrigin}/login"`);
-    const other = freshOut();
-    expect(run(['--dev', '--out', other, '--app-origin', 'http://localhost:18787']).status).toBe(0);
-    expect(readFileSync(join(other, 'index.html'), 'utf8')).toContain('href="http://localhost:18787/login"');
+    const result = run(['--out', out], { SITE_APP_ORIGIN: 'https://x.example.test' });
+    expect(result.status).toBe(0);
+    for (const name of listAll(out)) {
+      expect(readFileSync(join(out, name), 'utf8'), name).not.toContain('x.example.test');
+    }
   });
 
   it('stops with SITE_OUT_MISSING without --out', () => {
-    const result = run(['--dev']);
+    const result = run([]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('SITE_OUT_MISSING');
   });
@@ -92,76 +119,36 @@ describe('scripts/build-site.mjs', () => {
     const out = freshOut();
     mkdirSync(out, { recursive: true });
     writeFileSync(join(out, 'old.html'), 'old');
-    const result = run(['--dev', '--out', out]);
+    const result = run(['--out', out]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('SITE_OUT_STALE');
     expect(result.stderr).toContain('old.html');
     expect(existsSync(join(out, 'old.html'))).toBe(true);
   });
 
+  it('stops with SITE_OUT_STALE for a flat build of the previous layout and keeps its files', () => {
+    const out = freshOut();
+    mkdirSync(out, { recursive: true });
+    writeFileSync(join(out, 'index.html'), 'flat');
+    const result = run(['--out', out]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('SITE_OUT_STALE');
+    expect(result.stderr).toContain('index.html');
+    expect(readFileSync(join(out, 'index.html'), 'utf8')).toBe('flat');
+    expect(existsSync(join(out, BASE_DIR))).toBe(false);
+  });
+
   it('is idempotent into the same output directory', () => {
     const out = freshOut();
-    expect(run(['--dev', '--out', out]).status).toBe(0);
-    expect(run(['--dev', '--out', out]).status).toBe(0);
+    expect(run(['--out', out]).status).toBe(0);
+    expect(run(['--out', out]).status).toBe(0);
   });
 
-  describe('SITE_APP_ORIGIN environment variable (used when --app-origin is not given)', () => {
-    it('reads SITE_APP_ORIGIN when --app-origin is not passed', () => {
-      const out = freshOut();
-      const result = run(['--out', out], { SITE_APP_ORIGIN: 'https://app.example.test' });
-      expect(result.status).toBe(0);
-      const index = readFileSync(join(out, 'index.html'), 'utf8');
-      expect(index).toContain('href="https://app.example.test/login"');
-      expect(index).not.toContain('/app-sign-in');
-    });
-
-    it.each(['http://app.example.test', 'https://app.example.test/path', 'https://u:p@app.example.test', '$SITE_APP_ORIGIN'])(
-      'validates the SITE_APP_ORIGIN value %j like --app-origin and writes nothing',
-      (origin) => {
-        const out = freshOut();
-        const result = run(['--out', out], { SITE_APP_ORIGIN: origin });
-        expect(result.status).toBe(1);
-        expect(result.stderr).toContain('SITE_APP_ORIGIN_INVALID');
-        expect(existsSync(out)).toBe(false);
-      },
-    );
-
-    it.each([{}, { SITE_APP_ORIGIN: '' }])(
-      'stops with SITE_APP_ORIGIN_MISSING when the variable is unset or empty (%j) and writes nothing',
-      (env) => {
-        const out = freshOut();
-        const result = run(['--out', out], env);
-        expect(result.status).toBe(1);
-        expect(result.stderr).toContain('SITE_APP_ORIGIN_MISSING');
-        expect(existsSync(out)).toBe(false);
-      },
-    );
-
-    it('gives --app-origin precedence over SITE_APP_ORIGIN', () => {
-      const out = freshOut();
-      const result = run(['--out', out, '--app-origin', 'https://arg.example.test'], {
-        SITE_APP_ORIGIN: 'https://env.example.test',
-      });
-      expect(result.status).toBe(0);
-      const index = readFileSync(join(out, 'index.html'), 'utf8');
-      expect(index).toContain('href="https://arg.example.test/login"');
-      expect(index).not.toContain('env.example.test');
-    });
-
-    it('ignores SITE_APP_ORIGIN under --dev and uses the configured dev origin', () => {
-      const out = freshOut();
-      const result = run(['--dev', '--out', out], { SITE_APP_ORIGIN: 'https://env.example.test' });
-      expect(result.status).toBe(0);
-      const index = readFileSync(join(out, 'index.html'), 'utf8');
-      expect(index).toContain(`href="${siteConfig.devAppOrigin}/login"`);
-      expect(index).not.toContain('env.example.test');
-    });
-  });
-
-  it('prints one summary line', () => {
+  it('prints one summary line that names the base path', () => {
     const out = freshOut();
-    const stdout = execFileSync(process.execPath, [SCRIPT, '--dev', '--out', out], { encoding: 'utf8' });
+    const stdout = execFileSync(process.execPath, [SCRIPT, '--out', out], { encoding: 'utf8' });
     expect(stdout.trim().split('\n')).toHaveLength(1);
     expect(stdout).toContain('site built:');
+    expect(stdout).toContain('/shop-prospect-diagnosis/');
   });
 });
