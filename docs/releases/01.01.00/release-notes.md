@@ -1,7 +1,7 @@
 # 01.01.00 Release notes
 
 Date: 2026-12-12 (JST)
-Commit: 573efd8 (main). Code is identical to e1fc728 (audited); 573efd8 adds only the release records.
+Commit: this release commit (the tagged commit). Code is identical to e1fc728 (audited). Commits after e1fc728 add only release records (573efd8, a1f9278, 9e9580c, 25b4318 and this commit) and retire two user-test specs (fa31c6c, 71edfec); no runtime code changed.
 
 ## Summary
 
@@ -14,6 +14,7 @@ First release of shop-prospect-diagnosis: a self-hosted, MIT-licensed prospect d
 - SITE_BASE_URL accepts a path (origin plus optional path); app footer links point only to the product page and the manual (#126).
 - Screenshot script for the product page with fictional sample data (#124).
 - README: Windows setup and production deployment steps (#117, #120).
+- Retired the pr-issue-112 and pr-issue-119 user-test specs and their screenshots; they were superseded by the product page (fa31c6c, 71edfec). Not covered by audit.md or security-gate.md, which cover e1fc728.
 
 ## Migrations
 
