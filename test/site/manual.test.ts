@@ -163,6 +163,20 @@ describe('user manual pages (issue 113)', () => {
     }
   });
 
+  it('the overview names the publisher and leaves each instance to its operator (issue #134)', () => {
+    const html = read('site/manual/index.html');
+    expect(html).toContain(
+      '<p>Prospect Diagnosis is an open source application published by Ricta Works under the MIT License. The operator of each instance manages that instance and holds its data.</p>',
+    );
+    expect(html).not.toContain('operated by rictaworks');
+  });
+
+  it('the FAQ sends instance trouble to its operator and software questions to the publisher (issue #134)', () => {
+    expect(read('site/manual/faq/index.html')).toContain(
+      '<p>For problems with a running instance, including error pages, contact the operator of that instance and provide the <span class="ui-label" data-i18n="error.requestId">Request ID</span>. For questions about the software itself, contact <a href="mailto:info@rictaworks.jp">info@rictaworks.jp</a>.</p>',
+    );
+  });
+
   it('external links go only to the project and the key, pricing and terms pages of the providers', () => {
     const allowedOwn = new Set<string>([...pricingUrls(), ...Object.values(KEY_URLS)]);
     const terms: string[] = [];

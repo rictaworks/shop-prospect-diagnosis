@@ -154,7 +154,7 @@ You run each step below yourself. Nothing in this repository deploys on its own.
 5. Attach the custom domains. In the Cloudflare dashboard, open Workers & Pages, select the Worker, then go to Settings, Domains & Routes, Add, Custom domain. Use these placeholders, replacing `example.com` with your own domain:
    - App: `app.example.com`
    - Admin: `admin.example.com`
-   - Static site: not a custom domain. The product page is served by the route `example.com/shop-prospect-diagnosis/*` (your zone) set in `wrangler.site.toml`. Only the maintainer deploys it; a self-hosted deployment does not need it.
+   - Static site: The product page is served from the site/ directory. You must change the route and zone_name in wrangler.site.toml to a zone you own before deploying, or the command will fail.
 
 6. Create the Google OAuth client. In the Google Cloud console, open APIs & Services, Credentials, Create credentials, OAuth client ID, and choose the Web application type. Add the authorized redirect URI `https://app.example.com/auth/google/callback`. The app requests only the `openid` and `profile` scopes. Keep the client ID and client secret for step 9.
 
@@ -231,7 +231,7 @@ You run each step below yourself. Nothing in this repository deploys on its own.
    npx wrangler secret list -c wrangler.admin.toml
    ```
 
-10. Build and deploy the static site. The build copies `site/` into `dist/site-public/shop-prospect-diagnosis/`, puts `_headers` at the root of `dist/site-public`, and deploys the route in `wrangler.site.toml`. It needs no environment variable.
+10. Before building and deploying, you must update the route and zone_name in wrangler.site.toml to a zone you own. Build and deploy the static site. The build copies `site/` into `dist/site-public/shop-prospect-diagnosis/`, puts `_headers` at the root of `dist/site-public`, and deploys the route in `wrangler.site.toml`. It needs no environment variable.
 
     ```bash
     npm run deploy:site
@@ -267,6 +267,11 @@ npm run build
 npx wrangler d1 migrations apply shop-prospect-diagnosis --remote
 npx wrangler deploy
 npx wrangler deploy -c wrangler.admin.toml
+```
+
+Only run npm run deploy:site if you are deploying the static pages yourself.
+
+```powershell
 npm run deploy:site
 ```
 

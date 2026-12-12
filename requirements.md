@@ -307,7 +307,7 @@ Domain Core はTypeScriptの純粋なモジュールとして実装し、画面�
 | データ | D1 |
 | 定期実行 | Cron Triggers（日次：追客期限の通知、Dormant判定、重複ロックの解除、診断の期限切れ判定） |
 | 開発者用管理画面 | 別のWorker。Cloudflare Accessで保護する |
-| 静的サイト | 別のWorker（Workers Static Assetsのみ、スクリプトなし）。LP・利用規約・プライバシーポリシー・運営者情報・マニュアルを配信する。Cookie・外部スクリプトを置かない（Cloudflare Web Analyticsを除く）。セキュリティヘッダーは `site/_headers` で付与する |
+| 静的サイト | 別のWorker（Workers Static Assetsのみ、スクリプトなし）。LP・マニュアルを配信する。Cookie・外部スクリプトを置かない（Cloudflare Web Analyticsを除く）。セキュリティヘッダーは `site/_headers` で付与する |
 | Bot対策 | 停止受付ページ・招待受諾ページにTurnstile |
 | 測定 | Cloudflare Web Analytics（ページ閲覧）と、D1のイベント記録 |
 
