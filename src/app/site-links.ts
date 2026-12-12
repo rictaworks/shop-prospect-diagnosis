@@ -11,7 +11,9 @@ export class SiteBaseUrlError extends Error {
   }
 }
 
-// The only place SITE_BASE_URL is read and validated. A bare origin only (no path, query or credentials).
+// The only place SITE_BASE_URL is read and validated. It is the product page URL: origin plus an optional path.
+// No query, fragment or credentials. A trailing slash is allowed and removed. Other forms are rejected by a
+// round-trip check (the value must equal origin + pathname), so normalisation never hides a bad value.
 // Production: required and https. Development: unset uses the documented local address; http or https.
 // An invalid value is an explicit error in both environments (no fallback to the default).
 export function resolveSiteBaseUrl(raw: string | undefined, appEnv: AppEnv): string {
@@ -26,20 +28,20 @@ export function resolveSiteBaseUrl(raw: string | undefined, appEnv: AppEnv): str
     throw new SiteBaseUrlError('SITE_BASE_URL_INVALID');
   }
   const secure = url.protocol === 'https:' || (appEnv === 'development' && url.protocol === 'http:');
-  if (!secure || url.origin !== raw.replace(/\/+$/, '')) throw new SiteBaseUrlError('SITE_BASE_URL_INVALID');
-  return url.origin;
+  const normalized = `${url.origin}${url.pathname}`.replace(/\/+$/, '');
+  if (!secure || normalized !== raw.replace(/\/+$/, '')) throw new SiteBaseUrlError('SITE_BASE_URL_INVALID');
+  return normalized;
 }
 
-// Static-site pages the app links to (footer of the sign-in page, the sidebar pages and the stop page).
-// Directory-style URLs: /terms/ is site/terms/index.html. Issue #113 appends /manual/ together with its file.
+// Pages the app links to (footer of the sign-in page, the sidebar pages and the stop page): the product page
+// and the manual. Paths start with '/' and are joined to the base by string concatenation (see siteHref).
 export const SITE_LINKS = [
   { path: '/', labelKey: 'siteLinks.home' },
-  { path: '/terms/', labelKey: 'siteLinks.terms' },
-  { path: '/privacy/', labelKey: 'siteLinks.privacy' },
-  { path: '/operator/', labelKey: 'siteLinks.operator' },
+  { path: '/manual/', labelKey: 'siteLinks.manual' },
 ] as const;
 export type SiteLink = (typeof SITE_LINKS)[number];
 
+// The base has no trailing slash (resolveSiteBaseUrl guarantees it), so a path base is kept intact.
 export function siteHref(base: string, path: string): string {
-  return new URL(path, `${base}/`).toString();
+  return `${base}${path}`;
 }

@@ -81,13 +81,13 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: serverCommand('owner', 'wrangler.toml', 18787, 9331, '--var DEV_AUTH_AS:owner --var SITE_BASE_URL:http://localhost:18790', true),
+      command: serverCommand('owner', 'wrangler.toml', 18787, 9331, '--var DEV_AUTH_AS:owner --var SITE_BASE_URL:http://localhost:18790/shop-prospect-diagnosis', true),
       url: 'http://localhost:18787/login',
       reuseExistingServer: true,
       timeout: 180_000,
     },
     {
-      command: serverCommand('rep', 'wrangler.toml', 18789, 9332, '--var DEV_AUTH_AS:rep --var SITE_BASE_URL:http://localhost:18790', false),
+      command: serverCommand('rep', 'wrangler.toml', 18789, 9332, '--var DEV_AUTH_AS:rep --var SITE_BASE_URL:http://localhost:18790/shop-prospect-diagnosis', false),
       url: 'http://localhost:18789/login',
       reuseExistingServer: true,
       timeout: 180_000,

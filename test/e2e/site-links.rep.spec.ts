@@ -1,26 +1,28 @@
 import { TOP_PAGE_H1, expect, test } from './support';
 
-// The app links to the static site through SITE_BASE_URL (issues #111 and #112). The Rep server runs with
-// SITE_BASE_URL=http://localhost:18790 (playwright.config.ts).
-const SITE = 'http://localhost:18790';
+// The app links to the static site through SITE_BASE_URL, the product page URL (issue #126). The Rep server runs
+// with SITE_BASE_URL=http://localhost:18790/shop-prospect-diagnosis (playwright.config.ts).
+const SITE = 'http://localhost:18790/shop-prospect-diagnosis';
 
-test('the app footer links to the site top, Terms, Privacy and Operator pages', async ({ page }) => {
+test('the app footer links only to the product page and the manual', async ({ page }) => {
   await page.goto('/workspaces');
   const nav = page.getByRole('navigation', { name: 'Site pages' });
+  await expect(nav.getByRole('link')).toHaveCount(2);
   await expect(nav.getByRole('link', { name: 'Home' })).toHaveAttribute('href', `${SITE}/`);
-  await expect(nav.getByRole('link', { name: 'Terms of Use' })).toHaveAttribute('href', `${SITE}/terms/`);
-  await expect(nav.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', `${SITE}/privacy/`);
-  await expect(nav.getByRole('link', { name: 'Operator' })).toHaveAttribute('href', `${SITE}/operator/`);
+  await expect(nav.getByRole('link', { name: 'Manual' })).toHaveAttribute('href', `${SITE}/manual/`);
+  await expect(nav.getByRole('link', { name: 'Terms of Use' })).toHaveCount(0);
+  await expect(nav.getByRole('link', { name: 'Privacy Policy' })).toHaveCount(0);
+  await expect(nav.getByRole('link', { name: 'Operator' })).toHaveCount(0);
 });
 
-test('the Terms link in the app footer opens the site page', async ({ page }) => {
+test('the Manual link in the app footer opens the manual', async ({ page }) => {
   await page.goto('/workspaces');
-  await page.getByRole('navigation', { name: 'Site pages' }).getByRole('link', { name: 'Terms of Use' }).click();
-  await expect(page).toHaveURL(`${SITE}/terms/`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Terms of Use' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Site pages' }).getByRole('link', { name: 'Manual' }).click();
+  await expect(page).toHaveURL(`${SITE}/manual/`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
 });
 
-test('the Home link in the app footer opens the site top page', async ({ page }) => {
+test('the Home link in the app footer opens the product page', async ({ page }) => {
   await page.goto('/workspaces');
   await page.getByRole('navigation', { name: 'Site pages' }).getByRole('link', { name: 'Home' }).click();
   await expect(page).toHaveURL(`${SITE}/`);

@@ -76,7 +76,7 @@ Start one server at a time, each in its own PowerShell window. Wait until it rep
 | Admin (developer console) | `npx wrangler dev -c wrangler.admin.toml --port 8788 --var APP_ENV:development` | `http://localhost:8788/stops` |
 | Static site | `npm run dev:site` | `http://localhost:8790/shop-prospect-diagnosis/` |
 
-The admin server reads the same local database, so run the migration and seed steps above first. The static site needs no database. The app's footer links point to `http://localhost:8790` in development. If `npm run dev:site` stops with `SITE_OUT_STALE`, move `.wrangler/site-dev` to `DELETE/` and run it again.
+The admin server reads the same local database, so run the migration and seed steps above first. The static site needs no database. The app's footer links point to `http://localhost:8790/shop-prospect-diagnosis` in development. If `npm run dev:site` stops with `SITE_OUT_STALE`, move `.wrangler/site-dev` to `DELETE/` and run it again.
 
 ### Checks
 
@@ -175,7 +175,7 @@ You run each step below yourself. Nothing in this repository deploys on its own.
    | `TURNSTILE_SITE_KEY` | app | Site key from step 7 (public, but store it as a secret too) | Yes |
    | `TURNSTILE_SECRET_KEY` | app | Secret key from step 7 | Yes |
    | `APP_BASE_URL` | app | Origin of the app, `https://app.example.com`, no path. Used for the stop-page link in drafts | Yes |
-   | `SITE_BASE_URL` | app | Origin of the static site, `https://www.example.com`, no path. Used by the footer and sidebar links | Yes |
+   | `SITE_BASE_URL` | app | URL of the product page on the static site, e.g. `https://www.example.com/shop-prospect-diagnosis`. A path is allowed; a trailing slash is optional; no query, fragment or credentials. Used by the footer and sidebar links | Yes |
    | `WEB_ANALYTICS_TOKEN` | app | Cloudflare Web Analytics token: 32 lowercase hexadecimal characters. Any other value is ignored and no snippet is added | No |
    | `CF_ACCESS_TEAM_DOMAIN` | admin | Team domain from step 8 with the scheme, `https://<team-name>.cloudflareaccess.com` | Yes |
    | `CF_ACCESS_AUD` | admin | Application Audience (AUD) tag from step 8 | Yes |
@@ -272,7 +272,7 @@ npm run deploy:site
 
 - To change a value, run `npx wrangler secret put NAME` again (add `-c wrangler.admin.toml` for an admin name).
 - If the app origin changes, update `APP_BASE_URL`, the Google redirect URI and the Turnstile hostname, then deploy again.
-- If the site origin changes, update `SITE_BASE_URL`.
+- If the product page URL changes, update `SITE_BASE_URL`.
 
 ## Pages
 
@@ -317,7 +317,7 @@ The public site is a separate Worker (`shop-prospect-diagnosis-site`, Workers St
 | FAQ | `/manual/faq/` | `site/manual/faq/index.html`: common questions and the contact address |
 | Not found | any unknown path | `site/404.html`, status 404 |
 
-The app links to the site top, Terms of Use, Privacy Policy and Operator pages from the footer of the sign-in page, every page with the sidebar, and the stop-contact page (`/opt-out`). The base of the link is `SITE_BASE_URL` (an origin without a path). In production it is required and must be `https`; if it is missing or invalid, those pages return the error page and the log carries `SITE_BASE_URL_MISSING` or `SITE_BASE_URL_INVALID`. In development it defaults to `http://localhost:8790`.
+The app links to two pages of the static site from the footer of the sign-in page, every page with the sidebar, and the stop-contact page (`/opt-out`): the product page (`SITE_BASE_URL` + `/`, labelled Home) and the manual (`SITE_BASE_URL` + `/manual/`, labelled Manual). The base of the link is `SITE_BASE_URL`, the product page URL. It may include a path (`https://www.example.com/shop-prospect-diagnosis`) or be a bare origin, with or without a trailing slash; enter it exactly, in lowercase, with no query, fragment or credentials. In production it is required and must be `https`; if it is missing or invalid, those pages return the error page and the log carries `SITE_BASE_URL_MISSING` or `SITE_BASE_URL_INVALID`. In development it defaults to `http://localhost:8790/shop-prospect-diagnosis`.
 
 `npm run deploy:site` runs the build (`scripts/build-site.mjs`) and deploys the route in `wrangler.site.toml`. The build copies `site/` unchanged into `<out>/shop-prospect-diagnosis/`, and `site/_headers` into `<out>/`, because Workers Static Assets reads `_headers` only at the root. It takes no environment variable. The output folder (`dist/site-public`, `.wrangler/site-dev`, `.wrangler/site-check`, `.wrangler/e2e/site-public`) is never cleared: if it holds files the build did not produce, the build stops with `SITE_OUT_STALE`. Move those files to `DELETE/` and run it again; this applies to folders built before the base layout.
 
