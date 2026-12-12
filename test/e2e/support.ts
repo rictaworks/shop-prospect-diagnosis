@@ -9,6 +9,9 @@ export const SENTINEL = {
   replyText: 'E2EREPLYTEXT-sentinel-please-send-the-details-to-me',
 } as const;
 
+// The top page h1 (issue #119). Matches the top page hero h1 in site/index.html.
+export const TOP_PAGE_H1 = 'Diagnose local stores and draft contact messages';
+
 export const WORKSPACE = 'dev-workspace';
 export const WORKSPACE_PATH = `/workspaces/${WORKSPACE}`;
 export const LOG_DIR = '.wrangler/e2e';

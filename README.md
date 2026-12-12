@@ -305,7 +305,7 @@ The public site is a separate Worker (`shop-prospect-diagnosis-site`, Workers St
 
 | Page | URL | Notes |
 |---|---|---|
-| Top (landing page) | `/` | What the service is, who it is for, what it does and does not do, your own AI keys, open source; the Sign in with Google button opens the app |
+| Top (landing page) | `/` | `site/index.html`: hero (headline, Sign in with Google button, manual link, image `site/assets/lp-hero.webp`), how it works, what it does, what it does not do, your AI keys, open source call to action; both Sign in with Google buttons open the app |
 | Terms of Use | `/terms/` | `site/terms/index.html` |
 | Privacy Policy | `/privacy/` | `site/privacy/index.html`, includes the cookies |
 | Operator | `/operator/` | `site/operator/index.html` |
@@ -321,7 +321,7 @@ The public site is a separate Worker (`shop-prospect-diagnosis-site`, Workers St
 
 The app links to the site top, Terms of Use, Privacy Policy and Operator pages from the footer of the sign-in page, every page with the sidebar, and the stop-contact page (`/opt-out`). The base of the link is `SITE_BASE_URL` (an origin without a path). In production it is required and must be `https`; if it is missing or invalid, those pages return the error page and the log carries `SITE_BASE_URL_MISSING` or `SITE_BASE_URL_INVALID`. In development it defaults to `http://localhost:8790`.
 
-The Sign in with Google button on the top page is built into the site at deploy time (`scripts/build-site.mjs`): `npm run deploy:site` replaces the link with `<SITE_APP_ORIGIN>/login`. `SITE_APP_ORIGIN` is the origin of the app (https, no path) and is required: if it is missing or invalid the build stops with `SITE_APP_ORIGIN_MISSING` or `SITE_APP_ORIGIN_INVALID` and nothing is deployed. The deploy folder `dist/site-public` is written only by that command; if it holds files the build did not produce, the build stops with `SITE_OUT_STALE` (move them to `DELETE/`). In development the link points at `http://localhost:8787/login`.
+The two Sign in with Google buttons on the top page are built into the site at deploy time (`scripts/build-site.mjs`): `npm run deploy:site` replaces the link with `<SITE_APP_ORIGIN>/login`. `SITE_APP_ORIGIN` is the origin of the app (https, no path) and is required: if it is missing or invalid the build stops with `SITE_APP_ORIGIN_MISSING` or `SITE_APP_ORIGIN_INVALID` and nothing is deployed. The deploy folder `dist/site-public` is written only by that command; if it holds files the build did not produce, the build stops with `SITE_OUT_STALE` (move them to `DELETE/`). In development the link points at `http://localhost:8787/login`.
 
 Local start: `npm run dev:site` builds the site into `.wrangler/site-dev` and opens it at `http://localhost:8790`; restart it after editing files in `site/`. `npm run test:site` validates every `site/**/*.html` with html-validate (QC01) and checks the site headers and Worker configuration; `npm test` includes it.
 

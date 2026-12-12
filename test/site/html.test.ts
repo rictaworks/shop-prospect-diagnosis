@@ -204,11 +204,12 @@ describe('static site HTML (QC01)', () => {
     expect(new Set(descriptions).size).toBe(PAGES.length);
   });
 
-  it('has the sign-in marker exactly once, on the button of the top page', () => {
+  it('has the sign-in marker on the two sign-in buttons of the top page only (build-site.mjs replaces each)', () => {
     const marker = 'href="/app-sign-in"';
-    const total = FILES.reduce((sum, file) => sum + (readFileSync(file, 'utf8').split(marker).length - 1), 0);
-    expect(total).toBe(1);
-    expect(read('site/index.html')).toMatch(/<a class="button" href="\/app-sign-in">/);
+    const count = (file: string): number => readFileSync(file, 'utf8').split(marker).length - 1;
+    expect(count(resolve(SITE_DIR, 'index.html'))).toBe(2);
+    for (const file of FILES.filter((file) => !file.endsWith('/site/index.html'))) expect(count(file)).toBe(0);
+    expect(read('site/index.html').match(/<a class="button button-lg" href="\/app-sign-in">/g)).toHaveLength(2);
   });
 
   it('terms and privacy show a machine-readable last-updated date', () => {

@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { TOP_PAGE_H1 } from './support';
 
 // Static site Worker (issues #111 and #112): every page, the shared navigation and the headers every response carries.
 const EMOJI = /\p{Extended_Pictographic}|\p{Emoji_Presentation}|️/u;
 const OWNER_APP = 'http://localhost:18787';
 const SITE = 'http://localhost:18790';
 const PAGES = [
-  { path: '/', title: 'Prospect Diagnosis', current: null },
+  { path: '/', title: TOP_PAGE_H1, current: null },
   { path: '/terms/', title: 'Terms of Use', current: 'Terms of Use' },
   { path: '/privacy/', title: 'Privacy Policy', current: 'Privacy Policy' },
   { path: '/operator/', title: 'Operator', current: 'Operator' },
@@ -88,15 +89,17 @@ test('the brand link returns to the top page', async ({ page }) => {
 
 test('the AI keys section of the top page links to the AI use page', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('main').getByRole('link', { name: 'AI Use page' }).click();
+  await page.getByRole('main').locator('a[href="/ai/"]').click();
   await expect(page).toHaveURL(`${SITE}/ai/`);
 });
 
 test('the sign-in button opens the app', async ({ page }) => {
   await page.goto('/');
-  const button = page.getByRole('main').getByRole('link', { name: 'Sign in with Google' });
-  await expect(button).toHaveAttribute('href', `${OWNER_APP}/login`);
-  await button.click();
+  // The top page has two sign-in buttons (hero and call to action); both must point at the app.
+  const buttons = page.getByRole('main').getByRole('link', { name: 'Sign in with Google' });
+  await expect(buttons).toHaveCount(2);
+  for (const button of await buttons.all()) await expect(button).toHaveAttribute('href', `${OWNER_APP}/login`);
+  await buttons.first().click();
   await expect(page).toHaveURL(new RegExp(`^${OWNER_APP}/`));
 });
 
@@ -138,7 +141,7 @@ test('an unknown path returns the 404 page with status 404, the navigation and t
   expect(problems.filter((text) => !text.includes('status of 404'))).toEqual([]);
   await page.getByRole('main').getByRole('link', { name: 'Back to home page' }).click();
   await expect(page).toHaveURL(`${SITE}/`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Prospect Diagnosis' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: TOP_PAGE_H1 })).toBeVisible();
 });
 
 test('the headers file and the stylesheet are not served as pages', async ({ request }) => {

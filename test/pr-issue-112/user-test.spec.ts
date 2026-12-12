@@ -4,6 +4,7 @@
 //   3. npx playwright test test/pr-issue-112 --project=pr   with E2E_PR_BASE_URL=http://localhost:8787
 // Set SITE_URL for the site (default http://localhost:8790).
 import { expect, test } from '@playwright/test';
+import { TOP_PAGE_H1 } from '../e2e/support';
 
 const SITE_URL = process.env['SITE_URL'] ?? 'http://localhost:8790';
 const NAV = [
@@ -15,7 +16,7 @@ const NAV = [
 
 test('the top page opens and the navigation opens every page', async ({ page }) => {
   await page.goto(`${SITE_URL}/`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Prospect Diagnosis' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: TOP_PAGE_H1 })).toBeVisible();
   for (const entry of NAV) {
     await page.goto(`${SITE_URL}/`);
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: entry.name }).click();
