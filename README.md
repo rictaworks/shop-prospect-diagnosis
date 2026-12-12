@@ -98,6 +98,14 @@ npx playwright test test/e2e --trace off
 
 The end-to-end configuration starts its servers with POSIX shell commands (`mkdir -p`, pipes and redirects), which Windows `cmd.exe` does not run. On Windows, run these two commands from WSL, where Node.js is installed too. They have been verified only on Linux (CI). Start only one end-to-end run at a time.
 
+### Screenshots for the product page
+
+```powershell
+npm run screenshots
+```
+
+The script starts the app on `http://localhost:18797` as the development Owner, using its own local database under `.wrangler/screenshots` and the fictional sample in `scripts/screenshot-seed.sql`. It writes `dashboard.png`, `lead-detail.png`, `draft-check.png` and `weekly-report.png` to `site/assets/screens/`, overwriting the existing files. It needs no keys, no environment variables and no network access. Requests to other hosts are blocked, so icons and web fonts do not appear in the images. The dashboard shows a fixed sample day instead of the run day. Stop anything already using port 18797 before running it.
+
 ## Production deployment
 
 You run each step below yourself. Nothing in this repository deploys on its own. Each Worker is deployed with the Wrangler CLI, and every value that is not in the configuration files is stored as a Cloudflare secret.
