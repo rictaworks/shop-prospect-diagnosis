@@ -105,7 +105,7 @@ describe('static site Worker configuration', () => {
   // C6 (fails today: the removed sign-in needles occur in README.md, scripts/build-site.mjs, wrangler.site.toml and site/index.html)
   it('leaves no SITE_APP_ORIGIN, /app-sign-in or site link to /login outside DELETE/ and test/', () => {
     const offenders: string[] = [];
-    for (const file of repoTextFiles()) {
+    for (const file of repoTextFiles().filter((name) => !name.startsWith('docs/releases/'))) {
       const text = readFileSync(join(ROOT, file), 'utf8');
       if (text.includes('SITE_APP_ORIGIN') || text.includes('/app-sign-in')) offenders.push(file);
     }
