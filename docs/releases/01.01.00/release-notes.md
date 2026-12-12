@@ -1,7 +1,7 @@
 # 01.01.00 Release notes
 
 Date: 2026-12-12 (JST)
-Commit: this release commit (the tagged commit). Code is identical to e1fc728 (audited). Commits after e1fc728 add only release records (573efd8, a1f9278, 9e9580c, 25b4318 and this commit) and retire two user-test specs (fa31c6c, 71edfec); no runtime code changed.
+Commit: this release commit (the tagged commit). Runtime code is identical to e1fc728 (audited). Commits after e1fc728 add release records (573efd8, a1f9278, 9e9580c, 25b4318, 4e96584 and this commit), retire two user-test specs (fa31c6c, 71edfec), and make one repository check skip the release records (10661ad); no runtime code changed.
 
 ## Summary
 
