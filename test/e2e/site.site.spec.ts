@@ -1,18 +1,16 @@
 import { expect, test } from '@playwright/test';
 import { TOP_PAGE_H1 } from './support';
 
-// Static site Worker (issues #111 and #112): every page, the shared navigation and the headers every response carries.
+// Static site Worker (issues #111, #112 and #125): the product page and its sub pages under /shop-prospect-diagnosis/,
+// the shared navigation and the headers every response carries. The Worker runs on http://localhost:18790.
 const EMOJI = /\p{Extended_Pictographic}|\p{Emoji_Presentation}|️/u;
-const OWNER_APP = 'http://localhost:18787';
 const SITE = 'http://localhost:18790';
+const BASE = '/shop-prospect-diagnosis/';
 const PAGES = [
-  { path: '/', title: TOP_PAGE_H1, current: null },
-  { path: '/terms/', title: 'Terms of Use', current: 'Terms of Use' },
-  { path: '/privacy/', title: 'Privacy Policy', current: 'Privacy Policy' },
-  { path: '/operator/', title: 'Operator', current: 'Operator' },
-  { path: '/ai/', title: 'AI Use', current: 'AI Use' },
+  { path: BASE, title: TOP_PAGE_H1, current: null },
+  { path: `${BASE}ai/`, title: 'AI Use', current: 'AI Use' },
 ];
-const NAV_LINKS = 5;
+const NAV_LINKS = 2;
 
 function watchConsole(page: import('@playwright/test').Page): string[] {
   const problems: string[] = [];
@@ -59,15 +57,16 @@ for (const entry of PAGES) {
   });
 }
 
-test('a path without the trailing slash lands on the page', async ({ page }) => {
-  await page.goto('/terms');
-  await expect(page).toHaveURL(`${SITE}/terms/`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Terms of Use' })).toBeVisible();
+// Fails today: the path without the slash is not under the base at all (it would reach the main site).
+test('a path without the trailing slash lands on the AI use page', async ({ page }) => {
+  await page.goto(`${BASE}ai`);
+  await expect(page).toHaveURL(`${SITE}${BASE}ai/`);
+  await expect(page.getByRole('heading', { level: 1, name: 'AI Use' })).toBeVisible();
 });
 
 test('every navigation link opens its page', async ({ page }) => {
   for (const entry of PAGES.filter((item) => item.current !== null)) {
-    await page.goto('/');
+    await page.goto(BASE);
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: entry.current as string }).click();
     await expect(page).toHaveURL(`${SITE}${entry.path}`);
     await expect(page.getByRole('heading', { level: 1, name: entry.title })).toBeVisible();
@@ -75,42 +74,40 @@ test('every navigation link opens its page', async ({ page }) => {
 });
 
 test('the Manual navigation link opens the manual overview', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(BASE);
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Manual' }).click();
-  await expect(page).toHaveURL(`${SITE}/manual/`);
+  await expect(page).toHaveURL(`${SITE}${BASE}manual/`);
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
 });
 
-test('the brand link returns to the top page', async ({ page }) => {
-  await page.goto('/privacy/');
+test('the brand link returns to the top page of the product', async ({ page }) => {
+  await page.goto(`${BASE}ai/`);
   await page.getByRole('banner').getByRole('link', { name: 'Prospect Diagnosis' }).click();
-  await expect(page).toHaveURL(`${SITE}/`);
+  await expect(page).toHaveURL(`${SITE}${BASE}`);
 });
 
 test('the AI keys section of the top page links to the AI use page', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('main').locator('a[href="/ai/"]').click();
-  await expect(page).toHaveURL(`${SITE}/ai/`);
+  await page.goto(BASE);
+  await page.getByRole('main').locator(`a[href="${BASE}ai/"]`).click();
+  await expect(page).toHaveURL(`${SITE}${BASE}ai/`);
 });
 
-test('the sign-in button opens the app', async ({ page }) => {
-  await page.goto('/');
-  // The top page has two sign-in buttons (hero and call to action); both must point at the app.
-  const buttons = page.getByRole('main').getByRole('link', { name: 'Sign in with Google' });
-  await expect(buttons).toHaveCount(2);
-  for (const button of await buttons.all()) await expect(button).toHaveAttribute('href', `${OWNER_APP}/login`);
-  await buttons.first().click();
-  await expect(page).toHaveURL(new RegExp(`^${OWNER_APP}/`));
+// Fails today: the top page still has two sign-in buttons that open the app.
+test('the top page has no sign-in button and no link to the app', async ({ page }) => {
+  await page.goto(BASE);
+  await expect(page.getByRole('link', { name: 'Sign in with Google' })).toHaveCount(0);
+  await expect(page.locator('a[href*="/login"]')).toHaveCount(0);
+  await expect(page.locator('a[href*="/app-sign-in"]')).toHaveCount(0);
 });
 
 test('keyboard: the first Tab shows the skip link and Enter moves to the main content', async ({ page }) => {
-  await page.goto('/terms/');
+  await page.goto(`${BASE}ai/`);
   await page.keyboard.press('Tab');
   const skip = page.getByRole('link', { name: 'Skip to main content' });
   await expect(skip).toBeFocused();
   await expect(skip).toBeInViewport();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`${SITE}/terms/#main`);
+  await expect(page).toHaveURL(`${SITE}${BASE}ai/#main`);
 });
 
 test('no page opens a native dialog', async ({ page }) => {
@@ -123,15 +120,25 @@ test('no page opens a native dialog', async ({ page }) => {
   expect(dialogs).toEqual([]);
 });
 
-test('robots.txt allows crawling', async ({ request }) => {
-  const response = await request.get('/robots.txt');
+test('robots.txt under the base allows the product page', async ({ request }) => {
+  const response = await request.get(`${BASE}robots.txt`);
   expect(response.status()).toBe(200);
-  expect(await response.text()).toContain('User-agent: *');
+  const text = await response.text();
+  expect(text).toContain('User-agent: *');
+  expect(text).toContain(`Allow: ${BASE}`);
 });
 
-test('an unknown path returns the 404 page with status 404, the navigation and the headers', async ({ page }) => {
+// Fails today: the legal pages still exist and the root is served by this Worker.
+test('the removed legal pages and paths outside the base return 404', async ({ request }) => {
+  for (const path of [`${BASE}terms/`, `${BASE}privacy/`, `${BASE}operator/`, '/', '/manual/', '/assets/site.css', '/terms/']) {
+    const response = await request.get(path);
+    expect(response.status(), path).toBe(404);
+  }
+});
+
+test('an unknown path under the base returns the 404 page with status 404, the navigation and the headers', async ({ page }) => {
   const problems = watchConsole(page);
-  const response = await page.goto('/no-such-page');
+  const response = await page.goto(`${BASE}no-such-page`);
   expect(response?.status()).toBe(404);
   expectSecurityHeaders(response?.headers() ?? {});
   await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
@@ -140,13 +147,22 @@ test('an unknown path returns the 404 page with status 404, the navigation and t
   // The browser logs the 404 status of the page itself; anything else (for example a CSP violation) is a failure.
   expect(problems.filter((text) => !text.includes('status of 404'))).toEqual([]);
   await page.getByRole('main').getByRole('link', { name: 'Back to home page' }).click();
-  await expect(page).toHaveURL(`${SITE}/`);
+  await expect(page).toHaveURL(`${SITE}${BASE}`);
   await expect(page.getByRole('heading', { level: 1, name: TOP_PAGE_H1 })).toBeVisible();
 });
 
-test('the headers file and the stylesheet are not served as pages', async ({ request }) => {
+// Fails today: the stylesheet and the headers file are at the root, not under the base.
+test('the headers file is not served and the stylesheet and hero image under the base load', async ({ page, request }) => {
   expect((await request.get('/_headers')).status()).toBe(404);
-  const css = await request.get('/assets/site.css');
+  expect((await request.get(`${BASE}_headers`)).status()).toBe(404);
+  const css = await request.get(`${BASE}assets/site.css`);
   expect(css.status()).toBe(200);
   expect(css.headers()['content-type']).toContain('text/css');
+  const failed: string[] = [];
+  page.on('response', (response) => {
+    if (response.status() >= 400) failed.push(`${response.status()} ${response.url()}`);
+  });
+  await page.goto(BASE);
+  await expect(page.locator('img.lp-hero-image')).toHaveJSProperty('complete', true);
+  expect(failed).toEqual([]);
 });

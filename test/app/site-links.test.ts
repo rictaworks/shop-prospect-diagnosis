@@ -68,9 +68,16 @@ describe('site links', () => {
     expect(siteHref('https://s.example.test', '/terms/')).toBe('https://s.example.test/terms/');
   });
 
-  it.each(SITE_LINKS.map((link) => [link.path]))('link %s points at an existing file in site/', (path) => {
+  // Transitional (issue #125): the legal pages were moved to DELETE/ and the links are removed by #4.
+  const REMOVED_PAGES = ['/terms/', '/privacy/', '/operator/'];
+
+  it.each(SITE_LINKS.filter((link) => !REMOVED_PAGES.includes(link.path)).map((link) => [link.path]))('link %s points at an existing file in site/', (path) => {
     const candidates = path === '/' ? ['site/index.html'] : [`site${path.replace(/\/$/, '')}.html`, `site${path}index.html`];
     expect(candidates.some((file) => existsSync(resolve(ROOT, file)))).toBe(true);
+  });
+
+  it.each(REMOVED_PAGES.map((path) => [path]))('removed page %s no longer exists in site/', (path) => {
+    expect(existsSync(resolve(ROOT, `site${path}index.html`))).toBe(false);
   });
 
   it.each(SITE_LINKS.map((link) => [link.labelKey]))('label key %s exists in en.json', (key) => {

@@ -5,12 +5,11 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { TOP_PAGE_H1 } from './support';
 
 // Top page layout (issue #119): the landing page must match app-ui/LandingPage.dc.html at desktop and mobile widths.
-// The site runs on http://localhost:18790 with the sign-in link built to the owner server (http://localhost:18787).
+// The site runs on http://localhost:18790 under the product page base /shop-prospect-diagnosis/ (no sign-in button since #125).
 const SITE = 'http://localhost:18790';
-const OWNER_APP = 'http://localhost:18787';
+const BASE = '/shop-prospect-diagnosis/';
 const SCREENSHOT_DIR = fileURLToPath(new URL('../../test-results/issue-119', import.meta.url));
 const NAVY = 'rgb(10, 22, 40)';
-const ORANGE = 'rgb(244, 124, 32)';
 const TOUCH_TARGET_MIN = 44;
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -42,7 +41,7 @@ async function widths(page: Page): Promise<{ scroll: number; viewport: number }>
 
 async function openTopPage(page: Page): Promise<string[]> {
   const problems = watchConsole(page);
-  const response = await page.goto('/');
+  const response = await page.goto(BASE);
   expect(response?.status()).toBe(200);
   await expect(page.locator('h1')).toBeVisible();
   return problems;
@@ -91,25 +90,20 @@ function sharedChecks(viewportName: string): void {
     await expectNoHorizontalOverflow(page);
   });
 
-  test(`${viewportName}: both sign-in buttons point at the app and the orange buttons keep navy text`, async ({
-    page,
-  }) => {
+  // Fails today: the hero and the call to action still carry the sign-in buttons.
+  test(`${viewportName}: the page has no sign-in button`, async ({ page }) => {
     await openTopPage(page);
-    const signIn = page.getByRole('main').locator(`a.button[href="${OWNER_APP}/login"]`);
-    await expect(signIn).toHaveCount(2);
-    for (const button of await signIn.all()) {
-      await expect(button).toHaveCSS('background-color', ORANGE);
-      await expect(button).toHaveCSS('color', NAVY);
-    }
+    await expect(page.getByRole('main').getByRole('link', { name: 'Sign in with Google' })).toHaveCount(0);
+    await expect(page.locator('a[href*="/login"]')).toHaveCount(0);
   });
 
   test(`${viewportName}: the manual and AI links in the main content navigate`, async ({ page }) => {
     await openTopPage(page);
-    await page.getByRole('main').locator('a[href="/manual/"]').first().click();
-    await expect(page).toHaveURL(`${SITE}/manual/`);
-    await page.goto('/');
-    await page.getByRole('main').locator('a[href="/ai/"]').first().click();
-    await expect(page).toHaveURL(`${SITE}/ai/`);
+    await page.getByRole('main').locator(`a[href="${BASE}manual/"]`).first().click();
+    await expect(page).toHaveURL(`${SITE}${BASE}manual/`);
+    await page.goto(BASE);
+    await page.getByRole('main').locator(`a[href="${BASE}ai/"]`).first().click();
+    await expect(page).toHaveURL(`${SITE}${BASE}ai/`);
   });
 
   test(`${viewportName}: the colors of the bands match the mock tokens`, async ({ page }) => {
@@ -161,13 +155,8 @@ test.describe('desktop 1440 x 900', () => {
     expect((notItems[2] as Box).y).toBeGreaterThan((notItems[0] as Box).y);
   });
 
-  test('the call to action button is right of its text, and the footer nav is right of the footer info', async ({
-    page,
-  }) => {
+  test('the footer nav is right of the footer info', async ({ page }) => {
     await openTopPage(page);
-    const ctaText = await boxOf(page.locator('.lp-cta-text'));
-    const ctaButton = await boxOf(page.locator('.lp-cta a.button'));
-    expect(ctaButton.x).toBeGreaterThan(ctaText.x + ctaText.width - 1);
     const info = await boxOf(page.locator('.lp-footer-info'));
     const footerNav = await boxOf(page.locator('nav.lp-footer-nav'));
     expect(footerNav.x).toBeGreaterThan(info.x + info.width - 1);
@@ -202,10 +191,8 @@ test.describe('mobile 390 x 844', () => {
     for (const link of links) expect((await boxOf(link)).height).toBeGreaterThanOrEqual(TOUCH_TARGET_MIN);
   });
 
-  test('the call to action button sits under its text', async ({ page }) => {
+  test('the call to action text is visible', async ({ page }) => {
     await openTopPage(page);
-    const ctaText = await boxOf(page.locator('.lp-cta-text'));
-    const ctaButton = await boxOf(page.locator('.lp-cta a.button'));
-    expect(ctaButton.y).toBeGreaterThanOrEqual(ctaText.y + ctaText.height - 1);
+    await expect(page.locator('.lp-cta-text')).toBeVisible();
   });
 });

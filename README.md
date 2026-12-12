@@ -74,9 +74,9 @@ Start one server at a time, each in its own PowerShell window. Wait until it rep
 |---|---|---|
 | App (end users) | `npx wrangler dev` | `http://localhost:8787/workspaces` |
 | Admin (developer console) | `npx wrangler dev -c wrangler.admin.toml --port 8788 --var APP_ENV:development` | `http://localhost:8788/stops` |
-| Static site | `npm run dev:site` | `http://localhost:8790` |
+| Static site | `npm run dev:site` | `http://localhost:8790/shop-prospect-diagnosis/` |
 
-The admin server reads the same local database, so run the migration and seed steps above first. The static site needs no database. The app's footer links point to `http://localhost:8790` in development.
+The admin server reads the same local database, so run the migration and seed steps above first. The static site needs no database. The app's footer links point to `http://localhost:8790` in development. If `npm run dev:site` stops with `SITE_OUT_STALE`, move `.wrangler/site-dev` to `DELETE/` and run it again.
 
 ### Checks
 
@@ -154,7 +154,7 @@ You run each step below yourself. Nothing in this repository deploys on its own.
 5. Attach the custom domains. In the Cloudflare dashboard, open Workers & Pages, select the Worker, then go to Settings, Domains & Routes, Add, Custom domain. Use these placeholders, replacing `example.com` with your own domain:
    - App: `app.example.com`
    - Admin: `admin.example.com`
-   - Static site: `www.example.com` (after step 10 has created the site Worker)
+   - Static site: not a custom domain. The product page is served by the route `example.com/shop-prospect-diagnosis/*` (your zone) set in `wrangler.site.toml`. Only the maintainer deploys it; a self-hosted deployment does not need it.
 
 6. Create the Google OAuth client. In the Google Cloud console, open APIs & Services, Credentials, Create credentials, OAuth client ID, and choose the Web application type. Add the authorized redirect URI `https://app.example.com/auth/google/callback`. The app requests only the `openid` and `profile` scopes. Keep the client ID and client secret for step 9.
 
@@ -181,7 +181,6 @@ You run each step below yourself. Nothing in this repository deploys on its own.
    | `CF_ACCESS_AUD` | admin | Application Audience (AUD) tag from step 8 | Yes |
    | `CF_OBSERVABILITY_API_TOKEN` | admin | API token with the Account, Workers Observability, Read permission. Without it, `/incidents` answers 503 | No |
    | `CF_ACCOUNT_ID` | admin | Your Cloudflare account ID. Needed together with the token above; without either, `/incidents` answers 503 | No |
-   | `SITE_APP_ORIGIN` | build only | Not a Worker variable. A shell environment variable read by `npm run deploy:site` (step 10) | Yes, for the site build |
 
    The Gemini and Jev keys are not configured on the server. They are entered in the browser by each user and are never stored by the app.
 
@@ -232,33 +231,28 @@ You run each step below yourself. Nothing in this repository deploys on its own.
    npx wrangler secret list -c wrangler.admin.toml
    ```
 
-10. Build and deploy the static site. The build copies `site/` into `dist/site-public` and points the sign-in button at `SITE_APP_ORIGIN` + `/login`. The origin must be a bare `https` origin with no path.
+10. Build and deploy the static site. The build copies `site/` into `dist/site-public/shop-prospect-diagnosis/`, puts `_headers` at the root of `dist/site-public`, and deploys the route in `wrangler.site.toml`. It needs no environment variable.
 
-    ```powershell
-    $env:SITE_APP_ORIGIN="https://app.example.com"
+    ```bash
     npm run deploy:site
     ```
 
-    ```bash
-    SITE_APP_ORIGIN=https://app.example.com npm run deploy:site
-    ```
-
-    If the value is missing, the build stops with `SITE_APP_ORIGIN_MISSING`. If it is not a bare `https` origin, it stops with `SITE_APP_ORIGIN_INVALID`. If `dist/site-public` holds files that the build did not produce, it stops with `SITE_OUT_STALE`; move those files out of the project (for example into `DELETE/`) and run the command again.
+    If `dist/site-public` holds files that the build did not produce, it stops with `SITE_OUT_STALE`; move those files out of the project (for example into `DELETE/`) and run the command again.
 
 ### After deployment: checks
 
-- Open `https://www.example.com/`. The landing page loads, and its Sign in with Google button goes to `https://app.example.com/login`.
+- Open `https://www.example.com/shop-prospect-diagnosis/`. The product page loads, with the Manual and AI Use links and no sign-in button.
 - On `https://app.example.com/login`, sign in with Google. Then open the workspaces page and create a workspace.
 - Open `https://admin.example.com/stops`. Cloudflare Access asks you to sign in. The page is read-only.
 - Open `https://admin.example.com/incidents`. It answers 503 until `CF_OBSERVABILITY_API_TOKEN` and `CF_ACCOUNT_ID` are set.
 - Check the response headers of the static site. In PowerShell, use `curl.exe` (in Windows PowerShell 5.1, `curl` is an alias for `Invoke-WebRequest`):
 
   ```powershell
-  curl.exe -sI https://www.example.com/
+  curl.exe -sI https://www.example.com/shop-prospect-diagnosis/
   ```
 
   ```bash
-  curl -sI https://www.example.com/
+  curl -sI https://www.example.com/shop-prospect-diagnosis/
   ```
 
 ### Updating
@@ -273,12 +267,11 @@ npm run build
 npx wrangler d1 migrations apply shop-prospect-diagnosis --remote
 npx wrangler deploy
 npx wrangler deploy -c wrangler.admin.toml
-$env:SITE_APP_ORIGIN="https://app.example.com"
 npm run deploy:site
 ```
 
 - To change a value, run `npx wrangler secret put NAME` again (add `-c wrangler.admin.toml` for an admin name).
-- If the app origin changes, update `APP_BASE_URL`, the Google redirect URI, the Turnstile hostname, and `SITE_APP_ORIGIN` for the site build, then deploy again.
+- If the app origin changes, update `APP_BASE_URL`, the Google redirect URI and the Turnstile hostname, then deploy again.
 - If the site origin changes, update `SITE_BASE_URL`.
 
 ## Pages
@@ -309,14 +302,11 @@ npm run deploy:site
 
 ## Static site pages
 
-The public site is a separate Worker (`shop-prospect-diagnosis-site`, Workers Static Assets only, `wrangler.site.toml`, files in `site/`). It has no script, no bindings and sets no cookie; the security headers (CSP, HSTS and others) come from `site/_headers`. The pages use the same design tokens as the app. The user manual lives under `site/manual/`; every app label it quotes is a `<span class="ui-label" data-i18n="KEY">` whose text is tested to equal the value of `KEY` in `src/app/i18n/en.json`, and the key must be used by the app.
+The public site is a separate Worker (`shop-prospect-diagnosis-site`, Workers Static Assets only, `wrangler.site.toml`, files in `site/`). Its pages are served under `https://www.example.com/shop-prospect-diagnosis/` (development: `http://localhost:8790/shop-prospect-diagnosis/`); the URLs in the table below are relative to that base. Paths outside the base and unknown paths return 404. It has no script, no bindings and sets no cookie; the security headers (CSP, HSTS and others) come from `site/_headers`. The pages use the same design tokens as the app. The user manual lives under `site/manual/`; every app label it quotes is a `<span class="ui-label" data-i18n="KEY">` whose text is tested to equal the value of `KEY` in `src/app/i18n/en.json`, and the key must be used by the app.
 
 | Page | URL | Notes |
 |---|---|---|
-| Top (landing page) | `/` | `site/index.html`: hero (headline, Sign in with Google button, manual link, image `site/assets/lp-hero.webp`), how it works, what it does, what it does not do, your AI keys, open source call to action; both Sign in with Google buttons open the app |
-| Terms of Use | `/terms/` | `site/terms/index.html` |
-| Privacy Policy | `/privacy/` | `site/privacy/index.html`, includes the cookies |
-| Operator | `/operator/` | `site/operator/index.html` |
+| Top (product page) | `/` | `site/index.html`: hero (headline, manual link, image `site/assets/lp-hero.webp`), how it works, what it does, what it does not do, your AI keys, open source call to action. No sign-in button |
 | AI Use | `/ai/` | `site/ai/index.html` |
 | Manual | `/manual/` | `site/manual/index.html`: overview, who should read which page, and the list of manual pages |
 | Getting started | `/manual/getting-started/` | `site/manual/getting-started/index.html`: sign in, workspace, invitations, settings (Owner) |
@@ -329,9 +319,9 @@ The public site is a separate Worker (`shop-prospect-diagnosis-site`, Workers St
 
 The app links to the site top, Terms of Use, Privacy Policy and Operator pages from the footer of the sign-in page, every page with the sidebar, and the stop-contact page (`/opt-out`). The base of the link is `SITE_BASE_URL` (an origin without a path). In production it is required and must be `https`; if it is missing or invalid, those pages return the error page and the log carries `SITE_BASE_URL_MISSING` or `SITE_BASE_URL_INVALID`. In development it defaults to `http://localhost:8790`.
 
-The two Sign in with Google buttons on the top page are built into the site at deploy time (`scripts/build-site.mjs`): `npm run deploy:site` replaces the link with `<SITE_APP_ORIGIN>/login`. `SITE_APP_ORIGIN` is the origin of the app (https, no path) and is required: if it is missing or invalid the build stops with `SITE_APP_ORIGIN_MISSING` or `SITE_APP_ORIGIN_INVALID` and nothing is deployed. The deploy folder `dist/site-public` is written only by that command; if it holds files the build did not produce, the build stops with `SITE_OUT_STALE` (move them to `DELETE/`). In development the link points at `http://localhost:8787/login`.
+`npm run deploy:site` runs the build (`scripts/build-site.mjs`) and deploys the route in `wrangler.site.toml`. The build copies `site/` unchanged into `<out>/shop-prospect-diagnosis/`, and `site/_headers` into `<out>/`, because Workers Static Assets reads `_headers` only at the root. It takes no environment variable. The output folder (`dist/site-public`, `.wrangler/site-dev`, `.wrangler/site-check`, `.wrangler/e2e/site-public`) is never cleared: if it holds files the build did not produce, the build stops with `SITE_OUT_STALE`. Move those files to `DELETE/` and run it again; this applies to folders built before the base layout.
 
-Local start: `npm run dev:site` builds the site into `.wrangler/site-dev` and opens it at `http://localhost:8790`; restart it after editing files in `site/`. `npm run test:site` validates every `site/**/*.html` with html-validate (QC01) and checks the site headers and Worker configuration; `npm test` includes it.
+Local start: `npm run dev:site` builds the site into `.wrangler/site-dev` and opens it at `http://localhost:8790/shop-prospect-diagnosis/`; restart it after editing files in `site/`. `npm run test:site` validates every `site/**/*.html` with html-validate (QC01) and checks the site headers and Worker configuration; `npm test` includes it.
 
 ## Admin Worker pages
 

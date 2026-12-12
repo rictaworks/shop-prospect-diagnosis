@@ -5,6 +5,7 @@ import { SITE_DIR, read } from './files';
 
 // Top page (issue #119): the landing page rebuilt from app-ui/LandingPage.dc.html.
 // These tests read site/index.html and site/assets/site.css as they are on disk (no build step).
+const BASE = '/shop-prospect-diagnosis/';
 const INDEX = read('site/index.html');
 const CSS = read('site/assets/site.css');
 const HERO_IMAGE = resolve(SITE_DIR, 'assets/lp-hero.webp');
@@ -111,7 +112,8 @@ describe('landing page structure (site/index.html)', () => {
       href: m[1] as string,
       label: m[2] as string,
     }));
-    expect(header).toHaveLength(5);
+    // Fails today: the header has five links (two legal pages and Operator are removed by this change).
+    expect(header).toHaveLength(2);
     expect(footer).toEqual(header);
   });
 
@@ -126,21 +128,22 @@ describe('landing page structure (site/index.html)', () => {
   it('links the manual and the AI keys pages from the main content, and each target page exists', () => {
     const main = /<main id="main"[\s\S]*?<\/main>/.exec(INDEX)?.[0] ?? '';
     for (const [href, target] of [
-      ['/manual/', 'manual/index.html'],
-      ['/manual/ai-keys/', 'manual/ai-keys/index.html'],
-      ['/ai/', 'ai/index.html'],
+      [`${BASE}manual/`, 'manual/index.html'],
+      [`${BASE}manual/ai-keys/`, 'manual/ai-keys/index.html'],
+      [`${BASE}ai/`, 'ai/index.html'],
     ] as const) {
       expect(main).toContain(`href="${href}"`);
       expect(existsSync(resolve(SITE_DIR, target))).toBe(true);
     }
   });
 
-  it('has the sign-in marker exactly twice, on the two buttons of the mock (hero and call to action)', () => {
-    expect(INDEX.split('href="/app-sign-in"').length - 1).toBe(2);
-    expect(countMatches(INDEX, /<a class="button button-lg" href="\/app-sign-in">/g)).toBe(2);
-    expect(countMatches(INDEX, /Sign in with Google<\/a>/g)).toBe(2);
-    expect(sectionById(INDEX, 'cta-title')).toContain('href="/app-sign-in"');
-    expect(sections(INDEX)[0]).toContain('href="/app-sign-in"');
+  // Fails today: the hero and the call to action both link to /app-sign-in.
+  it('has no sign-in button and no link to the app, and keeps the manual link in the hero and the call to action heading', () => {
+    expect(INDEX).not.toContain('/app-sign-in');
+    expect(INDEX).not.toContain('Sign in with Google');
+    expect(INDEX).not.toMatch(/fa-google/);
+    expect(sections(INDEX)[0]).toContain(`href="${BASE}manual/"`);
+    expect(sectionById(INDEX, 'cta-title')).toContain('<h2 id="cta-title">');
   });
 
   it('uses Font Awesome icons only, each hidden from assistive technology, and no inline SVG', () => {
@@ -182,7 +185,7 @@ describe('landing page hero image (site/assets/lp-hero.webp)', () => {
     expect(images).toHaveLength(1);
     const tag = images[0] as string;
     expect(tag).toContain('class="lp-hero-image"');
-    expect(tag).toContain('src="/assets/lp-hero.webp"');
+    expect(tag).toContain(`src="${BASE}assets/lp-hero.webp"`);
     expect(tag).toContain('width="1200"');
     expect(tag).toContain('height="900"');
     expect(tag).toContain('loading="eager"');
@@ -256,7 +259,8 @@ describe('landing page copy and rules', () => {
   });
 
   it('keeps the same header navigation labels as the other pages', () => {
-    const expected = ['Manual', 'Terms of Use', 'Privacy Policy', 'Operator', 'AI Use'];
+    // Fails today: the header still labels the removed Terms of Use, Privacy Policy and Operator pages.
+    const expected = ['Manual', 'AI Use'];
     expect(navLinks(INDEX, /<nav class="site-nav" aria-label="[^"]+">[\s\S]*?<\/nav>/).map((l) => l.label)).toEqual(
       expected,
     );

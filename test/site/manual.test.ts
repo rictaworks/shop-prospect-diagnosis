@@ -6,14 +6,15 @@ import en from '../../src/app/i18n/en.json';
 import { listFiles } from '../conventions/scanner';
 import { KEY_URLS, ROOT, SITE_DIR, read, relativeToRoot, siteHtmlFiles } from './files';
 
+const BASE = '/shop-prospect-diagnosis/';
 const MANUAL = [
-  { file: 'site/manual/index.html', path: '/manual/' },
-  { file: 'site/manual/getting-started/index.html', path: '/manual/getting-started/' },
-  { file: 'site/manual/sales-rep/index.html', path: '/manual/sales-rep/' },
-  { file: 'site/manual/owner/index.html', path: '/manual/owner/' },
-  { file: 'site/manual/ai-keys/index.html', path: '/manual/ai-keys/' },
-  { file: 'site/manual/stop-requests/index.html', path: '/manual/stop-requests/' },
-  { file: 'site/manual/faq/index.html', path: '/manual/faq/' },
+  { file: 'site/manual/index.html', path: `${BASE}manual/` },
+  { file: 'site/manual/getting-started/index.html', path: `${BASE}manual/getting-started/` },
+  { file: 'site/manual/sales-rep/index.html', path: `${BASE}manual/sales-rep/` },
+  { file: 'site/manual/owner/index.html', path: `${BASE}manual/owner/` },
+  { file: 'site/manual/ai-keys/index.html', path: `${BASE}manual/ai-keys/` },
+  { file: 'site/manual/stop-requests/index.html', path: `${BASE}manual/stop-requests/` },
+  { file: 'site/manual/faq/index.html', path: `${BASE}manual/faq/` },
 ];
 const SUB_NAV_RE = /<nav class="manual-nav"[\s\S]*?<\/nav>/g;
 const SITE_NAV_LABEL_RE = /<nav class="site-nav" aria-label="([^"]+)"/;
@@ -98,7 +99,10 @@ describe('user manual pages (issue 113)', () => {
     for (const block of stripped) expect(block).toBe(stripped[0]);
     const hrefs = [...(stripped[0] ?? '').matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
     expect(hrefs).toEqual(MANUAL.map(({ path }) => path));
-    for (const path of hrefs) expect(existsSync(resolve(SITE_DIR, (path as string).slice(1), 'index.html'))).toBe(true);
+    for (const path of hrefs) {
+      expect((path as string).startsWith(BASE)).toBe(true);
+      expect(existsSync(resolve(SITE_DIR, (path as string).slice(BASE.length), 'index.html'))).toBe(true);
+    }
   });
 
   it('pages outside the manual have no manual sub-navigation', () => {
@@ -147,7 +151,7 @@ describe('user manual pages (issue 113)', () => {
     for (const { file } of MANUAL) {
       const html = read(file);
       expect(html).not.toContain('/app-sign-in');
-      expect(html).not.toMatch(/href="\/(workspaces|settings|login|dashboard|opt-out)/);
+      expect(html).not.toMatch(/href="\/(?:shop-prospect-diagnosis\/)?(workspaces|settings|login|dashboard|opt-out)/);
     }
   });
 
