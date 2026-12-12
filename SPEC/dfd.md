@@ -55,7 +55,7 @@ flowchart TB
     turnstile["Cloudflare Turnstile"]
     logs["Workers log store"]
 
-    p1("P1 Sign in, workspaces, members, invitations")
+    p1("P1 Sign in and out, workspaces, members, invitations")
     p2("P2 Register lead and save observations")
     p3("P3 Judge: eligibility, diagnosis, channels")
     p4("P4 Draft, F5 check, record send")

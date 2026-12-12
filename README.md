@@ -62,7 +62,7 @@ The seed creates one workspace with the development Owner and Rep as members, a 
 
 ### Auto login (development)
 
-With `APP_ENV=development` (set in `.dev.vars`) every request is treated as signed in as a fixed development user, so no Google account is needed and `/login` redirects to `/workspaces`. By default this is the Owner ("Development user"). Production (`APP_ENV=production`) has no such shortcut: only a valid signed session cookie from Google sign-in authenticates a visitor, and `DEV_AUTH_AS` is ignored there.
+With `APP_ENV=development` (set in `.dev.vars`) every request is treated as signed in as a fixed development user, so no Google account is needed and `/login` redirects to `/workspaces`. By default this is the Owner ("Development user"). Production (`APP_ENV=production`) has no such shortcut: only a valid signed session cookie from Google sign-in authenticates a visitor, `DEV_AUTH_AS` is ignored, and a signed-out session no longer authenticates.
 
 To test Rep-only pages (shop registration, diagnosis, drafting, reply classification, weekly report confirmation) as the fixed Rep ("Development sales rep"), put `DEV_AUTH_AS=rep` in `.dev.vars` and restart `wrangler dev`. Any other value makes every request fail with an error.
 
@@ -286,7 +286,7 @@ npm run deploy:site
 | Sign in | `/login` | Google sign-in button. The footer links to the static site top |
 | Google sign-in start | `/auth/google` | Redirects to Google (authorization code flow with PKCE) |
 | Google sign-in callback | `/auth/google/callback` | Creates the session |
-| Sign out | `POST /logout` | Button in the sidebar of every signed-in page |
+| Sign out | `POST /logout` | Button in the sidebar of every signed-in page. In production, when the cookie contains a validly signed, unexpired token, sign-out records its `sid` and expiry in `revoked_sessions`, then clears the cookie; a copy of that cookie no longer signs anyone in. Other sessions for the same user remain signed in. |
 | Workspaces | `/workspaces` | List workspaces; `POST /workspaces` creates one |
 | Workspace switch | `/workspaces/switch?ws=<id>` | Target of the sidebar workspace selector: a member is redirected to that workspace's dashboard, anyone else gets 404 |
 | Workspace | `/workspaces/:id` | Workspace home |

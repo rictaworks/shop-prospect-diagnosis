@@ -395,7 +395,7 @@ components:
       type: apiKey
       in: cookie
       name: __Host-sp_session
-      description: "Signed session token issued after Google sign-in; valid for 7 days; cookie attributes HttpOnly, Secure, SameSite=Lax; not needed when `APP_ENV=development`."
+      description: "Signed session token issued after Google sign-in; valid for 7 days; cookie attributes HttpOnly, Secure, SameSite=Lax; not needed when `APP_ENV=development`; sign-out ends the session."
   parameters:
     WorkspaceId:
       name: id

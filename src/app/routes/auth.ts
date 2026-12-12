@@ -21,7 +21,7 @@ import {
 } from '../auth/oauth';
 import { isSameOriginRequest } from '../auth/csrf';
 import { constantTimeEqual } from '../auth/crypto';
-import { createSessionToken, resolveUser } from '../auth/session';
+import { createSessionToken, resolveUser, revokeSession } from '../auth/session';
 import { openToken, sealToken } from '../auth/token';
 import { htmlDocument } from '../views/render';
 import { LoginPage } from '../views/login';
@@ -118,7 +118,7 @@ export function createAuthRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
     return c.redirect(safeNext(String(stored.next)) ?? '/workspaces', 303);
   });
 
-  router.post('/logout', (c) => {
+  router.post('/logout', async (c) => {
     if (!isSameOriginRequest(c.req.raw)) {
       return htmlDocument(
         c,
@@ -126,6 +126,8 @@ export function createAuthRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
         StatusPage({ shell: shellOf(c, null), title: t('status.forbidden.title'), body: t('status.forbidden.body'), actionHref: "/login", actionLabel: t('login.heading') }),
       );
     }
+    // Revoke first: if the database fails, the request fails and the visitor is not told they are signed out.
+    await revokeSession(c, nowSeconds(deps));
     c.header('Set-Cookie', clearedSessionCookie(), { append: true });
     return c.redirect('/login', 303);
   });

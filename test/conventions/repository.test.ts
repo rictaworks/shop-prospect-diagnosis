@@ -40,4 +40,14 @@ describe('repository conventions', () => {
     );
     expect(rootDocs).toEqual([]);
   });
+
+  // A fingerprint without a commit matches that line forever, so a different value put there would be hidden.
+  it('.gitleaksignore accepts findings of specific past commits only', () => {
+    const entries = readFileSync(resolve(ROOT, '.gitleaksignore'), 'utf8')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '' && !line.startsWith('#'));
+    expect(entries.length).toBeGreaterThan(0);
+    expect(entries.filter((entry) => !/^[0-9a-f]{40}:[^:]+:[a-z0-9-]+:\d+$/.test(entry))).toEqual([]);
+  });
 });
