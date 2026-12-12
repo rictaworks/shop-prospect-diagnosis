@@ -306,7 +306,7 @@ The public site is a separate Worker (`shop-prospect-diagnosis-site`, Workers St
 
 | Page | URL | Notes |
 |---|---|---|
-| Top (product page) | `/` | `site/index.html`: hero (headline, manual link, image `site/assets/lp-hero.webp`), how it works, what it does, what it does not do, your AI keys, open source call to action. No sign-in button |
+| Top (product page) | `/` | `site/index.html`: hero (headline, source and manual links), features, specifications, application screens (`site/assets/screens/*.png`, fictional sample data), get the software, environment requirements, how to use, license, disclaimer and contact (`#legal`). Header links: Manual, AI Use, GitHub. No sign-in button |
 | AI Use | `/ai/` | `site/ai/index.html` |
 | Manual | `/manual/` | `site/manual/index.html`: overview, who should read which page, and the list of manual pages |
 | Getting started | `/manual/getting-started/` | `site/manual/getting-started/index.html`: sign in, workspace, invitations, settings (Owner) |

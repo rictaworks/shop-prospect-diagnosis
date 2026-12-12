@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Prospect Diagnosis</title>
+<title>Prospect Diagnosis - Open-source local store outreach app</title>
 <meta name="description" content="Prospect Diagnosis is an open-source web application that helps sales representatives diagnose local stores and draft contact messages.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Prospect Diagnosis">
-<meta property="og:title" content="Prospect Diagnosis">
+<meta property="og:title" content="Prospect Diagnosis - Open-source local store outreach app">
 <meta property="og:description" content="Prospect Diagnosis is an open-source web application that helps sales representatives diagnose local stores and draft contact messages.">
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary">
@@ -24,78 +24,122 @@
 <a class="brand" href="/shop-prospect-diagnosis/"><i class="fa-solid fa-check" aria-hidden="true"></i><span>Prospect Diagnosis</span></a>
 <nav class="site-nav" aria-label="Main navigation">
 <a href="/shop-prospect-diagnosis/manual/">Manual</a>
-<a href="/shop-prospect-diagnosis/ai/">AI Use</a>
+<a href="/shop-prospect-diagnosis/ai/">AI Use</a><a class="site-nav-external" href="https://github.com/rictaworks/shop-prospect-diagnosis" rel="noopener noreferrer">GitHub<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i><span class="visually-hidden">(External site)</span></a>
 </nav>
 </header>
 <main id="main" class="lp-main">
-<section class="lp-band lp-band-navy lp-hero">
-<div class="lp-container lp-hero-grid">
-<div class="lp-hero-text">
-<p class="lp-eyebrow">For marketing support businesses and their sales reps</p>
-<h1>Diagnose local stores and draft contact messages</h1>
+<section id="top" class="lp-band lp-band-navy lp-top" aria-labelledby="hero-title">
+<div class="lp-container lp-top-inner">
+<p class="lp-eyebrow">Open-source outreach aid</p>
+<h1 id="hero-title">Diagnose local stores and draft contact messages</h1>
 <div class="underline"></div>
-<p class="lp-lead">Prospect Diagnosis is a web application that helps sales representatives diagnose local stores based on observations of their public pages and draft contact messages. The service is provided as free open-source software.</p>
+<p class="lp-lead">Prospect Diagnosis is a web application that helps sales representatives diagnose local stores based on observations of their public pages and draft contact messages. The software is open-source under the MIT License and runs on your own Cloudflare account, as we do not operate a hosted version.</p>
+<ul class="lp-badges">
+<li>MIT License</li><li>Cloudflare Workers and D1</li><li>Bring your own AI keys</li><li>English UI</li>
+</ul>
 <div class="lp-actions">
+<a class="button button-lg" href="https://github.com/rictaworks/shop-prospect-diagnosis" rel="noopener noreferrer"><i class="fa-solid fa-code" aria-hidden="true"></i>View source on GitHub</a>
 <a class="lp-text-link" href="/shop-prospect-diagnosis/manual/">Read the manual<i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
 </div>
 </div>
-<div class="lp-hero-media">
-<img class="lp-hero-image" src="/shop-prospect-diagnosis/assets/lp-hero.webp" alt="Storefront with an awning under a magnifying glass, a checklist card with check marks, and a card with blank text lines." width="1200" height="900" loading="eager" decoding="async">
+</section>
+<section class="lp-band" aria-labelledby="features-title">
+<div class="lp-container lp-stack">
+<div class="lp-heading"><h2 id="features-title">Features</h2><div class="underline"></div></div>
+<ul class="lp-grid lp-grid-features">
+<li class="lp-card"><span class="lp-icon" aria-hidden="true"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></span><h3>Store diagnosis</h3><p>Eligibility is checked first. The diagnosis names a primary issue across four axes and is valid for 30 days.</p></li>
+<li class="lp-card"><span class="lp-icon" aria-hidden="true"><i class="fa-solid fa-pen" aria-hidden="true"></i></span><h3>Message drafts</h3><p>Drafts are made with your Gemini key or by hand. The representative reads, edits, and sends the message.</p></li>
+<li class="lp-card"><span class="lp-icon" aria-hidden="true"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i></span><h3>Code-based checks</h3><p>Every draft is checked for evidence and banned phrases. A failed draft is regenerated one time before manual editing.</p></li>
+<li class="lp-card"><span class="lp-icon" aria-hidden="true"><i class="fa-solid fa-comment" aria-hidden="true"></i></span><h3>Reply classification</h3><p>Paste the reply to classify intent with Jev or by hand. Reply text is sent for classification and is not saved.</p></li>
+<li class="lp-card"><span class="lp-icon" aria-hidden="true"><i class="fa-solid fa-chart-column" aria-hidden="true"></i></span><h3>Weekly reports</h3><p>Reports show totals computed by code and an optional Gemini summary. Representatives confirm reports after the week ends.</p></li>
+<li class="lp-card"><span class="lp-icon" aria-hidden="true"><i class="fa-solid fa-ban" aria-hidden="true"></i></span><h3>Stop ledger</h3><p>Every message includes a stop link. Stopped stores go on the ledger and cannot be registered again in that workspace.</p></li>
+</ul>
 </div>
+</section>
+<section class="lp-band lp-band-white" aria-labelledby="spec-title">
+<div class="lp-container lp-stack">
+<div class="lp-heading"><h2 id="spec-title">Specifications</h2><div class="underline"></div></div>
+<dl class="lp-spec">
+<div class="lp-spec-row"><dt>Target users</dt><dd>Owners register service definitions and sender information. Representatives register leads, diagnose stores, draft messages, and record contact.</dd></div>
+<div class="lp-spec-row"><dt>Output limitations</dt><dd>The application never sends messages to stores. It does not collect store information automatically. Keys are never stored on the server or in the database. It has no billing feature and does not display AI prices.</dd></div>
+<div class="lp-spec-row"><dt>Data input</dt><dd>Representatives enter the store name, industry, city, and website URL. Observations are typed in from public pages. Emails and phone numbers are not stored.</dd></div>
+<div class="lp-spec-row"><dt>System requirements</dt><dd>The application requires Node.js 22.19 or later in the 22 line, or Node.js 24. Production deployment requires a Cloudflare account with Workers, D1, Turnstile, and Zero Trust. A Google Cloud project is also required for authentication.</dd></div>
+</dl>
+</div>
+</section>
+<section class="lp-band" aria-labelledby="screens-title">
+<div class="lp-container lp-stack">
+<div class="lp-heading"><h2 id="screens-title">Application screens</h2><div class="underline"></div><p class="lp-intro">The following images show fictional sample data. The numbers displayed are illustrative and do not represent expected results.</p></div>
+<div class="lp-grid lp-grid-screens">
+<figure class="lp-shot">
+<img src="/shop-prospect-diagnosis/assets/screens/dashboard.png" alt="A panel showing fictional sample data with counters for follow-ups, replies, ready messages, meetings, and leads" width="1280" height="800" loading="lazy" decoding="async">
+<figcaption><strong>Dashboard</strong><span>View daily tasks, follow-up deadlines, and the unread notification count.</span></figcaption>
+</figure>
+<figure class="lp-shot">
+<img src="/shop-prospect-diagnosis/assets/screens/lead-detail.png" alt="Fictional sample data displaying eligibility checks, a four-axis diagnosis with observation dates, and available channels" width="1280" height="800" loading="lazy" decoding="async">
+<figcaption><strong>Lead details</strong><span>Check eligibility, examine the four-axis diagnosis, and see available contact channels.</span></figcaption>
+</figure>
+<figure class="lp-shot">
+<img src="/shop-prospect-diagnosis/assets/screens/draft-check.png" alt="A drafted message using fictional sample data, showing 221 of 1500 characters and a green panel with passed code checks" width="1280" height="800" loading="lazy" decoding="async">
+<figcaption><strong>Draft and check</strong><span>Read the drafted message and verify it passes all code checks before sending.</span></figcaption>
+</figure>
+<figure class="lp-shot">
+<img src="/shop-prospect-diagnosis/assets/screens/weekly-report.png" alt="Fictional sample data presenting a weekly summary, a pipeline table with counts like new leads, and an excluded list" width="1280" height="800" loading="lazy" decoding="async">
+<figcaption><strong>Weekly report</strong><span>Read the weekly summary, pipeline totals, and exclusion counts by reason.</span></figcaption>
+</figure>
+</div>
+</div>
+</section>
+<section id="get-it" class="lp-band lp-band-navy" aria-labelledby="get-title">
+<div class="lp-container lp-stack">
+<div class="lp-heading"><h2 id="get-title">Get the software</h2><div class="underline"></div><p class="lp-intro">The application has no installer or binary file. You can obtain the source code from GitHub. The repository contains the application, database migrations, tests, and documentation.</p></div>
+<div class="lp-grid lp-grid-get">
+<div class="lp-get-card"><h3>Source code</h3><p>The repository is public and contains the application, database migrations, tests, and documentation. Nothing is deployed by this repository itself.</p>
+<a class="button button-lg" href="https://github.com/rictaworks/shop-prospect-diagnosis" rel="noopener noreferrer"><i class="fa-brands fa-github" aria-hidden="true"></i>View repository</a></div>
+<div class="lp-get-card"><h3>Releases</h3><p>Tagged versions will be published on the GitHub Releases page. Currently, no releases are published.</p>
+<a class="button-outline" href="https://github.com/rictaworks/shop-prospect-diagnosis/releases" rel="noopener noreferrer"><i class="fa-solid fa-tag" aria-hidden="true"></i>View releases</a></div>
+</div>
+</div>
+</section>
+<section class="lp-band lp-band-flush" aria-labelledby="env-title">
+<div class="lp-container lp-env">
+<h2 id="env-title">Environment requirements</h2><div class="underline"></div>
+<ul class="lp-env-list">
+<li>Requires Node.js 22.19 or later in the 22 line, or Node.js 24. Versions 23 and 25 are unsupported. npm and Git are also required.</li>
+<li>Windows PowerShell 5.1 or PowerShell 7 is required. Bash commands are provided where different. End-to-end tests require WSL.</li>
+<li>Production requires a Cloudflare account with Workers, D1, Turnstile, and Zero Trust. A domain managed by Cloudflare is also needed.</li>
+<li>Keys are saved only in your browser. Without a key, drafts and classification can be done by hand. <a class="lp-inline-link" href="/shop-prospect-diagnosis/ai/">AI Use page</a></li>
+</ul>
 </div>
 </section>
 <section class="lp-band" aria-labelledby="how-title">
 <div class="lp-container lp-stack">
-<div class="lp-heading"><h2 id="how-title">How the application works</h2><div class="underline"></div></div>
+<div class="lp-heading"><h2 id="how-title">How to use</h2><div class="underline"></div></div>
 <ol class="lp-grid lp-grid-steps">
-<li class="lp-card"><span class="lp-step-number" aria-hidden="true">1</span><h3>Register a store</h3><p>Enter the store name, industry, city, and website URL. Provide a Maps URL if no website exists.</p></li>
-<li class="lp-card"><span class="lp-step-number" aria-hidden="true">2</span><h3>Observe and diagnose</h3><p>Enter observations from public pages. A diagnosis is made for eligible stores and shows a primary issue.</p></li>
-<li class="lp-card"><span class="lp-step-number" aria-hidden="true">3</span><h3>Draft and check</h3><p>Draft messages by hand or with Gemini. Code rules check for evidence, numbers, and banned phrases.</p></li>
-<li class="lp-card"><span class="lp-step-number" aria-hidden="true">4</span><h3>Send and follow up</h3><p>Copy and send the message from your account. You can send up to two follow-ups at specific intervals.</p></li>
+<li class="lp-card"><span class="lp-step-number" aria-hidden="true">1</span><h3>Clone and install</h3><p>Clone the repository to your local machine and run <code>npm ci</code> to install the required dependencies.</p></li>
+<li class="lp-card"><span class="lp-step-number" aria-hidden="true">2</span><h3>Local development</h3><p>Create local database tables and sample data, then run the development server. The application uses a fixed development user, so no Google account is needed.</p></li>
+<li class="lp-card"><span class="lp-step-number" aria-hidden="true">3</span><h3>Production deployment</h3><p>Create the database, set secrets, and deploy the application to your own Cloudflare account and domain.</p></li>
+<li class="lp-card"><span class="lp-step-number" aria-hidden="true">4</span><h3>Workspace setup</h3><p>The owner creates a workspace on their instance and invites representatives. Each user adds their own keys in the browser.</p></li>
 </ol>
+<div class="lp-links">
+<a class="button-outline" href="https://github.com/rictaworks/shop-prospect-diagnosis#readme" rel="noopener noreferrer">Read the setup guide</a>
+<a class="button-outline" href="/shop-prospect-diagnosis/manual/">Read the manual</a>
+</div>
 </div>
 </section>
-<section class="lp-band lp-band-white" aria-labelledby="features-title">
+<section id="legal" class="lp-band lp-band-white" aria-labelledby="legal-title">
 <div class="lp-container lp-stack">
-<div class="lp-heading"><h2 id="features-title">Application features</h2><div class="underline"></div></div>
-<ul class="lp-grid lp-grid-features">
-<li class="lp-card lp-card-muted"><span class="lp-icon" aria-hidden="true"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></span><h3>Store diagnosis</h3><p>Eligibility is checked first. The diagnosis names a primary issue across four axes and is valid for 30 days.</p></li>
-<li class="lp-card lp-card-muted"><span class="lp-icon" aria-hidden="true"><i class="fa-solid fa-pen" aria-hidden="true"></i></span><h3>Message drafts</h3><p>Drafts are made with your Gemini key or by hand. The representative reads, edits, and sends the message.</p></li>
-<li class="lp-card lp-card-muted"><span class="lp-icon" aria-hidden="true"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i></span><h3>Code-based checks</h3><p>Every draft is checked for evidence and banned phrases. A failed draft is regenerated one time before manual editing.</p></li>
-<li class="lp-card lp-card-muted"><span class="lp-icon" aria-hidden="true"><i class="fa-solid fa-comment" aria-hidden="true"></i></span><h3>Reply classification</h3><p>Paste the reply to classify intent with Jev or by hand. Reply text is sent for classification and is not saved.</p></li>
-<li class="lp-card lp-card-muted"><span class="lp-icon" aria-hidden="true"><i class="fa-solid fa-chart-column" aria-hidden="true"></i></span><h3>Weekly reports</h3><p>Reports show totals computed by code and an optional Gemini summary. Representatives confirm reports after the week ends.</p></li>
-<li class="lp-card lp-card-muted"><span class="lp-icon" aria-hidden="true"><i class="fa-solid fa-ban" aria-hidden="true"></i></span><h3>Stop ledger</h3><p>Every message includes a stop link. Stopped stores go on the ledger and cannot be registered again in that workspace.</p></li>
-</ul>
-</div>
-</section>
-<section class="lp-band lp-band-navy" aria-labelledby="not-title">
-<div class="lp-container lp-stack">
-<div class="lp-heading"><h2 id="not-title">What the application does not do</h2><div class="underline"></div></div>
-<ul class="lp-grid lp-grid-not">
-<li class="lp-not-item"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i><div><h3>No message sending</h3><p>The application never sends messages to stores.</p></div></li>
-<li class="lp-not-item"><i class="fa-solid fa-globe" aria-hidden="true"></i><div><h3>No automatic scraping</h3><p>It does not collect store information automatically.</p></div></li>
-<li class="lp-not-item"><i class="fa-solid fa-key" aria-hidden="true"></i><div><h3>No key storage on servers</h3><p>Keys are saved only in your browser. Keys are never stored on the server or in the database.</p></div></li>
-<li class="lp-not-item"><i class="fa-solid fa-credit-card" aria-hidden="true"></i><div><h3>No billing features</h3><p>It has no billing feature and does not display AI prices.</p></div></li>
-</ul>
-</div>
-</section>
-<section class="lp-band" aria-labelledby="keys-title">
-<div class="lp-container lp-panel">
-<div class="lp-panel-text">
-<h2 id="keys-title">Your AI keys</h2><div class="underline"></div>
-<p>You must provide your own AI keys to use the generation features. Keys are saved only in your browser. Keys are sent in the request header of the specific call. Without a key, drafts and classification can be done by hand. No other model is used.</p>
-</div>
-<div class="lp-panel-actions">
-<a class="button-outline" href="/shop-prospect-diagnosis/ai/">AI Use page</a>
-<a class="lp-plain-link" href="/shop-prospect-diagnosis/manual/ai-keys/">Read the AI keys manual</a>
-</div>
-</div>
-</section>
-<section class="lp-band lp-band-cta" aria-labelledby="cta-title">
-<div class="lp-container lp-cta">
-<div class="lp-cta-text">
-<h2 id="cta-title">Free open-source software</h2>
-<p>The software is available under the MIT License.</p>
+<div class="lp-heading"><h2 id="legal-title">Legal information</h2><div class="underline"></div></div>
+<div class="lp-grid lp-grid-legal">
+<div class="lp-legal-item"><h3>License</h3>
+<p>The software is available under the <a class="lp-inline-link" href="https://github.com/rictaworks/shop-prospect-diagnosis/blob/main/LICENSE" rel="noopener noreferrer">MIT License</a>. The copyright and permission notice must be included in all copies.</p></div>
+<div class="lp-legal-item"><h3>Disclaimer</h3><p>The software is provided as is, without warranty of any kind. The authors are not liable for any claim or damages. Diagnoses and drafts depend on the observations entered and the AI service used. A draft is checked by code rules, but the representative must read, edit, and send it. The self-hoster operates the instance and Ricta Works holds none of its data. Usage limits are set in each provider's console. This app does not set or display them.</p></div>
+<div class="lp-legal-item"><h3>Contact</h3>
+<dl class="lp-contact">
+<dt>Publisher</dt><dd>Ricta Works</dd>
+<dt>Email</dt><dd><a class="lp-inline-link" href="mailto:info@rictaworks.jp">info@rictaworks.jp</a></dd>
+<dt>Website</dt><dd><a class="lp-inline-link" href="https://rictaworks.jp" rel="noopener noreferrer">https://rictaworks.jp</a></dd>
+</dl></div>
 </div>
 </div>
 </section>
@@ -110,6 +154,8 @@
 <nav class="lp-footer-nav" aria-label="Footer navigation">
 <a href="/shop-prospect-diagnosis/manual/">Manual</a>
 <a href="/shop-prospect-diagnosis/ai/">AI Use</a>
+<a href="#legal">Legal and contact</a>
+<a href="https://rictaworks.jp" rel="noopener noreferrer">Ricta Works</a>
 </nav>
 </div>
 </footer>
