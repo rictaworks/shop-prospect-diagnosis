@@ -113,7 +113,7 @@ describe('static site HTML (QC01)', () => {
       expect(html.match(/<header\b/g)).toHaveLength(1);
       expect(html.match(/<main id="main"/g)).toHaveLength(1);
       expect(html.match(/<footer\b/g)).toHaveLength(1);
-      expect(html.match(/<h1>/g)).toHaveLength(1);
+      expect(html.match(/<h1\b/g)).toHaveLength(1);
       const levels = [...html.matchAll(/<h([1-6])[ >]/g)].map((m) => Number(m[1]));
       levels.forEach((level, index) => {
         if (index > 0) expect(level - (levels[index - 1] ?? 0)).toBeLessThanOrEqual(1);
@@ -122,7 +122,7 @@ describe('static site HTML (QC01)', () => {
     });
 
     it('links only to the project, the provider terms and its own pages', () => {
-      const allowed = new Set(['github.com', 'fonts.googleapis.com', 'fonts.gstatic.com', 'cdnjs.cloudflare.com', ...providerTermsHosts()]);
+      const allowed = new Set(['github.com', 'rictaworks.jp', 'fonts.googleapis.com', 'fonts.gstatic.com', 'cdnjs.cloudflare.com', ...providerTermsHosts()]);
       for (const match of html.matchAll(/(?:href|src)="(https:\/\/[^"]+)"/g)) {
         expect(allowed.has(new URL(match[1] as string).host)).toBe(true);
       }
@@ -174,9 +174,15 @@ describe('static site HTML (QC01)', () => {
     });
   });
 
-  // Fails today: the nav has Terms, Privacy and Operator links and root-relative hrefs.
-  it('uses the same navigation block on every page, with only the Manual and AI Use links, all under the base', () => {
-    const blocks = FILES.map((file) => (NAV_RE.exec(readFileSync(file, 'utf8'))?.[0] ?? '').replace(' aria-current="page"', '').replace(' aria-current="true"', ''));
+  // The product page (site/index.html) adds one external GitHub link after the shared internal links (issue #127).
+  const EXTERNAL_NAV_RE = /<a class="site-nav-external"[\s\S]*?<\/a>/;
+  it('uses the same internal navigation links on every page: Manual and AI Use, all under the base', () => {
+    const blocks = FILES.map((file) =>
+      (NAV_RE.exec(readFileSync(file, 'utf8'))?.[0] ?? '')
+        .replace(EXTERNAL_NAV_RE, '')
+        .replace(' aria-current="page"', '')
+        .replace(' aria-current="true"', ''),
+    );
     expect(blocks[0]).not.toBe('');
     for (const block of blocks) expect(block).toBe(blocks[0]);
     const nav = blocks[0] ?? '';
@@ -186,6 +192,28 @@ describe('static site HTML (QC01)', () => {
       const path = match[1] as string;
       expect(path.startsWith(BASE)).toBe(true);
       expect(existsSync(resolve(SITE_DIR, path.slice(BASE.length), 'index.html'))).toBe(true);
+    }
+  });
+
+  it('the product page adds only the GitHub link after the shared links, and it is external with rel', () => {
+    const nav = NAV_RE.exec(read('site/index.html'))?.[0] ?? '';
+    const hrefs = [...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+    expect(hrefs).toEqual([`${BASE}manual/`, `${BASE}ai/`, GITHUB]);
+    expect(nav).toMatch(/<a class="site-nav-external" href="https:\/\/github\.com\/rictaworks\/shop-prospect-diagnosis" rel="noopener noreferrer">/);
+  });
+
+  it('every internal href and src resolves to a file in site/, and every in-page #fragment has its id', () => {
+    for (const file of FILES) {
+      const html = readFileSync(file, 'utf8');
+      const name = relativeToRoot(file);
+      for (const match of html.matchAll(/(?:href|src)="(\/shop-prospect-diagnosis\/[^"#?]*)/g)) {
+        const path = (match[1] as string).slice(BASE.length);
+        const target = path === '' || path.endsWith('/') ? resolve(SITE_DIR, path, 'index.html') : resolve(SITE_DIR, path);
+        expect(existsSync(target), `${name}: ${match[1]}`).toBe(true);
+      }
+      for (const match of html.matchAll(/href="#([^"]+)"/g)) {
+        expect(html, `${name}: #${match[1]}`).toContain(`id="${match[1]}"`);
+      }
     }
   });
 

@@ -4,23 +4,38 @@ import { resolve } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { TOP_PAGE_H1 } from './support';
 
-// Top page layout (issue #119): the landing page must match app-ui/LandingPage.dc.html at desktop and mobile widths.
-// The site runs on http://localhost:18790 under the product page base /shop-prospect-diagnosis/ (no sign-in button since #125).
+// Product page (issue #127): site/index.html at /shop-prospect-diagnosis/ must match the layout of
+// app-ui/LandingPage.dc.html at desktop (1440 x 900) and mobile (390 x 844) widths.
+// The site runs on http://localhost:18790 (wrangler dev, site Worker).
 const SITE = 'http://localhost:18790';
 const BASE = '/shop-prospect-diagnosis/';
-const SCREENSHOT_DIR = fileURLToPath(new URL('../../test-results/issue-119', import.meta.url));
-const NAVY = 'rgb(10, 22, 40)';
+const SCREENSHOT_DIR = fileURLToPath(new URL('../../test/pr-issue-127/screenshots', import.meta.url));
 const TOUCH_TARGET_MIN = 44;
+const SECTION_IDS = [
+  'hero-title',
+  'features-title',
+  'spec-title',
+  'screens-title',
+  'get-title',
+  'env-title',
+  'how-title',
+  'legal-title',
+];
+const SCREEN_NAMES = ['dashboard', 'lead-detail', 'draft-check', 'weekly-report'];
 
 type Box = { x: number; y: number; width: number; height: number };
 
-function watchConsole(page: Page): string[] {
+function watchConsole(page: Page): { problems: string[]; failedResponses: string[] } {
   const problems: string[] = [];
+  const failedResponses: string[] = [];
   page.on('console', (message) => {
     if (message.type() === 'error') problems.push(message.text());
   });
   page.on('pageerror', (error) => problems.push(error.message));
-  return problems;
+  page.on('response', (response) => {
+    if (response.status() >= 400) failedResponses.push(`${response.status()} ${response.url()}`);
+  });
+  return { problems, failedResponses };
 }
 
 async function boxOf(locator: Locator): Promise<Box> {
@@ -28,8 +43,6 @@ async function boxOf(locator: Locator): Promise<Box> {
   if (box === null) throw new Error('element has no bounding box');
   return box;
 }
-
-const centerY = (box: Box): number => box.y + box.height / 2;
 
 /** Width of the document and of the viewport, read in the browser (the test tsconfig has no DOM lib). */
 async function widths(page: Page): Promise<{ scroll: number; viewport: number }> {
@@ -39,12 +52,22 @@ async function widths(page: Page): Promise<{ scroll: number; viewport: number }>
   });
 }
 
-async function openTopPage(page: Page): Promise<string[]> {
-  const problems = watchConsole(page);
+async function openProductPage(page: Page): Promise<{ problems: string[]; failedResponses: string[] }> {
+  const watched = watchConsole(page);
   const response = await page.goto(BASE);
   expect(response?.status()).toBe(200);
   await expect(page.locator('h1')).toBeVisible();
-  return problems;
+  return watched;
+}
+
+/** Scrolls every screenshot into view so lazy images load, then waits until each one is decoded. */
+async function loadAllScreens(page: Page): Promise<void> {
+  const images = page.locator('figure.lp-shot img');
+  const count = await images.count();
+  for (let index = 0; index < count; index += 1) {
+    await images.nth(index).scrollIntoViewIfNeeded();
+    await expect(images.nth(index)).toHaveJSProperty('complete', true);
+  }
 }
 
 async function expectNoHorizontalOverflow(page: Page): Promise<void> {
@@ -56,143 +79,191 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   }
 }
 
-function sharedChecks(viewportName: string): void {
-  test(`${viewportName}: the page renders with the sections, one h1, no console errors and no emoji`, async ({
+function sharedChecks(viewportName: string, fileName: string): void {
+  test(`${viewportName}: the page renders with 8 labelled sections, one h1 and no console errors`, async ({
     page,
   }) => {
-    const problems = await openTopPage(page);
+    const { problems, failedResponses } = await openProductPage(page);
     await expect(page.locator('h1')).toHaveCount(1);
-    for (const id of ['how-title', 'features-title', 'not-title', 'keys-title', 'cta-title']) {
-      await expect(page.locator(`section[aria-labelledby="${id}"] h2`)).toHaveCount(1);
+    await expect(page.locator('h1')).toHaveText(TOP_PAGE_H1);
+    for (const id of SECTION_IDS) {
+      await expect(page.locator(`section[aria-labelledby="${id}"]`)).toHaveCount(1);
     }
-    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(245, 247, 250)');
+    await expect(page.locator('section')).toHaveCount(SECTION_IDS.length);
+    await loadAllScreens(page);
+    expect(problems).toEqual([]);
+    expect(failedResponses).toEqual([]);
+  });
+
+  test(`${viewportName}: the page has no emoji`, async ({ page }) => {
+    await openProductPage(page);
     const text = await page.locator('body').innerText();
     expect(/\p{Extended_Pictographic}/u.test(text)).toBe(false);
-    expect(problems).toEqual([]);
   });
 
-  test(`${viewportName}: the hero image is served and decoded at 1200 x 900 (CSP allows it)`, async ({ page }) => {
-    const problems = await openTopPage(page);
-    const image = page.locator('img.lp-hero-image');
-    await expect(image).toHaveJSProperty('complete', true);
-    await expect(image).toHaveJSProperty('naturalWidth', 1200);
-    await expect(image).toHaveJSProperty('naturalHeight', 900);
+  test(`${viewportName}: the four screenshots load at their intrinsic 1280 x 800 size`, async ({ page }) => {
+    const { problems, failedResponses } = await openProductPage(page);
+    const images = page.locator('figure.lp-shot img');
+    await expect(images).toHaveCount(SCREEN_NAMES.length);
+    await loadAllScreens(page);
+    for (const [index, name] of SCREEN_NAMES.entries()) {
+      const image = images.nth(index);
+      await expect(image).toHaveAttribute('src', `${BASE}assets/screens/${name}.png`);
+      await expect(image).toHaveJSProperty('naturalWidth', 1280);
+      await expect(image).toHaveJSProperty('naturalHeight', 800);
+    }
     expect(problems).toEqual([]);
-  });
-
-  test(`${viewportName}: the h1 is the hero title`, async ({ page }) => {
-    await openTopPage(page);
-    await expect(page.locator('section.lp-hero h1')).toHaveText(TOP_PAGE_H1);
+    expect(failedResponses).toEqual([]);
   });
 
   test(`${viewportName}: no horizontal overflow and no section wider than the viewport`, async ({ page }) => {
-    await openTopPage(page);
+    await openProductPage(page);
+    await loadAllScreens(page);
     await expectNoHorizontalOverflow(page);
   });
 
-  // Fails today: the hero and the call to action still carry the sign-in buttons.
-  test(`${viewportName}: the page has no sign-in button`, async ({ page }) => {
-    await openTopPage(page);
-    await expect(page.getByRole('main').getByRole('link', { name: 'Sign in with Google' })).toHaveCount(0);
-    await expect(page.locator('a[href*="/login"]')).toHaveCount(0);
+  test(`${viewportName}: the page has no sign-in button or link`, async ({ page }) => {
+    await openProductPage(page);
+    await expect(page.getByRole('link', { name: /sign in|log in/i })).toHaveCount(0);
+    await expect(page.locator('a[href*="login"]')).toHaveCount(0);
   });
 
-  test(`${viewportName}: the manual and AI links in the main content navigate`, async ({ page }) => {
-    await openTopPage(page);
-    await page.getByRole('main').locator(`a[href="${BASE}manual/"]`).first().click();
+  test(`${viewportName}: every visible link in the header, main and footer is at least 44 px tall`, async ({ page }) => {
+    await openProductPage(page);
+    for (const link of await page.locator('header a, main a, footer a').all()) {
+      if (!(await link.isVisible())) continue;
+      expect((await boxOf(link)).height).toBeGreaterThanOrEqual(TOUCH_TARGET_MIN);
+    }
+  });
+
+  test(`${viewportName}: the header Manual and AI Use links navigate`, async ({ page }) => {
+    await openProductPage(page);
+    await page.locator(`header a[href="${BASE}manual/"]`).click();
     await expect(page).toHaveURL(`${SITE}${BASE}manual/`);
     await page.goto(BASE);
-    await page.getByRole('main').locator(`a[href="${BASE}ai/"]`).first().click();
+    await page.locator(`header a[href="${BASE}ai/"]`).click();
     await expect(page).toHaveURL(`${SITE}${BASE}ai/`);
   });
 
-  test(`${viewportName}: the colors of the bands match the mock tokens`, async ({ page }) => {
-    await openTopPage(page);
-    await expect(page.locator('section.lp-hero')).toHaveCSS('background-color', NAVY);
-    await expect(page.locator('section[aria-labelledby="features-title"]')).toHaveCSS(
-      'background-color',
-      'rgb(255, 255, 255)',
-    );
-    await expect(page.locator('section[aria-labelledby="not-title"]')).toHaveCSS('background-color', 'rgb(10, 22, 40)');
+  test(`${viewportName}: the hero button links to the GitHub repository`, async ({ page }) => {
+    await openProductPage(page);
+    const button = page.locator('section#top a.button-lg');
+    await expect(button).toHaveAttribute('href', 'https://github.com/rictaworks/shop-prospect-diagnosis');
+    await expect(button).toContainText('View source on GitHub');
+  });
+
+  test(`${viewportName}: the footer legal link brings the legal section into view`, async ({ page }) => {
+    await openProductPage(page);
+    await page.locator('footer a[href="#legal"]').click();
+    await expect(page.locator('section#legal')).toBeInViewport();
+  });
+
+  test(`${viewportName}: the legal section shows the MIT license, the disclaimer and the contact details`, async ({
+    page,
+  }) => {
+    await openProductPage(page);
+    const legal = page.locator('section#legal');
+    await expect(legal).toContainText('Ricta Works');
+    await expect(legal).toContainText('info@rictaworks.jp');
+    await expect(legal).toContainText('https://rictaworks.jp');
+    await expect(legal).toContainText('MIT License');
+    await expect(legal.locator('a[href="https://github.com/rictaworks/shop-prospect-diagnosis/blob/main/LICENSE"]')).toHaveCount(1);
   });
 
   test(`${viewportName}: a full-page screenshot is saved for the PR`, async ({ page }) => {
-    await openTopPage(page);
+    await openProductPage(page);
+    await loadAllScreens(page);
     mkdirSync(SCREENSHOT_DIR, { recursive: true });
-    const name = viewportName === 'desktop' ? 'desktop-1440.png' : 'mobile-390.png';
-    await page.screenshot({ path: resolve(SCREENSHOT_DIR, name), fullPage: true });
+    await page.screenshot({ path: resolve(SCREENSHOT_DIR, fileName), fullPage: true });
   });
 }
 
 test.describe('desktop 1440 x 900', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  sharedChecks('desktop');
+  sharedChecks('desktop', 'desktop-1440.png');
 
-  test('the hero text and the image sit side by side', async ({ page }) => {
-    await openTopPage(page);
-    const text = await boxOf(page.locator('.lp-hero-text'));
-    const image = await boxOf(page.locator('img.lp-hero-image'));
-    expect(image.x).toBeGreaterThan(text.x + text.width - 1);
-    expect(Math.abs(centerY(image) - centerY(text))).toBeLessThanOrEqual(80);
-  });
-
-  test('the four steps, three features and two not-do items each share one row', async ({ page }) => {
-    await openTopPage(page);
-    const steps = await Promise.all((await page.locator('.lp-grid-steps > li').all()).map(boxOf));
-    expect(steps).toHaveLength(4);
-    for (const step of steps) expect(Math.abs(step.y - (steps[0] as Box).y)).toBeLessThan(1);
-
+  test('the features show three per row', async ({ page }) => {
+    await openProductPage(page);
     const features = await Promise.all((await page.locator('.lp-grid-features > li').all()).map(boxOf));
     expect(features).toHaveLength(6);
     expect(Math.abs((features[0] as Box).y - (features[2] as Box).y)).toBeLessThan(1);
-    expect(Math.abs((features[3] as Box).y - (features[5] as Box).y)).toBeLessThan(1);
     expect((features[3] as Box).y).toBeGreaterThan((features[0] as Box).y);
-
-    const notItems = await Promise.all((await page.locator('.lp-grid-not > li').all()).map(boxOf));
-    expect(notItems).toHaveLength(4);
-    expect(Math.abs((notItems[0] as Box).y - (notItems[1] as Box).y)).toBeLessThan(1);
-    expect((notItems[2] as Box).y).toBeGreaterThan((notItems[0] as Box).y);
   });
 
-  test('the footer nav is right of the footer info', async ({ page }) => {
-    await openTopPage(page);
+  test('the screenshots show two per row', async ({ page }) => {
+    await openProductPage(page);
+    const shots = await Promise.all((await page.locator('figure.lp-shot').all()).map(boxOf));
+    expect(shots).toHaveLength(4);
+    expect(Math.abs((shots[0] as Box).y - (shots[1] as Box).y)).toBeLessThan(1);
+    expect((shots[2] as Box).y).toBeGreaterThan((shots[0] as Box).y);
+  });
+
+  test('the four how-to steps share one row', async ({ page }) => {
+    await openProductPage(page);
+    const steps = await Promise.all((await page.locator('.lp-grid-steps > li').all()).map(boxOf));
+    expect(steps).toHaveLength(4);
+    for (const step of steps) expect(Math.abs(step.y - (steps[0] as Box).y)).toBeLessThan(1);
+  });
+
+  test('the three legal items share one row', async ({ page }) => {
+    await openProductPage(page);
+    const items = await Promise.all((await page.locator('.lp-grid-legal > .lp-legal-item').all()).map(boxOf));
+    expect(items).toHaveLength(3);
+    for (const item of items) expect(Math.abs(item.y - (items[0] as Box).y)).toBeLessThan(1);
+  });
+
+  test('the specification term sits left of its description', async ({ page }) => {
+    await openProductPage(page);
+    const term = await boxOf(page.locator('.lp-spec-row dt').first());
+    const description = await boxOf(page.locator('.lp-spec-row dd').first());
+    expect(description.x).toBeGreaterThan(term.x + term.width - 1);
+    expect(Math.abs(description.y - term.y)).toBeLessThan(40);
+  });
+
+  test('the footer nav is right of the footer info and the header nav is on the brand row', async ({ page }) => {
+    await openProductPage(page);
     const info = await boxOf(page.locator('.lp-footer-info'));
     const footerNav = await boxOf(page.locator('nav.lp-footer-nav'));
     expect(footerNav.x).toBeGreaterThan(info.x + info.width - 1);
+    const brand = await boxOf(page.locator('header .brand'));
+    const siteNav = await boxOf(page.locator('header nav.site-nav'));
+    expect(Math.abs(siteNav.y - brand.y)).toBeLessThan(brand.height);
   });
 });
 
 test.describe('mobile 390 x 844', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  sharedChecks('mobile');
-
-  test('the hero image is below the hero text', async ({ page }) => {
-    await openTopPage(page);
-    const text = await boxOf(page.locator('.lp-hero-text'));
-    const image = await boxOf(page.locator('img.lp-hero-image'));
-    expect(image.y).toBeGreaterThanOrEqual(text.y + text.height - 1);
-  });
+  sharedChecks('mobile', 'mobile-390.png');
 
   test('every grid is one column', async ({ page }) => {
-    await openTopPage(page);
-    for (const selector of ['.lp-grid-steps > li', '.lp-grid-features > li', '.lp-grid-not > li']) {
+    await openProductPage(page);
+    const selectors = [
+      '.lp-grid-features > li',
+      '.lp-grid-steps > li',
+      '.lp-grid-legal > .lp-legal-item',
+      'figure.lp-shot',
+      '.lp-grid-get > .lp-get-card',
+    ];
+    for (const selector of selectors) {
       const boxes = await Promise.all((await page.locator(selector).all()).map(boxOf));
-      expect(boxes.length).toBeGreaterThan(1);
-      for (const box of boxes) expect(Math.abs(box.x - (boxes[0] as Box).x)).toBeLessThan(1);
+      expect(boxes.length, selector).toBeGreaterThan(1);
+      for (const box of boxes) expect(Math.abs(box.x - (boxes[0] as Box).x), selector).toBeLessThan(1);
     }
   });
 
-  test('every link in the main content has a touch target of at least 44 px', async ({ page }) => {
-    await openTopPage(page);
-    const links = await page.getByRole('main').locator('a').all();
-    expect(links.length).toBeGreaterThan(0);
-    for (const link of links) expect((await boxOf(link)).height).toBeGreaterThanOrEqual(TOUCH_TARGET_MIN);
+  test('the specification term sits above its description', async ({ page }) => {
+    await openProductPage(page);
+    const term = await boxOf(page.locator('.lp-spec-row dt').first());
+    const description = await boxOf(page.locator('.lp-spec-row dd').first());
+    expect(description.y).toBeGreaterThanOrEqual(term.y + term.height - 1);
   });
 
-  test('the call to action text is visible', async ({ page }) => {
-    await openTopPage(page);
-    await expect(page.locator('.lp-cta-text')).toBeVisible();
+  test('each screenshot fits the 390 px viewport', async ({ page }) => {
+    await openProductPage(page);
+    for (const image of await page.locator('figure.lp-shot img').all()) {
+      expect((await boxOf(image)).width).toBeLessThanOrEqual(358 + 1);
+    }
   });
 });

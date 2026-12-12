@@ -7,9 +7,10 @@ const EMOJI = /\p{Extended_Pictographic}|\p{Emoji_Presentation}|️/u;
 const SITE = 'http://localhost:18790';
 const BASE = '/shop-prospect-diagnosis/';
 const PAGES = [
-  { path: BASE, title: TOP_PAGE_H1, current: null },
-  { path: `${BASE}ai/`, title: 'AI Use', current: 'AI Use' },
+  { path: BASE, title: TOP_PAGE_H1, current: null, links: 3 },
+  { path: `${BASE}ai/`, title: 'AI Use', current: 'AI Use', links: 2 },
 ];
+// The product page adds the external GitHub link to the shared Manual and AI Use links (issue #127).
 const NAV_LINKS = 2;
 
 function watchConsole(page: import('@playwright/test').Page): string[] {
@@ -43,7 +44,7 @@ for (const entry of PAGES) {
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(245, 247, 250)');
     await expect(page.locator('script')).toHaveCount(0);
     const nav = page.getByRole('navigation', { name: 'Main navigation' });
-    await expect(nav.getByRole('link')).toHaveCount(NAV_LINKS);
+    await expect(nav.getByRole('link')).toHaveCount(entry.links);
     if (entry.current === null) await expect(nav.locator('[aria-current]')).toHaveCount(0);
     else await expect(nav.getByRole('link', { name: entry.current })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('contentinfo').getByRole('link', { name: 'info@rictaworks.jp' })).toBeVisible();
@@ -151,18 +152,25 @@ test('an unknown path under the base returns the 404 page with status 404, the n
   await expect(page.getByRole('heading', { level: 1, name: TOP_PAGE_H1 })).toBeVisible();
 });
 
-// Fails today: the stylesheet and the headers file are at the root, not under the base.
-test('the headers file is not served and the stylesheet and hero image under the base load', async ({ page, request }) => {
+// The product page (issue #127) shows the four app screenshots; the old hero image is gone.
+test('the headers file is not served and the stylesheet and the four screenshots under the base load', async ({ page, request }) => {
   expect((await request.get('/_headers')).status()).toBe(404);
   expect((await request.get(`${BASE}_headers`)).status()).toBe(404);
   const css = await request.get(`${BASE}assets/site.css`);
   expect(css.status()).toBe(200);
   expect(css.headers()['content-type']).toContain('text/css');
+  expect((await request.get(`${BASE}assets/lp-hero.webp`)).status()).toBe(404);
   const failed: string[] = [];
   page.on('response', (response) => {
     if (response.status() >= 400) failed.push(`${response.status()} ${response.url()}`);
   });
   await page.goto(BASE);
-  await expect(page.locator('img.lp-hero-image')).toHaveJSProperty('complete', true);
+  const shots = page.locator('figure.lp-shot img');
+  await expect(shots).toHaveCount(4);
+  for (const index of [0, 1, 2, 3]) {
+    await shots.nth(index).scrollIntoViewIfNeeded();
+    await expect(shots.nth(index)).toHaveJSProperty('complete', true);
+    await expect(shots.nth(index)).toHaveJSProperty('naturalWidth', 1280);
+  }
   expect(failed).toEqual([]);
 });

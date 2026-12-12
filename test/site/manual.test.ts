@@ -155,6 +155,14 @@ describe('user manual pages (issue 113)', () => {
     }
   });
 
+  it('no manual page mentions the removed Terms, Privacy Policy or Operator pages or links to them (issue #127)', () => {
+    for (const { file } of MANUAL) {
+      const html = read(file);
+      expect(html, file).not.toMatch(/Terms of Use|Privacy Policy|Operator page/i);
+      expect(html, file).not.toMatch(/href="[^"]*\/(terms|privacy|operator)\//);
+    }
+  });
+
   it('external links go only to the project and the key, pricing and terms pages of the providers', () => {
     const allowedOwn = new Set<string>([...pricingUrls(), ...Object.values(KEY_URLS)]);
     const terms: string[] = [];
