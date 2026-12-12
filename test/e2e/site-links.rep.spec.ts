@@ -1,4 +1,4 @@
-import { expect, test } from './support';
+import { TOP_PAGE_H1, expect, test } from './support';
 
 // The app links to the static site through SITE_BASE_URL (issues #111 and #112). The Rep server runs with
 // SITE_BASE_URL=http://localhost:18790 (playwright.config.ts).
@@ -24,5 +24,5 @@ test('the Home link in the app footer opens the site top page', async ({ page })
   await page.goto('/workspaces');
   await page.getByRole('navigation', { name: 'Site pages' }).getByRole('link', { name: 'Home' }).click();
   await expect(page).toHaveURL(`${SITE}/`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Prospect Diagnosis' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: TOP_PAGE_H1 })).toBeVisible();
 });

@@ -19,7 +19,7 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to main content</a>
-<div class="page">
+<div class="page lp">
 <header class="header">
 <a class="brand" href="/"><i class="fa-solid fa-check" aria-hidden="true"></i><span>Prospect Diagnosis</span></a>
 <nav class="site-nav" aria-label="Main navigation">
@@ -30,46 +30,96 @@
 <a href="/ai/">AI Use</a>
 </nav>
 </header>
-<main id="main" class="main">
-<div class="card">
-<h1>Prospect Diagnosis</h1>
+<main id="main" class="lp-main">
+<section class="lp-band lp-band-navy lp-hero">
+<div class="lp-container lp-hero-grid">
+<div class="lp-hero-text">
+<p class="lp-eyebrow">For marketing support businesses and their sales reps</p>
+<h1>Diagnose local stores and draft contact messages</h1>
 <div class="underline"></div>
-<p>Prospect Diagnosis is a web application that helps sales representatives diagnose local stores based on observations of their public pages and draft contact messages.</p>
-<p>The service is provided as free open-source software.</p>
-<a class="button" href="/app-sign-in"><i class="fa-brands fa-google" aria-hidden="true"></i>Sign in with Google</a>
-<section>
-<h2>Who it is for</h2>
-<p>The application is for businesses that sell marketing support services to local stores, such as hair salons, esthetic salons, and restaurants.</p>
-<p>It is built for the owners of these businesses and their sales representatives.</p>
-</section>
-<section>
-<h2>What it does</h2>
-<p>The application diagnoses stores based on observations entered by the sales representative.</p>
-<p>It checks whether contact is allowed and limits follow-ups to a maximum of two.</p>
-<p>It generates contact drafts from the diagnosis and compiles weekly progress reports.</p>
-</section>
-<section>
-<h2>What it does not do</h2>
-<p>The application never sends messages to stores.</p>
-<p>It does not collect store information automatically.</p>
-<p>It has no billing feature and does not display AI prices.</p>
-</section>
-<section>
-<h2>Your AI keys</h2>
-<p>You must provide your own AI keys to use the generation features.</p>
-<p>Keys are saved only in your browser.</p>
-<p>You can read more about this on the <a href="/ai/">AI Use page</a>.</p>
-</section>
-<section>
-<h2>Open source</h2>
-<p>The software is available under the MIT License.</p>
-<p>The source code is hosted on GitHub at <a href="https://github.com/rictaworks/shop-prospect-diagnosis" rel="noopener noreferrer">https://github.com/rictaworks/shop-prospect-diagnosis</a>.</p>
-</section>
+<p class="lp-lead">Prospect Diagnosis is a web application that helps sales representatives diagnose local stores based on observations of their public pages and draft contact messages. The service is provided as free open-source software.</p>
+<div class="lp-actions">
+<a class="button button-lg" href="/app-sign-in"><i class="fa-brands fa-google" aria-hidden="true"></i>Sign in with Google</a>
+<a class="lp-text-link" href="/manual/">Read the manual<i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
 </div>
+</div>
+<div class="lp-hero-media">
+<img class="lp-hero-image" src="/assets/lp-hero.webp" alt="Storefront with an awning under a magnifying glass, a checklist card with check marks, and a card with blank text lines." width="1200" height="900" loading="eager" decoding="async">
+</div>
+</div>
+</section>
+<section class="lp-band" aria-labelledby="how-title">
+<div class="lp-container lp-stack">
+<div class="lp-heading"><h2 id="how-title">How the application works</h2><div class="underline"></div></div>
+<ol class="lp-grid lp-grid-steps">
+<li class="lp-card"><span class="lp-step-number" aria-hidden="true">1</span><h3>Register a store</h3><p>Enter the store name, industry, city, and website URL. Provide a Maps URL if no website exists.</p></li>
+<li class="lp-card"><span class="lp-step-number" aria-hidden="true">2</span><h3>Observe and diagnose</h3><p>Enter observations from public pages. A diagnosis is made for eligible stores and shows a primary issue.</p></li>
+<li class="lp-card"><span class="lp-step-number" aria-hidden="true">3</span><h3>Draft and check</h3><p>Draft messages by hand or with Gemini. Code rules check for evidence, numbers, and banned phrases.</p></li>
+<li class="lp-card"><span class="lp-step-number" aria-hidden="true">4</span><h3>Send and follow up</h3><p>Copy and send the message from your account. You can send up to two follow-ups at specific intervals.</p></li>
+</ol>
+</div>
+</section>
+<section class="lp-band lp-band-white" aria-labelledby="features-title">
+<div class="lp-container lp-stack">
+<div class="lp-heading"><h2 id="features-title">Application features</h2><div class="underline"></div></div>
+<ul class="lp-grid lp-grid-features">
+<li class="lp-card lp-card-muted"><span class="lp-icon" aria-hidden="true"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></span><h3>Store diagnosis</h3><p>Eligibility is checked first. The diagnosis names a primary issue across four axes and is valid for 30 days.</p></li>
+<li class="lp-card lp-card-muted"><span class="lp-icon" aria-hidden="true"><i class="fa-solid fa-pen" aria-hidden="true"></i></span><h3>Message drafts</h3><p>Drafts are made with your Gemini key or by hand. The representative reads, edits, and sends the message.</p></li>
+<li class="lp-card lp-card-muted"><span class="lp-icon" aria-hidden="true"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i></span><h3>Code-based checks</h3><p>Every draft is checked for evidence and banned phrases. A failed draft is regenerated one time before manual editing.</p></li>
+<li class="lp-card lp-card-muted"><span class="lp-icon" aria-hidden="true"><i class="fa-solid fa-comment" aria-hidden="true"></i></span><h3>Reply classification</h3><p>Paste the reply to classify intent with Jev or by hand. Reply text is sent for classification and is not saved.</p></li>
+<li class="lp-card lp-card-muted"><span class="lp-icon" aria-hidden="true"><i class="fa-solid fa-chart-column" aria-hidden="true"></i></span><h3>Weekly reports</h3><p>Reports show totals computed by code and an optional Gemini summary. Representatives confirm reports after the week ends.</p></li>
+<li class="lp-card lp-card-muted"><span class="lp-icon" aria-hidden="true"><i class="fa-solid fa-ban" aria-hidden="true"></i></span><h3>Stop ledger</h3><p>Every message includes a stop link. Stopped stores go on the ledger and cannot be registered again in that workspace.</p></li>
+</ul>
+</div>
+</section>
+<section class="lp-band lp-band-navy" aria-labelledby="not-title">
+<div class="lp-container lp-stack">
+<div class="lp-heading"><h2 id="not-title">What the application does not do</h2><div class="underline"></div></div>
+<ul class="lp-grid lp-grid-not">
+<li class="lp-not-item"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i><div><h3>No message sending</h3><p>The application never sends messages to stores.</p></div></li>
+<li class="lp-not-item"><i class="fa-solid fa-globe" aria-hidden="true"></i><div><h3>No automatic scraping</h3><p>It does not collect store information automatically.</p></div></li>
+<li class="lp-not-item"><i class="fa-solid fa-key" aria-hidden="true"></i><div><h3>No key storage on servers</h3><p>Keys are saved only in your browser. Keys are never stored on the server or in the database.</p></div></li>
+<li class="lp-not-item"><i class="fa-solid fa-credit-card" aria-hidden="true"></i><div><h3>No billing features</h3><p>It has no billing feature and does not display AI prices.</p></div></li>
+</ul>
+</div>
+</section>
+<section class="lp-band" aria-labelledby="keys-title">
+<div class="lp-container lp-panel">
+<div class="lp-panel-text">
+<h2 id="keys-title">Your AI keys</h2><div class="underline"></div>
+<p>You must provide your own AI keys to use the generation features. Keys are saved only in your browser. Keys are sent in the request header of the specific call. Without a key, drafts and classification can be done by hand. No other model is used.</p>
+</div>
+<div class="lp-panel-actions">
+<a class="button-outline" href="/ai/">AI Use page</a>
+<a class="lp-plain-link" href="/manual/ai-keys/">Read the AI keys manual</a>
+</div>
+</div>
+</section>
+<section class="lp-band lp-band-cta" aria-labelledby="cta-title">
+<div class="lp-container lp-cta">
+<div class="lp-cta-text">
+<h2 id="cta-title">Free open-source software</h2>
+<p>The software is available under the MIT License.</p>
+</div>
+<a class="button button-lg" href="/app-sign-in"><i class="fa-brands fa-google" aria-hidden="true"></i>Sign in with Google</a>
+</div>
+</section>
 </main>
 <footer class="footer">
+<div class="lp-container lp-footer">
+<div class="lp-footer-info">
+<span class="lp-footer-brand"><i class="fa-solid fa-check" aria-hidden="true"></i><span>Prospect Diagnosis</span></span>
 <p>Questions: <a href="mailto:info@rictaworks.jp">info@rictaworks.jp</a></p>
 <p><a href="https://github.com/rictaworks/shop-prospect-diagnosis" rel="noopener noreferrer">Source code (MIT)</a></p>
+</div>
+<nav class="lp-footer-nav" aria-label="Footer navigation">
+<a href="/manual/">Manual</a>
+<a href="/terms/">Terms of Use</a>
+<a href="/privacy/">Privacy Policy</a>
+<a href="/operator/">Operator</a>
+<a href="/ai/">AI Use</a>
+</nav>
+</div>
 </footer>
 </div>
 </body>
