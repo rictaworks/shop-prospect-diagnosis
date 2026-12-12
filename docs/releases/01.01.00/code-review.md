@@ -8,6 +8,14 @@ Reviewed range: 8f35b5b..origin/main (commit e1fc728 at review time). Effort: me
 2. Stale comments describing SITE_BASE_URL as a site origin: src/app/env.ts:18, src/app/views/layout.tsx:26, src/app/views/opt-out.tsx:21. Fix: "product page URL (origin plus optional path)".
 3. test/pr-issue-119/user-test.spec.ts:32 asserts the removed hero image (lp-hero.webp, .lp-hero-image). The pr-* Playwright project would fail on this check. Fix: update the assertion or retire the spec.
 
+### Results
+
+| Finding | Result |
+|---|---|
+| 1. Origin of the public copy | Not confirmed. PR #131 states that a content-writing AI drafted the page text and a second AI fact-checked it. The generation records are not on the PC that prepared this release, so the text was not compared with them |
+| 2. Stale SITE_BASE_URL comments | Not fixed in 01.01.00; tracked in issue #138 |
+| 3. Test asserting a removed hero image | Fixed: the outdated specs were moved aside (commits fa31c6c and 71edfec) |
+
 ## Not covered
 
 - Screenshot script and path-aware URL logic were reviewed only for the comment mismatch above.

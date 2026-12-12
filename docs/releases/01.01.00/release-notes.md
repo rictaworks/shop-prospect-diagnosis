@@ -11,8 +11,8 @@ This is the first release of shop-prospect-diagnosis, a tool that supports diagn
 - Lead management: each lead shows available contact channels (email, contact form, Instagram DM, phone or visit) with reasons; eligibility is shown rule by rule. The lead list includes filters for state, primary issue, due date, and store name.
 - Daily automatic jobs handle notices, moving inactive leads to Dormant, and releasing duplicate locks.
 - Message drafting: drafts can be written by hand or generated with Gemini using the user's own key. Drafts must be checked before being marked ready. The application does not send messages; sends made outside the application are recorded by hand.
-- Recording contacts, meetings and outcomes: functionality includes meeting briefs, talking points, phone or visit contacts, closing a lead as lost, starting re-engagement, and lead history.
-- Dashboard with notifications, follow-ups, and meeting scheduling and recording.
+- Recording contacts and outcomes: functionality includes meeting briefs, talking points, phone or visit contacts, closing a lead as lost, starting re-engagement, and lead history. Meetings can be scheduled and their outcome recorded.
+- Dashboard with notifications and follow-ups.
 - Store replies are classified with Jev using the user's own key or by hand. Stop-contact handling is included, featuring a public page where a store owner can stop contact.
 - Signing out ends the session on the server, so a copy of the old session cookie is refused afterwards.
 - Weekly reports: the Rep confirms them, the Owner sees confirmed ones only; a Rep can ask Gemini for a text summary with their own key. Measurement events are recorded in the operator database (D1) and feed the weekly report. They hold no names, addresses, phone numbers or reply text, and are linked to a lead by its internal id.
@@ -40,6 +40,6 @@ The following issues are all minor or occur only in unusual situations, and they
 - #156: Signing in again without signing out does not revoke the previous session cookie, which stays valid until it expires (up to 7 days).
 
 ## Verification
-- The user test was run on a local development environment. Steps requiring real Gemini or Jev keys were not run.
+- The user test was run on a local development environment. Steps requiring real Gemini or Jev keys were not run, and sign-in with a real Google account was not tested.
 - Production settings, including Cloudflare Access, secrets, and response headers on the deployed site, are not verified from the repository.
 - The records of this release are located in docs/releases/01.01.00/ and include code-review.md, audit.md, security-gate.md, user-test.md, approvals.md, and a one-page PDF report. Both audit.md and security-gate.md name the commit they cover.
