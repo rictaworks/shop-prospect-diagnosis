@@ -1,0 +1,505 @@
+openapi: "3.1.0"
+info:
+  title: "shop-prospect-diagnosis JSON endpoints"
+  version: "01.01.00"
+  description: "These are endpoints of the app Worker that answer JSON, called by the app's own pages. This is not a public token-based API. The admin Worker has no JSON endpoint. Authentication is the session cookie set by Google sign-in, and a request without a valid session is redirected (303) to `/login`. With `APP_ENV=development` every request is signed in as a fixed development user without a cookie. After the session check, every endpoint requires an `Origin` header equal to the request's own origin, otherwise it answers 403. Every response carries an `X-Request-Id` header. AI keys are the user's own, sent in request headers for one call, never stored, logged or returned."
+  license:
+    name: MIT
+    identifier: MIT
+  contact:
+    email: "info@rictaworks.jp"
+servers:
+  - url: "https://app.example.com"
+    description: "Example origin of a production deployment; replace it with the origin of your own deployment."
+  - url: "http://localhost:8787"
+    description: "Local development with `wrangler dev`."
+security:
+  - sessionCookie: []
+paths:
+  /workspaces/{id}/leads/{leadId}/draft/generate:
+    post:
+      operationId: generateLeadDraft
+      summary: "Generate a message draft for a lead with Gemini"
+      description: "For a sales rep (Rep) on their own lead, Gemini writes one draft for the chosen channel. The server checks it and regenerates a failing draft once. The draft is saved. Outcome `usable` means it passed, and a `Candidate` lead becomes `Ready`. Outcome `manual_edit` means it failed twice and is saved for manual editing, and a `Ready` lead goes back to `Candidate`. If the AI call fails nothing is written. The response does not contain the draft text. The app never sends the message."
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/LeadId"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/GeminiKey"
+        - $ref: "#/components/parameters/GeminiModel"
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/DraftRequest"
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/DraftRequest"
+      responses:
+        "200":
+          description: "Either status `drafted` with `outcome`, or status `failed` with the AI failure `reason`; in the failed case nothing is written."
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [status, outcome]
+                    properties:
+                      status:
+                        const: drafted
+                      outcome:
+                        type: string
+                        enum: [usable, manual_edit]
+                  - type: object
+                    required: [status, reason]
+                    properties:
+                      status:
+                        const: failed
+                      reason:
+                        $ref: "#/components/schemas/AiFailureKind"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "303":
+          $ref: "#/components/responses/SignInRedirect"
+        "400":
+          description: "Status `bad_request`; `channel` is missing or not an accepted value."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: bad_request
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "403":
+          description: "Status `forbidden`; the Origin header is missing or different, or the caller is an Owner and not a Rep."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: forbidden
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "404":
+          description: "Status `not_found`; the caller is not a member of the workspace, the lead does not exist in it, or a Rep asks for another rep's lead."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: not_found
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "409":
+          description: "Status `blocked` with `reason`; no message can be drafted for this lead now."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, reason]
+                properties:
+                  status:
+                    const: blocked
+                  reason:
+                    $ref: "#/components/schemas/DraftBlockReason"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "500":
+          description: "Unhandled error, including missing server configuration such as `APP_BASE_URL` missing or invalid in production; HTML error page, not JSON."
+          content:
+            text/html:
+              schema:
+                type: string
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+  /workspaces/{id}/leads/{leadId}/reply/classify:
+    post:
+      operationId: classifyLeadReply
+      summary: "Classify a store's reply with Jev and record the result"
+      description: "For a Rep on their own lead in state `Contacted`, `FollowedUp1`, `FollowedUp2` or `Replied`, the reply text is passed to Jev for this one call and is never stored, logged or returned. The intent, confidence, stop probability, model and time are saved as not yet confirmed by a person. For every action except `keep_followups`, a lead that is not yet `Replied` gets the reply recorded and moves to `Replied` (a lead already `Replied` gets no second reply record). With the action `mark_engaged` the lead then moves to `Engaged`. There is no other classifier, so after a Jev failure the rep classifies by hand."
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/LeadId"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/JevKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClassifyRequest"
+      responses:
+        "200":
+          description: "Status `ok` with the `action` that follows from the classification."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, action]
+                properties:
+                  status:
+                    const: ok
+                  action:
+                    $ref: "#/components/schemas/ReplyAction"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "303":
+          $ref: "#/components/responses/SignInRedirect"
+        "400":
+          description: "Status `badRequest` when the body is not JSON, or `replyText` is missing, not a string or blank; status `too_long` when it is over the length limit; status `error` with reason `key_missing` (no Jev key) or `unsupported_model` (Jev answered with a different model than the expected one)."
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [status]
+                    properties:
+                      status:
+                        const: badRequest
+                  - type: object
+                    required: [status]
+                    properties:
+                      status:
+                        const: too_long
+                  - type: object
+                    required: [status, reason]
+                    properties:
+                      status:
+                        const: error
+                      reason:
+                        type: string
+                        enum: [key_missing, unsupported_model]
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "401":
+          description: "Status `error`, reason `auth_failed`; Jev rejected the key."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, reason]
+                properties:
+                  status:
+                    const: error
+                  reason:
+                    const: auth_failed
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "403":
+          description: "Status `forbidden`; the Origin header is missing or different, or the caller is an Owner and not a Rep."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: forbidden
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "404":
+          description: "Status `notFound`; the caller is not a member of the workspace, the lead does not exist in it, or a Rep asks for another rep's lead."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: notFound
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "409":
+          description: "Status `conflict`; the lead's state does not allow recording a reply."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: conflict
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "429":
+          description: "Status `error`, reason `quota_exceeded`; Jev quota or rate limit."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, reason]
+                properties:
+                  status:
+                    const: error
+                  reason:
+                    const: quota_exceeded
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "502":
+          description: "Status `error`, reason `provider_error`; the Jev call failed, timed out or gave an unexpected answer."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, reason]
+                properties:
+                  status:
+                    const: error
+                  reason:
+                    const: provider_error
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+  /workspaces/{id}/weekly-report/summary:
+    post:
+      operationId: writeWeeklySummary
+      summary: "Write the text summary of a weekly report with Gemini"
+      description: "For a Rep on their own weekly report, Gemini writes the text from aggregate values only. The server checks the text against the totals and regenerates a failing text once. Nothing is written to the database. The report is confirmed separately by a form on the page."
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/GeminiKey"
+        - $ref: "#/components/parameters/GeminiModel"
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/SummaryRequest"
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/SummaryRequest"
+      responses:
+        "200":
+          description: "Status `summary` with `text`; or status `no_activity` when the week has nothing to summarize (no AI call); or status `table_only` with `reason` when no text is available and the page shows the totals table only."
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [status, text]
+                    properties:
+                      status:
+                        const: summary
+                      text:
+                        type: string
+                  - type: object
+                    required: [status]
+                    properties:
+                      status:
+                        const: no_activity
+                  - type: object
+                    required: [status, reason]
+                    properties:
+                      status:
+                        const: table_only
+                      reason:
+                        $ref: "#/components/schemas/SummaryFailureReason"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "303":
+          $ref: "#/components/responses/SignInRedirect"
+        "400":
+          description: "Status `bad_request`; `week` is missing, is not in YYYY-MM-DD form, or names a day that its month does not have, for example `2026-02-30`. Values with a month outside 01 to 12 or a day outside 01 to 31 are described under response 500."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: bad_request
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "403":
+          description: "Status `forbidden`; the Origin header is missing or different, or the caller is an Owner and not a Rep."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: forbidden
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "404":
+          description: "Status `not_found`; the caller is not a member of the workspace."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: not_found
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "409":
+          description: "Status `conflict`; the report of that week is already confirmed."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: conflict
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "500":
+          description: "Unhandled error, including missing server configuration; currently also a `week` value whose month is outside 01 to 12 or whose day is outside 01 to 31, for example `2026-13-01`; HTML error page, not JSON."
+          content:
+            text/html:
+              schema:
+                type: string
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+components:
+  headers:
+    RequestId:
+      schema:
+        type: string
+        format: uuid
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-sp_session
+      description: "Signed session token issued after Google sign-in; valid for 7 days; cookie attributes HttpOnly, Secure, SameSite=Lax; not needed when `APP_ENV=development`."
+  parameters:
+    WorkspaceId:
+      name: id
+      in: path
+      required: true
+      description: "ID of the workspace"
+      schema:
+        type: string
+    LeadId:
+      name: leadId
+      in: path
+      required: true
+      description: "ID of a lead in that workspace"
+      schema:
+        type: string
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      description: "Must equal the origin of the request URL; for a signed-in request a missing or different value gives 403 (a request without a session is redirected first); browsers send it on the requests the app's pages make."
+      schema:
+        type: string
+    GeminiKey:
+      name: X-Gemini-Key
+      in: header
+      required: false
+      description: "The user's own Gemini API key, used for this request only, never stored, logged or returned; when it is missing or blank the AI step reports `key_missing`."
+      schema:
+        type: string
+    GeminiModel:
+      name: X-Gemini-Model
+      in: header
+      required: false
+      description: "Gemini model name starting with `gemini-`; a name that does not match the accepted pattern is reported as `unsupported_model`."
+      schema:
+        type: string
+        pattern: "^gemini-[a-z0-9][a-z0-9.-]{0,59}$"
+    JevKey:
+      name: X-Jev-Key
+      in: header
+      required: false
+      description: "The user's own Jev API key, used for this request only, never stored, logged or returned; when it is missing or blank the response reports `key_missing`."
+      schema:
+        type: string
+  responses:
+    SignInRedirect:
+      description: "No valid session; redirect to `/login` in the `Location` header; no JSON body; a client that follows the redirect receives the sign-in page."
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/RequestId"
+        Location:
+          schema:
+            type: string
+            const: "/login"
+    ServerError:
+      description: "Unhandled error, including missing server configuration; the body is an HTML error page, not JSON."
+      content:
+        text/html:
+          schema:
+            type: string
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/RequestId"
+  schemas:
+    DraftRequest:
+      type: object
+      required: [channel]
+      properties:
+        channel:
+          type: string
+          enum: [email, contact_form, instagram_dm]
+          description: "Channel of the message draft"
+    ClassifyRequest:
+      type: object
+      required: [replyText]
+      properties:
+        replyText:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          pattern: "\\S"
+          description: "The store's reply as pasted by the rep; must not be blank; at most 2000 characters, counted as UTF-16 code units."
+    SummaryRequest:
+      type: object
+      required: [week]
+      properties:
+        week:
+          type: string
+          format: date
+          pattern: "^\\d{4}-\\d{2}-\\d{2}$"
+          description: "Any date YYYY-MM-DD; it selects the Monday-to-Sunday week in Japan time (JST) that contains it."
+    AiFailureKind:
+      type: string
+      description: "`key_missing`: the key is absent or blank; `auth_failed`: the provider rejected the key; `quota_exceeded`: provider quota or rate limit; `unsupported_model`: the model is not accepted; `provider_error`: any other provider failure, timeout or invalid output."
+      enum: [key_missing, auth_failed, quota_exceeded, unsupported_model, provider_error]
+    DraftBlockReason:
+      type: string
+      description: "This is why no draft is possible: `state`: the lead state does not allow it; `follow_up_not_due`: the follow-up date is not reached; `token_unrecoverable`: the stop-contact link of an earlier message cannot be restored; `not_eligible`: the lead is not eligible; `diagnosis_expired`: the diagnosis is out of date; `not_fit`: the diagnosis does not fit the service; `sender_missing`: the sender profile is not registered; `no_channel`: no usable contact channel; `channel_unavailable`: the chosen channel is not available for this lead."
+      enum: [state, follow_up_not_due, token_unrecoverable, not_eligible, diagnosis_expired, not_fit, sender_missing, no_channel, channel_unavailable]
+    ReplyAction:
+      type: string
+      description: "`halt_followups_confirm_stop`: a stop request is likely, follow-ups halt and the rep confirms the stop; `classify_manually`: low confidence or unclear intent, the rep chooses; `confirm_decline`: the rep confirms the refusal; `mark_engaged`: positive reply, the lead becomes engaged; `keep_followups`: automatic reply, the follow-up schedule stays."
+      enum: [halt_followups_confirm_stop, classify_manually, confirm_decline, mark_engaged, keep_followups]
+    SummaryFailureReason:
+      type: string
+      description: "Reason why there is no summary text: one of the AI failure kinds, or `invalid_summary` when the text failed the checks twice."
+      enum: [invalid_summary, key_missing, auth_failed, quota_exceeded, unsupported_model, provider_error]

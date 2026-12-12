@@ -2,7 +2,7 @@
 
 Diagnosis-based, non-intrusive prospecting support for local-store marketing services (MVP).
 
-Status: under development. Nothing is deployed by this repository itself; the sections below list only what is implemented, and the production steps are ones you run yourself.
+Status: under development. Current version is 01.01.00. Nothing is deployed by this repository itself. The sections below list only what is implemented. The production steps are ones you run yourself.
 
 This guide covers installation, local development on Windows (PowerShell), and production deployment to Cloudflare. Every command is written for PowerShell. Where bash differs, the bash command follows directly.
 
@@ -339,7 +339,13 @@ The developer console is a separate Worker (`shop-prospect-diagnosis-admin`, `wr
 
 ## API
 
-Not implemented yet. API specifications will be placed in [SPEC/api](SPEC/api).
+The table lists every endpoint of the application that answers JSON. They are used by the app's own pages. There is no public token-based API. They need the sign-in session cookie (not needed in local development with `APP_ENV=development`) and a same-origin `Origin` header. The admin Worker has no JSON endpoint. The full OpenAPI 3.1 description is linked in [SPEC/api](SPEC/api).
+
+| Title | Method | URL path |
+|---|---|---|
+| Generate a message draft for a lead with Gemini | POST | `/workspaces/:id/leads/:leadId/draft/generate` |
+| Classify a store's reply with Jev and record the result | POST | `/workspaces/:id/leads/:leadId/reply/classify` |
+| Write the text summary of a weekly report with Gemini | POST | `/workspaces/:id/weekly-report/summary` |
 
 ## Specification
 
