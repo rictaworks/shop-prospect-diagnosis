@@ -15,12 +15,15 @@ function parseHeaders(text: string): Block[] {
     const current = blocks[blocks.length - 1];
     const index = line.indexOf(':');
     if (current === undefined || index < 0) throw new Error(`bad _headers line: ${line}`);
-    current.headers.set(line.slice(0, index).trim().toLowerCase(), line.slice(index + 1).trim());
+    const name = line.slice(0, index).trim().toLowerCase();
+    if (current.headers.has(name)) throw new Error(`repeated _headers line: ${line}`);
+    current.headers.set(name, line.slice(index + 1).trim());
   }
   return blocks;
 }
 
-const block = parseHeaders(read('site/_headers')).find((b) => b.path === '/shop-prospect-diagnosis/*');
+const blocks = parseHeaders(read('site/_headers'));
+const block = blocks.find((b) => b.path === '/shop-prospect-diagnosis/*');
 const csp = block?.headers.get('content-security-policy') ?? '';
 const directive = (name: string): string => csp.split(';').map((p) => p.trim()).find((p) => p.startsWith(`${name} `)) ?? '';
 
@@ -28,7 +31,14 @@ describe('site/_headers', () => {
   // H1 (fails today: the only block is /*, and it is outside the base path)
   it('has a block for the base path and none for the root', () => {
     expect(block).toBeDefined();
-    expect(parseHeaders(read('site/_headers')).some((b) => b.path === '/*')).toBe(false);
+    expect(blocks.some((b) => b.path === '/*')).toBe(false);
+  });
+
+  // /* does not match the URL without the trailing slash, which answers with the redirect to the slash form (issue #157).
+  // The two paths do not overlap, so no response gets a header twice.
+  it('gives the base URL without the trailing slash the same headers as the paths below it', () => {
+    expect(blocks.map((b) => b.path).sort()).toEqual(['/shop-prospect-diagnosis', '/shop-prospect-diagnosis/*']);
+    expect(blocks.find((b) => b.path === '/shop-prospect-diagnosis')?.headers).toEqual(block?.headers);
   });
 
   it('has a strict CSP', () => {

@@ -65,6 +65,14 @@ test('a path without the trailing slash lands on the AI use page', async ({ page
   await expect(page.getByRole('heading', { level: 1, name: 'AI Use' })).toBeVisible();
 });
 
+// _headers needs its own rule for this URL: the rule for the paths below the base does not match it (issue #157).
+test('the base path without the trailing slash redirects with the security headers', async ({ request }) => {
+  const response = await request.get(BASE.slice(0, -1), { maxRedirects: 0 });
+  expect(response.status()).toBe(307);
+  expect(response.headers()['location']).toBe(BASE);
+  expectSecurityHeaders(response.headers());
+});
+
 test('every navigation link opens its page', async ({ page }) => {
   for (const entry of PAGES.filter((item) => item.current !== null)) {
     await page.goto(BASE);
