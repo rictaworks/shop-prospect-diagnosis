@@ -2,25 +2,276 @@
 
 Diagnosis-based, non-intrusive prospecting support for local-store marketing services (MVP).
 
-Status: under development. Nothing is deployed yet; the sections below list only what is implemented.
+Status: under development. Nothing is deployed by this repository itself; the sections below list only what is implemented, and the production steps are ones you run yourself.
 
-## Auto login (development)
+This guide covers installation, local development on Windows (PowerShell), and production deployment to Cloudflare. Every command is written for PowerShell. Where bash differs, the bash command follows directly.
 
-With `APP_ENV=development` (set in `.dev.vars` for `wrangler dev`) every request is treated as signed in as a fixed development user, so no Google account is needed and `/login` redirects to `/workspaces`. By default this is the Owner ("Development user"). Production (`APP_ENV=production`) has no such shortcut: only a valid signed session cookie from Google sign-in authenticates a visitor, and `DEV_AUTH_AS` is ignored there.
+## Requirements
 
-To test Rep-only pages (shop registration, diagnosis, drafting, reply classification, weekly report confirmation) as the fixed Rep ("Development sales rep"):
+- Node.js 22.19 or later in the 22 line, or Node.js 24. Node.js 23 and 25 are not supported by the development dependencies (Vitest).
+- npm (installed with Node.js) and Git.
+- Windows PowerShell 5.1 or PowerShell 7 for the commands below. The end-to-end tests need WSL (see Local development).
+- A Cloudflare account with Workers, D1, Turnstile and Zero Trust (Access). Web Analytics is optional. Needed for production only.
+- A Google Cloud project with an OAuth client for Google sign-in. Needed for production only.
+- A domain managed by Cloudflare for the custom domains. Needed for production only.
 
-1. Put these lines in `.dev.vars` (not committed): `APP_ENV=development` and `DEV_AUTH_AS=rep`. Allowed values are `owner` (default) and `rep`; any other value makes every request fail with an error.
-2. Create the local database tables and the sample data (one workspace with the development Owner and Rep as members, a sample service definition and sender info). The seed is safe to run repeatedly:
+## Local development (Windows PowerShell)
+
+Open PowerShell in the folder of your clone, then install the exact dependencies from `package-lock.json`:
+
+```powershell
+cd shop-prospect-diagnosis
+npm ci
+```
+
+### Environment file (`.dev.vars`)
+
+Create the local environment file from the example. `.dev.vars` is git-ignored and must never be committed.
+
+```powershell
+Copy-Item .env.example .dev.vars
+```
 
 ```bash
+cp .env.example .dev.vars
+```
+
+The example sets `APP_ENV=development`. Without that line, `wrangler dev` runs as production: no auto login, and Google sign-in is required. Optional lines you can add to `.dev.vars`:
+
+```text
+DEV_AUTH_AS=rep
+TURNSTILE_SITE_KEY=<Turnstile testing site key>
+TURNSTILE_SECRET_KEY=<Turnstile testing secret key>
+```
+
+- `DEV_AUTH_AS` selects the fixed development user (see Auto login below). Allowed values are `owner` (default) and `rep`.
+- The invitation page (`/invite/:token`) needs both Turnstile values even in development. Use the always-pass testing keys listed in [Cloudflare's Turnstile testing guide](https://developers.cloudflare.com/turnstile/troubleshooting/testing/). Never use real keys here.
+
+### Local database
+
+Create the local D1 tables and then the sample data. The seed command can be run again safely.
+
+```powershell
 npx wrangler d1 migrations apply shop-prospect-diagnosis --local
 npm run dev:seed
 ```
 
-3. Start `npx wrangler dev`, open `/workspaces` and enter "Development workspace". Change `DEV_AUTH_AS` and restart `wrangler dev` to switch between Owner and Rep.
-4. To open the static site, run `npm run dev:site` in another terminal and open `http://localhost:8790` (the footer links of the app point there by default).
-5. To open the read-only admin console in development, run `npx wrangler dev -c wrangler.admin.toml --port 8788 --var APP_ENV:development` in a second terminal (after steps 1 and 2) and open `http://localhost:8788/stops`.
+The same two commands work unchanged in bash.
+
+The seed creates one workspace with the development Owner and Rep as members, a sample service definition and sender information.
+
+### Auto login (development)
+
+With `APP_ENV=development` (set in `.dev.vars`) every request is treated as signed in as a fixed development user, so no Google account is needed and `/login` redirects to `/workspaces`. By default this is the Owner ("Development user"). Production (`APP_ENV=production`) has no such shortcut: only a valid signed session cookie from Google sign-in authenticates a visitor, and `DEV_AUTH_AS` is ignored there.
+
+To test Rep-only pages (shop registration, diagnosis, drafting, reply classification, weekly report confirmation) as the fixed Rep ("Development sales rep"), put `DEV_AUTH_AS=rep` in `.dev.vars` and restart `wrangler dev`. Any other value makes every request fail with an error.
+
+### Start the servers
+
+Start one server at a time, each in its own PowerShell window. Wait until it reports that it is ready before starting the next one. On Windows, several `wrangler dev` servers that use the local D1 database at the same time can fail with `SQLITE_BUSY`.
+
+| Server | Command (PowerShell) | Open in the browser |
+|---|---|---|
+| App (end users) | `npx wrangler dev` | `http://localhost:8787/workspaces` |
+| Admin (developer console) | `npx wrangler dev -c wrangler.admin.toml --port 8788 --var APP_ENV:development` | `http://localhost:8788/stops` |
+| Static site | `npm run dev:site` | `http://localhost:8790` |
+
+The admin server reads the same local database, so run the migration and seed steps above first. The static site needs no database. The app's footer links point to `http://localhost:8790` in development.
+
+### Checks
+
+```powershell
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
+
+`npm run build` runs a dry-run build of the three Workers. It writes only to `dist/` and `.wrangler/`, which are git-ignored.
+
+### End-to-end tests
+
+```powershell
+npx playwright install chromium
+npx playwright test test/e2e --trace off
+```
+
+The end-to-end configuration starts its servers with POSIX shell commands (`mkdir -p`, pipes and redirects), which Windows `cmd.exe` does not run. On Windows, run these two commands from WSL, where Node.js is installed too. They have been verified only on Linux (CI). Start only one end-to-end run at a time.
+
+## Production deployment
+
+You run each step below yourself. Nothing in this repository deploys on its own. Each Worker is deployed with the Wrangler CLI, and every value that is not in the configuration files is stored as a Cloudflare secret.
+
+1. Sign in to Cloudflare from PowerShell. A browser window opens.
+
+   ```powershell
+   npx wrangler login
+   ```
+
+   As an alternative for headless use, set an API token with the permissions Wrangler needs, plus your account ID (needed when the token can see several accounts). Never write a token into a file in the repository.
+
+   ```powershell
+   $env:CLOUDFLARE_API_TOKEN="paste-token-here"
+   $env:CLOUDFLARE_ACCOUNT_ID="paste-account-id-here"
+   ```
+
+   In a bash shell the same variables are set with:
+
+   ```bash
+   export CLOUDFLARE_API_TOKEN="paste-token-here"
+   export CLOUDFLARE_ACCOUNT_ID="paste-account-id-here"
+   ```
+
+2. Create the D1 database.
+
+   ```powershell
+   npx wrangler d1 create shop-prospect-diagnosis
+   ```
+
+   Copy the `database_id` that the command prints into the `database_id` line of both `wrangler.toml` and `wrangler.admin.toml`, replacing the committed value. The committed value belongs to the maintainer's account, so a fork must replace it. Keep your edited copy out of commits to a public repository.
+
+3. Apply the migrations to the remote database. Answer the confirmation prompt if Wrangler shows one. Run this command again after every update that adds files under `migrations/`.
+
+   ```powershell
+   npx wrangler d1 migrations apply shop-prospect-diagnosis --remote
+   ```
+
+4. Deploy the app and admin Workers. The app deploy also registers the daily Cron Trigger at 00:05 JST (`[triggers]` in `wrangler.toml`). Both Workers have `workers_dev = false`, so they answer only through their custom domains (step 5).
+
+   ```powershell
+   npx wrangler deploy
+   npx wrangler deploy -c wrangler.admin.toml
+   ```
+
+5. Attach the custom domains. In the Cloudflare dashboard, open Workers & Pages, select the Worker, then go to Settings, Domains & Routes, Add, Custom domain. Use these placeholders, replacing `example.com` with your own domain:
+   - App: `app.example.com`
+   - Admin: `admin.example.com`
+   - Static site: `www.example.com` (after step 10 has created the site Worker)
+
+6. Create the Google OAuth client. In the Google Cloud console, open APIs & Services, Credentials, Create credentials, OAuth client ID, and choose the Web application type. Add the authorized redirect URI `https://app.example.com/auth/google/callback`. The app requests only the `openid` and `profile` scopes. Keep the client ID and client secret for step 9.
+
+7. Create a Turnstile widget in the Cloudflare dashboard (Turnstile, Add widget). Set the hostname to `app.example.com`. Keep the site key and the secret key for step 9.
+
+8. Protect the admin Worker with Cloudflare Access. In the Zero Trust dashboard (`one.dash.cloudflare.com`), open Access, Applications, and add a self-hosted application for `admin.example.com`. Add an Allow policy for the operators only. Note your team domain (`https://<team-name>.cloudflareaccess.com`) and the Application Audience (AUD) tag for step 9. The admin Worker rejects any request without a valid `Cf-Access-Jwt-Assertion` header.
+
+9. Set the secrets and variables. Each name below is read by the code or by the configuration files. Set the values in the terminal only; never put a value on the command line or in a file in the repository.
+
+   | Name | Worker | What to store | Required |
+   |---|---|---|---|
+   | `DB` | app, admin | Not a secret. The D1 binding in `wrangler.toml` and `wrangler.admin.toml` (step 2) | Yes |
+   | `APP_ENV` | app, admin | Not a secret. `production` is set in the config files. Do not set `development` in production | Yes |
+   | `DEV_AUTH_AS` | app | Development only (`owner` or `rep`) in `.dev.vars`. Ignored in production, so do not set it there | No |
+   | `GOOGLE_CLIENT_ID` | app | Client ID from step 6 | Yes |
+   | `GOOGLE_CLIENT_SECRET` | app | Client secret from step 6 | Yes |
+   | `SESSION_SECRET` | app | Random value of at least 32 characters (command below). Changing it signs everyone out | Yes |
+   | `TURNSTILE_SITE_KEY` | app | Site key from step 7 (public, but store it as a secret too) | Yes |
+   | `TURNSTILE_SECRET_KEY` | app | Secret key from step 7 | Yes |
+   | `APP_BASE_URL` | app | Origin of the app, `https://app.example.com`, no path. Used for the stop-page link in drafts | Yes |
+   | `SITE_BASE_URL` | app | Origin of the static site, `https://www.example.com`, no path. Used by the footer and sidebar links | Yes |
+   | `WEB_ANALYTICS_TOKEN` | app | Cloudflare Web Analytics token: 32 lowercase hexadecimal characters. Any other value is ignored and no snippet is added | No |
+   | `CF_ACCESS_TEAM_DOMAIN` | admin | Team domain from step 8 with the scheme, `https://<team-name>.cloudflareaccess.com` | Yes |
+   | `CF_ACCESS_AUD` | admin | Application Audience (AUD) tag from step 8 | Yes |
+   | `CF_OBSERVABILITY_API_TOKEN` | admin | API token with the Account, Workers Observability, Read permission. Without it, `/incidents` answers 503 | No |
+   | `CF_ACCOUNT_ID` | admin | Your Cloudflare account ID. Needed together with the token above; without either, `/incidents` answers 503 | No |
+   | `SITE_APP_ORIGIN` | build only | Not a Worker variable. A shell environment variable read by `npm run deploy:site` (step 10) | Yes, for the site build |
+
+   The Gemini and Jev keys are not configured on the server. They are entered in the browser by each user and are never stored by the app.
+
+   Set the app secrets. Each command prompts for the value, which you type or paste in the terminal:
+
+   ```powershell
+   npx wrangler secret put GOOGLE_CLIENT_ID
+   npx wrangler secret put GOOGLE_CLIENT_SECRET
+   npx wrangler secret put SESSION_SECRET
+   npx wrangler secret put TURNSTILE_SITE_KEY
+   npx wrangler secret put TURNSTILE_SECRET_KEY
+   npx wrangler secret put APP_BASE_URL
+   npx wrangler secret put SITE_BASE_URL
+   ```
+
+   Optional, skip if unused: set this only if you use Cloudflare Web Analytics.
+
+   ```powershell
+   npx wrangler secret put WEB_ANALYTICS_TOKEN
+   ```
+
+   Set the admin secrets with the admin configuration file:
+
+   ```powershell
+   npx wrangler secret put CF_ACCESS_TEAM_DOMAIN -c wrangler.admin.toml
+   npx wrangler secret put CF_ACCESS_AUD -c wrangler.admin.toml
+   ```
+
+   Optional, skip if unused: set these two only if you want the `/incidents` page.
+
+   ```powershell
+   npx wrangler secret put CF_OBSERVABILITY_API_TOKEN -c wrangler.admin.toml
+   npx wrangler secret put CF_ACCOUNT_ID -c wrangler.admin.toml
+   ```
+
+   To create a `SESSION_SECRET` value, print a random one, copy it from the terminal, and paste it at the `wrangler secret put SESSION_SECRET` prompt:
+
+   ```powershell
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+   ```
+
+   Secrets are kept by Cloudflare and survive later deploys. Store every per-deployment value as a secret, including the public ones, instead of as a dashboard Text variable. The config files do not set `keep_vars`, so `npx wrangler deploy` replaces the dashboard variables with the values in the config files.
+
+   Check the stored names (the values are never shown):
+
+   ```powershell
+   npx wrangler secret list
+   npx wrangler secret list -c wrangler.admin.toml
+   ```
+
+10. Build and deploy the static site. The build copies `site/` into `dist/site-public` and points the sign-in button at `SITE_APP_ORIGIN` + `/login`. The origin must be a bare `https` origin with no path.
+
+    ```powershell
+    $env:SITE_APP_ORIGIN="https://app.example.com"
+    npm run deploy:site
+    ```
+
+    ```bash
+    SITE_APP_ORIGIN=https://app.example.com npm run deploy:site
+    ```
+
+    If the value is missing, the build stops with `SITE_APP_ORIGIN_MISSING`. If it is not a bare `https` origin, it stops with `SITE_APP_ORIGIN_INVALID`. If `dist/site-public` holds files that the build did not produce, it stops with `SITE_OUT_STALE`; move those files out of the project (for example into `DELETE/`) and run the command again.
+
+### After deployment: checks
+
+- Open `https://www.example.com/`. The landing page loads, and its Sign in with Google button goes to `https://app.example.com/login`.
+- On `https://app.example.com/login`, sign in with Google. Then open the workspaces page and create a workspace.
+- Open `https://admin.example.com/stops`. Cloudflare Access asks you to sign in. The page is read-only.
+- Open `https://admin.example.com/incidents`. It answers 503 until `CF_OBSERVABILITY_API_TOKEN` and `CF_ACCOUNT_ID` are set.
+- Check the response headers of the static site. In PowerShell, use `curl.exe` (in Windows PowerShell 5.1, `curl` is an alias for `Invoke-WebRequest`):
+
+  ```powershell
+  curl.exe -sI https://www.example.com/
+  ```
+
+  ```bash
+  curl -sI https://www.example.com/
+  ```
+
+### Updating
+
+Run these commands after each pull. The migration and the Worker deploys are needed only when their files changed, but running them is always safe.
+
+```powershell
+git pull
+npm ci
+npm test
+npm run build
+npx wrangler d1 migrations apply shop-prospect-diagnosis --remote
+npx wrangler deploy
+npx wrangler deploy -c wrangler.admin.toml
+$env:SITE_APP_ORIGIN="https://app.example.com"
+npm run deploy:site
+```
+
+- To change a value, run `npx wrangler secret put NAME` again (add `-c wrangler.admin.toml` for an admin name).
+- If the app origin changes, update `APP_BASE_URL`, the Google redirect URI, the Turnstile hostname, and `SITE_APP_ORIGIN` for the site build, then deploy again.
+- If the site origin changes, update `SITE_BASE_URL`.
 
 ## Pages
 
@@ -86,22 +337,6 @@ The developer console is a separate Worker (`shop-prospect-diagnosis-admin`, `wr
 ## API
 
 Not implemented yet. API specifications will be placed in [SPEC/api](SPEC/api).
-
-## Development
-
-Requirements: Node.js 22.
-
-```bash
-npm ci
-```
-
-```bash
-npm run typecheck
-```
-
-```bash
-npm test
-```
 
 ## Specification
 
