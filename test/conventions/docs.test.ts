@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LEAD_STATES } from '../../src/core/types';
 import { listFiles } from './scanner';
@@ -181,5 +181,50 @@ describe('configuration comments and requirements match the product (issue #134)
     const row = read('requirements.md').split('\n').find((line) => line.startsWith('| 静的サイト |')) ?? '';
     expect(row).toContain('LP・マニュアルを配信する');
     expect(row).not.toMatch(/利用規約|プライバシーポリシー|運営者情報/);
+  });
+});
+
+// Issue #162: readers who get the code as a Release zip have no ENV folder (git-ignored), so no tracked file may point
+// them there. CLAUDE.md is the development rule for maintainers and is the only exception. The scan walks the file
+// system, not git, because a zip copy has no .git directory.
+describe('no tracked file points readers to the git-ignored ENV folder (issue #162)', () => {
+  const SKIPPED = new Set([
+    'node_modules',
+    '.git',
+    '.wrangler',
+    'dist',
+    'DELETE',
+    'ENV',
+    'TASKS',
+    'WORK',
+    'DEBUG',
+    'CLIENT',
+    '.claude',
+    'test-results',
+    'playwright-report',
+  ]);
+  const NEEDLE = ['ENV', 'PRODUCTION.md'].join('/');
+
+  function filesUnder(dir: string): string[] {
+    const out: string[] = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (!SKIPPED.has(entry.name)) out.push(...filesUnder(join(dir, entry.name)));
+      } else if (entry.isFile() && !(dir === ROOT && entry.name === 'CLAUDE.md')) {
+        out.push(join(dir, entry.name));
+      }
+    }
+    return out;
+  }
+
+  it('finds the files it scans', () => {
+    expect(filesUnder(ROOT).length).toBeGreaterThan(50);
+  });
+
+  it('has no reference outside CLAUDE.md', () => {
+    const offenders = filesUnder(ROOT)
+      .filter((file) => readFileSync(file, 'utf8').includes(NEEDLE))
+      .map((file) => rel(file));
+    expect(offenders).toEqual([]);
   });
 });

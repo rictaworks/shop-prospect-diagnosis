@@ -83,3 +83,7 @@ coverage/
 dist/
 .dev.vars.*
 .wrangler/
+
+# Operator values (issue #162): never tracked, so git pull and a tag checkout keep them
+/operator.json
+/wrangler*.deploy.toml
