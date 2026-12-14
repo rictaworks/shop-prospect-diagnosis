@@ -1,6 +1,7 @@
 # App Worker (end users). Admin Worker is defined in wrangler.admin.toml.
 # Local development: `wrangler dev` reads .dev.vars (APP_ENV=development), which overrides [vars].
-name = "shop-prospect-diagnosis"
+# The Worker name and the D1 id are not set here: they belong to each operator and come from operator.json through
+# scripts/operator-config.mjs (npm run deploy:config, README "Production deployment"). Local dev, tests and npm run build use this file as is.
 main = "src/app/index.tsx"
 # Served only through the custom domain; the *.workers.dev address would expose the backend domain.
 workers_dev = false
@@ -9,7 +10,7 @@ compatibility_date = "2026-12-10"
 [vars]
 APP_ENV = "production"
 # SITE_BASE_URL (the product page URL on the static site: https origin plus optional path) is required in production and is set per deployment, not here.
-# Missing or invalid: pages that link to the static site return 500 (SITE_BASE_URL_MISSING / SITE_BASE_URL_INVALID). See ENV/PRODUCTION.md.
+# Missing or invalid: pages that link to the static site return 500 (SITE_BASE_URL_MISSING / SITE_BASE_URL_INVALID). See README.md, Production deployment, step 9.
 
 # Workers Logs: the admin Worker reads structured logs from here (incident lookup).
 [observability]
@@ -22,4 +23,3 @@ crons = ["5 15 * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "shop-prospect-diagnosis"
-database_id = "de0fe90f-2c83-4dab-b815-8f297068931b"

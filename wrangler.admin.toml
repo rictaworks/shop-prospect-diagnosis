@@ -1,5 +1,6 @@
 # Admin Worker (developer console). Protected by Cloudflare Access.
-name = "shop-prospect-diagnosis-admin"
+# The Worker name and the D1 id are not set here: they come from operator.json through scripts/operator-config.mjs
+# (npm run deploy:admin, README "Production deployment"). Local dev, tests and npm run build use this file as is.
 main = "src/admin/index.ts"
 # Reachable only through the Access-protected custom domain; *.workers.dev would bypass Access.
 workers_dev = false
@@ -11,4 +12,3 @@ APP_ENV = "production"
 [[d1_databases]]
 binding = "DB"
 database_name = "shop-prospect-diagnosis"
-database_id = "de0fe90f-2c83-4dab-b815-8f297068931b"

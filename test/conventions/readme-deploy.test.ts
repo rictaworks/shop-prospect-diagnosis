@@ -140,20 +140,25 @@ describe('README deployment guide (issue #117)', () => {
   });
 
   it('T3b npmScriptsNamed reports a script that does not exist', () => {
-    expect(missingScripts('run `npm run deploy:app` and then npm test', PACKAGE.scripts)).toEqual(['deploy:app']);
+    expect(missingScripts('run `npm run deploy:nothing` and then npm test', PACKAGE.scripts)).toEqual(['deploy:nothing']);
   });
 
+  // T4 (fails today: the production section still deploys the tracked configs with a bare wrangler deploy)
   it('T4 README names the deploy and migration commands that exist', () => {
     for (const command of [
       'npx wrangler d1 create shop-prospect-diagnosis',
-      'npx wrangler d1 migrations apply shop-prospect-diagnosis --remote',
-      'npx wrangler deploy',
-      'npx wrangler deploy -c wrangler.admin.toml',
+      'npx wrangler d1 migrations apply shop-prospect-diagnosis --remote -c wrangler.deploy.toml',
+      'npm run deploy:config',
+      'npm run deploy:app',
+      'npm run deploy:admin',
       'npm run deploy:site',
       'npx wrangler secret put',
+      '-c wrangler.admin.deploy.toml',
     ]) {
       expect(PRODUCTION, command).toContain(command);
     }
+    // A bare deploy would use the tracked template, which has no Worker name (issue #162).
+    expect(PRODUCTION).not.toMatch(/npx wrangler deploy\b/);
     for (const command of [
       '--local',
       'npm run dev:seed',
@@ -187,9 +192,6 @@ describe('README deployment guide (issue #117)', () => {
   });
 
   it('T7 README holds no real ids, internal hostnames or secret-shaped values', () => {
-    const databaseId = /database_id\s*=\s*"([^"]+)"/.exec(read('wrangler.toml'))?.[1] ?? '';
-    expect(databaseId).not.toBe('');
-    expect(README).not.toContain(databaseId);
     expect(README).not.toMatch(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i);
     expect(README).not.toMatch(/[a-z0-9-]+\.rictaworks\.jp/i);
     expect(README).not.toMatch(/\b[0-9a-f]{32}\b/i);
@@ -220,28 +222,96 @@ describe('README deployment guide (issue #117)', () => {
   });
 });
 
+// The text of one numbered step of the production section, from its `N. ` line to the next numbered step.
+function stepText(number: number): string {
+  const lines = PRODUCTION.split('\n');
+  const start = lines.findIndex((line) => line.startsWith(`${number}. `));
+  if (start < 0) return '';
+  const next = lines.findIndex((line, index) => index > start && /^\d+\. /.test(line));
+  return lines.slice(start, next < 0 ? undefined : next).join('\n');
+}
+
 describe('README static site steps for self-hosted deployments (issue #134)', () => {
   const UPDATING = PRODUCTION.slice(PRODUCTION.indexOf('### Updating'));
 
-  it('step 5 says the static site route must be on a zone the reader owns', () => {
-    expect(PRODUCTION).toContain(
-      '- Static site: The product page is served from the site/ directory. You must change the route and zone_name in wrangler.site.toml to a zone you own before deploying, or the command will fail.',
-    );
+  // Fails today: step 5 still tells the reader to edit wrangler.site.toml (issue #162 moved the route to operator.json).
+  it('step 5 points the static site route at operator.json, not at a tracked file', () => {
+    const bullet = PRODUCTION.split('\n').find((line) => line.startsWith('   - Static site:')) ?? '';
+    expect(bullet).toContain('`siteRouteHost`');
+    expect(bullet).toContain('`siteZoneName`');
+    expect(bullet).toContain('operator.json');
+    expect(bullet).not.toContain('wrangler.site.toml');
     expect(PRODUCTION).not.toContain('Only the maintainer deploys it');
-  });
-
-  it('step 10 starts with the zone note', () => {
-    expect(PRODUCTION).toMatch(
-      /^10\. Before building and deploying, you must update the route and zone_name in wrangler\.site\.toml to a zone you own\./m,
-    );
   });
 
   it('Updating keeps deploy:site out of the commands everyone runs', () => {
     const [everyone] = fences(UPDATING);
-    expect(everyone?.body).toContain('npx wrangler deploy -c wrangler.admin.toml');
     expect(everyone?.body).not.toContain('deploy:site');
     const note = UPDATING.indexOf('Only run npm run deploy:site if you are deploying the static pages yourself.');
     expect(note).toBeGreaterThan(-1);
     expect(UPDATING.indexOf('\nnpm run deploy:site')).toBeGreaterThan(note);
+  });
+});
+
+describe('README operator values (issue #162)', () => {
+  const UPDATING = PRODUCTION.slice(PRODUCTION.indexOf('### Updating'));
+
+  // R1 (fails today: step 2 tells the reader to edit wrangler.toml)
+  it('step 2 copies the example into operator.json and fills in the D1 id, with the generator command', () => {
+    const step = stepText(2);
+    expect(step).toContain('Copy-Item scripts/operator.example.json operator.json');
+    expect(step).toContain('cp scripts/operator.example.json operator.json');
+    expect(step).toContain('`d1DatabaseId`');
+    expect(step).toContain('npm run deploy:config');
+    expect(step).toContain('UTF-8');
+    expect(step).not.toContain('replacing the committed value');
+  });
+
+  // R2 (fails today: step 10 tells the reader to edit wrangler.site.toml)
+  it('step 10 starts by naming the site keys in operator.json and does not ask for a tracked file edit', () => {
+    const step = stepText(10);
+    expect(step.split('\n')[0]).toMatch(/^10\. [^\n]*`siteRouteHost`[^\n]*`siteZoneName`[^\n]*`operator\.json`/);
+    expect(step).toContain('`siteWorkerName`');
+    expect(step).not.toMatch(/(change|edit|update|replace)[^.\n]*wrangler\.site\.toml/i);
+  });
+
+  // R3 (fails today: the production section names wrangler.toml and wrangler.admin.toml as files to edit)
+  it('never tells the reader to edit a tracked Wrangler config', () => {
+    expect(PRODUCTION).not.toMatch(/(change|edit|update|replace)[^.\n]*wrangler(\.[a-z]+)?\.toml/i);
+  });
+
+  // R4 (fails today: scripts/operator.example.json does not exist yet)
+  it('the example operator file lists every key with an empty value, and the production section names each key', () => {
+    const example = JSON.parse(read('scripts/operator.example.json')) as Record<string, string>;
+    expect(Object.keys(example).sort()).toEqual(
+      ['adminWorkerName', 'appWorkerName', 'd1DatabaseId', 'siteRouteHost', 'siteWorkerName', 'siteZoneName'].sort(),
+    );
+    for (const [key, value] of Object.entries(example)) {
+      expect(value, key).toBe('');
+      expect(PRODUCTION, key).toContain(`\`${key}\``);
+    }
+  });
+
+  // R5 (fails today: Updating still deploys with bare wrangler deploy and has no note on operator.json)
+  it('Updating deploys through the npm scripts and says operator.json is git-ignored', () => {
+    const [everyone] = fences(UPDATING);
+    expect(everyone?.body).toContain('npm run deploy:app');
+    expect(everyone?.body).toContain('npm run deploy:admin');
+    expect(everyone?.body).not.toContain('deploy:site');
+    expect(everyone?.body).not.toMatch(/npx wrangler deploy\b/);
+    expect(UPDATING).toMatch(/operator\.json[^\n]*git-ignored|git-ignored[^\n]*operator\.json/);
+  });
+
+  // R5b: a Release Source code (zip) has no .git folder, so the first command of the fence cannot be run.
+  it('Updating tells a Source code (zip) user to skip git pull, extract into a new folder, copy operator.json and start at npm ci', () => {
+    const sentence = UPDATING.split(/(?<=\.)\s+/).find((text) => /source code \(zip\)/i.test(text));
+    expect(sentence).toBeDefined();
+    expect(sentence).toMatch(/skip `git pull`/i);
+    expect(sentence).toMatch(/new folder/i);
+    expect(sentence).toContain('`operator.json`');
+    expect(sentence).toMatch(/from `npm ci`/);
+    const [everyone] = fences(UPDATING);
+    expect(everyone?.body.split('\n')).toContain('git pull');
+    expect(everyone?.body.split('\n')).toContain('npm ci');
   });
 });

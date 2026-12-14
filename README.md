@@ -108,7 +108,7 @@ The script starts the app on `http://localhost:18797` as the development Owner, 
 
 ## Production deployment
 
-You run each step below yourself. Nothing in this repository deploys on its own. Each Worker is deployed with the Wrangler CLI, and every value that is not in the configuration files is stored as a Cloudflare secret.
+You run each step below yourself. Nothing in this repository deploys on its own. Each Worker is deployed with the Wrangler CLI, and every value that is not in the configuration files is stored as a Cloudflare secret. The values that are not secret but belong to your deployment (Worker names, the D1 database ID and the static site route) go in `operator.json`, a git-ignored file that you create in step 2, so you never edit a tracked file. The deploy commands use the configs that `npm run deploy:config` generates from it.
 
 1. Sign in to Cloudflare from PowerShell. A browser window opens.
 
@@ -130,31 +130,50 @@ You run each step below yourself. Nothing in this repository deploys on its own.
    export CLOUDFLARE_ACCOUNT_ID="paste-account-id-here"
    ```
 
-2. Create the D1 database.
+2. Create the D1 database, then create `operator.json` from the example. Nothing in this step edits a tracked file.
 
    ```powershell
    npx wrangler d1 create shop-prospect-diagnosis
+   Copy-Item scripts/operator.example.json operator.json
    ```
 
-   Copy the `database_id` that the command prints into the `database_id` line of both `wrangler.toml` and `wrangler.admin.toml`, replacing the committed value. The committed value belongs to the maintainer's account, so a fork must replace it. Keep your edited copy out of commits to a public repository.
+   In a bash shell, copy the example with:
 
-3. Apply the migrations to the remote database. Answer the confirmation prompt if Wrangler shows one. Run this command again after every update that adds files under `migrations/`.
-
-   ```powershell
-   npx wrangler d1 migrations apply shop-prospect-diagnosis --remote
+   ```bash
+   cp scripts/operator.example.json operator.json
    ```
 
-4. Deploy the app and admin Workers. The app deploy also registers the daily Cron Trigger at 00:05 JST (`[triggers]` in `wrangler.toml`). Both Workers have `workers_dev = false`, so they answer only through their custom domains (step 5).
+   Open `operator.json` in an editor, fill in these values and save it as UTF-8 text. The values are plain text, not secrets:
+
+   - `d1DatabaseId`: the `database_id` that the create command printed.
+   - `appWorkerName`: `shop-prospect-diagnosis`. The admin `/incidents` page reads this name from `config/admin.json`, so keep this value.
+   - `adminWorkerName`: the admin Worker name, for example `shop-prospect-diagnosis-admin`.
+
+   Leave the three `site` keys empty until step 10. Then generate the deploy configs:
 
    ```powershell
-   npx wrangler deploy
-   npx wrangler deploy -c wrangler.admin.toml
+   npm run deploy:config
+   ```
+
+   This writes `wrangler.deploy.toml` and `wrangler.admin.deploy.toml`, which are git-ignored. A missing or invalid value stops it with `OPERATOR_VALUE_MISSING` or `OPERATOR_VALUE_INVALID` and names the key. Never put a secret in `operator.json`.
+
+3. Apply the migrations to the remote database with the generated app config. Answer the confirmation prompt if Wrangler shows one. Run this command again after every update that adds files under `migrations/`.
+
+   ```powershell
+   npx wrangler d1 migrations apply shop-prospect-diagnosis --remote -c wrangler.deploy.toml
+   ```
+
+4. Deploy the app and admin Workers. Each command below regenerates its config from `operator.json` first. The app deploy also registers the daily Cron Trigger at 00:05 JST (`[triggers]` in `wrangler.toml`). Both Workers have `workers_dev = false`, so they answer only through their custom domains (step 5).
+
+   ```powershell
+   npm run deploy:app
+   npm run deploy:admin
    ```
 
 5. Attach the custom domains. In the Cloudflare dashboard, open Workers & Pages, select the Worker, then go to Settings, Domains & Routes, Add, Custom domain. Use these placeholders, replacing `example.com` with your own domain:
    - App: `app.example.com`
    - Admin: `admin.example.com`
-   - Static site: The product page is served from the site/ directory. You must change the route and zone_name in wrangler.site.toml to a zone you own before deploying, or the command will fail.
+   - Static site: The product page is served under the route built from `siteRouteHost` and `siteZoneName` in `operator.json` (step 10). No custom domain is attached in the dashboard.
 
 6. Create the Google OAuth client. In the Google Cloud console, open APIs & Services, Credentials, Create credentials, OAuth client ID, and choose the Web application type. Add the authorized redirect URI `https://app.example.com/auth/google/callback`. The app requests only the `openid` and `profile` scopes. Keep the client ID and client secret for step 9.
 
@@ -166,7 +185,7 @@ You run each step below yourself. Nothing in this repository deploys on its own.
 
    | Name | Worker | What to store | Required |
    |---|---|---|---|
-   | `DB` | app, admin | Not a secret. The D1 binding in `wrangler.toml` and `wrangler.admin.toml` (step 2) | Yes |
+   | `DB` | app, admin | Not a secret. The D1 binding in the tracked configs. Its database ID is `d1DatabaseId` in `operator.json` (step 2) | Yes |
    | `APP_ENV` | app, admin | Not a secret. `production` is set in the config files. Do not set `development` in production | Yes |
    | `DEV_AUTH_AS` | app | Development only (`owner` or `rep`) in `.dev.vars`. Ignored in production, so do not set it there | No |
    | `GOOGLE_CLIENT_ID` | app | Client ID from step 6 | Yes |
@@ -187,33 +206,33 @@ You run each step below yourself. Nothing in this repository deploys on its own.
    Set the app secrets. Each command prompts for the value, which you type or paste in the terminal:
 
    ```powershell
-   npx wrangler secret put GOOGLE_CLIENT_ID
-   npx wrangler secret put GOOGLE_CLIENT_SECRET
-   npx wrangler secret put SESSION_SECRET
-   npx wrangler secret put TURNSTILE_SITE_KEY
-   npx wrangler secret put TURNSTILE_SECRET_KEY
-   npx wrangler secret put APP_BASE_URL
-   npx wrangler secret put SITE_BASE_URL
+   npx wrangler secret put GOOGLE_CLIENT_ID -c wrangler.deploy.toml
+   npx wrangler secret put GOOGLE_CLIENT_SECRET -c wrangler.deploy.toml
+   npx wrangler secret put SESSION_SECRET -c wrangler.deploy.toml
+   npx wrangler secret put TURNSTILE_SITE_KEY -c wrangler.deploy.toml
+   npx wrangler secret put TURNSTILE_SECRET_KEY -c wrangler.deploy.toml
+   npx wrangler secret put APP_BASE_URL -c wrangler.deploy.toml
+   npx wrangler secret put SITE_BASE_URL -c wrangler.deploy.toml
    ```
 
    Optional, skip if unused: set this only if you use Cloudflare Web Analytics.
 
    ```powershell
-   npx wrangler secret put WEB_ANALYTICS_TOKEN
+   npx wrangler secret put WEB_ANALYTICS_TOKEN -c wrangler.deploy.toml
    ```
 
-   Set the admin secrets with the admin configuration file:
+   Set the admin secrets with the generated admin config:
 
    ```powershell
-   npx wrangler secret put CF_ACCESS_TEAM_DOMAIN -c wrangler.admin.toml
-   npx wrangler secret put CF_ACCESS_AUD -c wrangler.admin.toml
+   npx wrangler secret put CF_ACCESS_TEAM_DOMAIN -c wrangler.admin.deploy.toml
+   npx wrangler secret put CF_ACCESS_AUD -c wrangler.admin.deploy.toml
    ```
 
    Optional, skip if unused: set these two only if you want the `/incidents` page.
 
    ```powershell
-   npx wrangler secret put CF_OBSERVABILITY_API_TOKEN -c wrangler.admin.toml
-   npx wrangler secret put CF_ACCOUNT_ID -c wrangler.admin.toml
+   npx wrangler secret put CF_OBSERVABILITY_API_TOKEN -c wrangler.admin.deploy.toml
+   npx wrangler secret put CF_ACCOUNT_ID -c wrangler.admin.deploy.toml
    ```
 
    To create a `SESSION_SECRET` value, print a random one, copy it from the terminal, and paste it at the `wrangler secret put SESSION_SECRET` prompt:
@@ -222,18 +241,18 @@ You run each step below yourself. Nothing in this repository deploys on its own.
    node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
    ```
 
-   Secrets are kept by Cloudflare and survive later deploys. Store every per-deployment value as a secret, including the public ones, instead of as a dashboard Text variable. The config files do not set `keep_vars`, so `npx wrangler deploy` replaces the dashboard variables with the values in the config files.
+   Secrets are kept by Cloudflare and survive later deploys. Store every per-deployment value as a secret, including the public ones, instead of as a dashboard Text variable. The config files do not set `keep_vars`, so a deploy (`npm run deploy:app` or `npm run deploy:admin`) replaces the dashboard variables with the values in the generated config files.
 
    Check the stored names (the values are never shown):
 
    ```powershell
-   npx wrangler secret list
-   npx wrangler secret list -c wrangler.admin.toml
+   npx wrangler secret list -c wrangler.deploy.toml
+   npx wrangler secret list -c wrangler.admin.deploy.toml
    ```
 
-10. Before building and deploying, you must update the route and zone_name in wrangler.site.toml to a zone you own. Build and deploy the static site. The build copies `site/` into `dist/site-public/shop-prospect-diagnosis/`, puts `_headers` at the root of `dist/site-public`, and deploys the route in `wrangler.site.toml`. It needs no environment variable.
+10. Set `siteRouteHost`, `siteZoneName` and `siteWorkerName` in `operator.json`: the host that serves the static site (for example `www.example.com`), the zone that contains that host (for example `example.com`), and the static site Worker name (for example `shop-prospect-diagnosis-site`). Then build and deploy the static site. The build copies `site/` into `dist/site-public/shop-prospect-diagnosis/` and puts `_headers` at the root of `dist/site-public`. The deploy uses the generated `wrangler.site.deploy.toml`, with the routes `<siteRouteHost>/shop-prospect-diagnosis/*` and `<siteRouteHost>/shop-prospect-diagnosis` on that zone. It needs no environment variable.
 
-    ```bash
+    ```powershell
     npm run deploy:site
     ```
 
@@ -264,10 +283,13 @@ git pull
 npm ci
 npm test
 npm run build
-npx wrangler d1 migrations apply shop-prospect-diagnosis --remote
-npx wrangler deploy
-npx wrangler deploy -c wrangler.admin.toml
+npm run deploy:config
+npx wrangler d1 migrations apply shop-prospect-diagnosis --remote -c wrangler.deploy.toml
+npm run deploy:app
+npm run deploy:admin
 ```
+
+`operator.json` and the generated `wrangler*.deploy.toml` files are git-ignored, so `git pull` keeps them and never conflicts with them. If you received the code as a Release Source code (zip), there is no `.git` folder, so skip `git pull`: extract the new zip into a new folder, copy `operator.json` from your previous folder into it, and run the commands from `npm ci` on inside the new folder.
 
 Only run npm run deploy:site if you are deploying the static pages yourself.
 
@@ -275,7 +297,7 @@ Only run npm run deploy:site if you are deploying the static pages yourself.
 npm run deploy:site
 ```
 
-- To change a value, run `npx wrangler secret put NAME` again (add `-c wrangler.admin.toml` for an admin name).
+- To set a new value, run `npx wrangler secret put NAME -c wrangler.deploy.toml` again (for an admin name, use `-c wrangler.admin.deploy.toml`).
 - If the app origin changes, update `APP_BASE_URL`, the Google redirect URI and the Turnstile hostname, then deploy again.
 - If the product page URL changes, update `SITE_BASE_URL`.
 
@@ -307,7 +329,7 @@ npm run deploy:site
 
 ## Static site pages
 
-The public site is a separate Worker (`shop-prospect-diagnosis-site`, Workers Static Assets only, `wrangler.site.toml`, files in `site/`). Its pages are served under `https://www.example.com/shop-prospect-diagnosis/` (development: `http://localhost:8790/shop-prospect-diagnosis/`); the URLs in the table below are relative to that base. Paths outside the base and unknown paths return 404. It has no script, no bindings and sets no cookie; the security headers (CSP, HSTS and others) come from `site/_headers`. The pages use the same design tokens as the app. The user manual lives under `site/manual/`; every app label it quotes is a `<span class="ui-label" data-i18n="KEY">` whose text is tested to equal the value of `KEY` in `src/app/i18n/en.json`, and the key must be used by the app.
+The public site is a separate Worker (the Worker named by `siteWorkerName` in `operator.json`, Workers Static Assets only, `wrangler.site.toml`, files in `site/`). Its pages are served under `https://www.example.com/shop-prospect-diagnosis/` (development: `http://localhost:8790/shop-prospect-diagnosis/`); the URLs in the table below are relative to that base. Paths outside the base and unknown paths return 404. It has no script, no bindings and sets no cookie; the security headers (CSP, HSTS and others) come from `site/_headers`. The pages use the same design tokens as the app. The user manual lives under `site/manual/`; every app label it quotes is a `<span class="ui-label" data-i18n="KEY">` whose text is tested to equal the value of `KEY` in `src/app/i18n/en.json`, and the key must be used by the app.
 
 | Page | URL | Notes |
 |---|---|---|
@@ -324,13 +346,13 @@ The public site is a separate Worker (`shop-prospect-diagnosis-site`, Workers St
 
 The app links to two pages of the static site from the footer of the sign-in page, every page with the sidebar, and the stop-contact page (`/opt-out`): the product page (`SITE_BASE_URL` + `/`, labelled Home) and the manual (`SITE_BASE_URL` + `/manual/`, labelled Manual). The base of the link is `SITE_BASE_URL`, the product page URL. It may include a path (`https://www.example.com/shop-prospect-diagnosis`) or be a bare origin, with or without a trailing slash; enter it exactly, in lowercase, with no query, fragment or credentials. In production it is required and must be `https`; if it is missing or invalid, those pages return the error page and the log carries `SITE_BASE_URL_MISSING` or `SITE_BASE_URL_INVALID`. In development it defaults to `http://localhost:8790/shop-prospect-diagnosis`.
 
-`npm run deploy:site` runs the build (`scripts/build-site.mjs`) and deploys the route in `wrangler.site.toml`. The build copies `site/` unchanged into `<out>/shop-prospect-diagnosis/`, and `site/_headers` into `<out>/`, because Workers Static Assets reads `_headers` only at the root. It takes no environment variable. The output folder (`dist/site-public`, `.wrangler/site-dev`, `.wrangler/site-check`, `.wrangler/e2e/site-public`) is never cleared: if it holds files the build did not produce, the build stops with `SITE_OUT_STALE`. Move those files to `DELETE/` and run it again; this applies to folders built before the base layout.
+`npm run deploy:site` runs the build (`scripts/build-site.mjs`) and deploys the static site Worker with the route from `siteRouteHost` and `siteZoneName` in `operator.json`, through the generated `wrangler.site.deploy.toml`. The build copies `site/` unchanged into `<out>/shop-prospect-diagnosis/`, and `site/_headers` into `<out>/`, because Workers Static Assets reads `_headers` only at the root. It takes no environment variable. The output folder (`dist/site-public`, `.wrangler/site-dev`, `.wrangler/site-check`, `.wrangler/e2e/site-public`) is never cleared: if it holds files the build did not produce, the build stops with `SITE_OUT_STALE`. Move those files to `DELETE/` and run it again; this applies to folders built before the base layout.
 
 Local start: `npm run dev:site` builds the site into `.wrangler/site-dev` and opens it at `http://localhost:8790/shop-prospect-diagnosis/`; restart it after editing files in `site/`. `npm run test:site` validates every `site/**/*.html` with html-validate (QC01) and checks the site headers and Worker configuration; `npm test` includes it.
 
 ## Admin Worker pages
 
-The developer console is a separate Worker (`shop-prospect-diagnosis-admin`, `wrangler.admin.toml`) and is protected by Cloudflare Access: every request must carry a valid `Cf-Access-Jwt-Assertion` header (checked against the Access team domain and audience), except when `APP_ENV=development`. Both pages are read-only and never show tokens, reply bodies, contact details, store URLs or keys.
+The developer console is a separate Worker (the Worker named by `adminWorkerName` in `operator.json`, `wrangler.admin.toml`) and is protected by Cloudflare Access: every request must carry a valid `Cf-Access-Jwt-Assertion` header (checked against the Access team domain and audience), except when `APP_ENV=development`. Both pages are read-only and never show tokens, reply bodies, contact details, store URLs or keys.
 
 | Page | URL | Notes |
 |---|---|---|

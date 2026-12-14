@@ -1,5 +1,5 @@
 // Builds the static site for deployment: copies site/ to --out, placing the pages under <out>/shop-prospect-diagnosis/
-// (the product page base, served by the route rictaworks.jp/shop-prospect-diagnosis/*). _headers goes to <out>/_headers
+// (the product page base, served by the route <siteRouteHost>/shop-prospect-diagnosis/* from operator.json). _headers goes to <out>/_headers
 // because Workers Static Assets reads it only at the assets root.
 // Usage: node scripts/build-site.mjs --out <dir>
 // Never deletes files: a stale output directory is an explicit error (SITE_OUT_STALE).

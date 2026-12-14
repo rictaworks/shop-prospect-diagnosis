@@ -22,15 +22,6 @@ function repoTextFiles(dir: string = ROOT): string[] {
   return out;
 }
 
-/** The entries of `routes` in a wrangler config (commented lines ignored), each pattern split into host and path. */
-function routesOf(toml: string): { host: string; path: string; zone: string }[] {
-  const block = (toml.match(/^routes = \[([\s\S]*?)^\]/m)?.[1] ?? '').replace(/^\s*#.*$/gm, '');
-  return (block.match(/\{[^}]*\}/g) ?? []).map((entry) => {
-    const [, host = '', path = ''] = entry.match(/\bpattern = "([^"/]*)([^"]*)"/) ?? [];
-    return { host, path, zone: entry.match(/\bzone_name = "([^"]*)"/)?.[1] ?? '' };
-  });
-}
-
 describe('static site Worker configuration', () => {
   const toml = read('wrangler.site.toml');
   const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
@@ -38,27 +29,17 @@ describe('static site Worker configuration', () => {
   it('is assets only (no script, no workers.dev address)', () => {
     expect(toml).not.toMatch(/^\s*main\s*=/m);
     expect(toml).toMatch(/^workers_dev = false$/m);
-    expect(toml).toMatch(/^name = "shop-prospect-diagnosis-site"$/m);
+    // The Worker name is the operator's (operator.json, siteWorkerName), so the tracked template has none (issue #162).
+    expect(toml).not.toMatch(/^name\s*=/m);
   });
 
-  // C1: self-hosters put their own zone here (README), so the shape of the routes is fixed and the zone is not.
-  it('routes the Worker only at /shop-prospect-diagnosis and below on one zone and keeps workers_dev = false', () => {
-    const routes = routesOf(toml);
-    expect(routes.map((route) => route.path).sort()).toEqual([
-      '/shop-prospect-diagnosis',
-      '/shop-prospect-diagnosis/*',
-    ]);
-    for (const { host, zone } of routes) {
-      expect(host).toMatch(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/);
-      expect(zone).toMatch(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/);
-      // The host is the zone or a subdomain of it; the leading dot keeps badexample.com out of example.com.
-      expect(host === zone || host.endsWith(`.${zone}`), `host ${host} is outside zone ${zone}`).toBe(true);
-    }
-    expect(new Set(routes.map((route) => route.host)).size).toBe(1);
-    expect(new Set(routes.map((route) => route.zone)).size).toBe(1);
+  // C1 (fails today: the template holds the maintainer's routes). The route is generated from operator.json: its
+  // shape and zone check are in test/scripts/operator-config.test.ts (O3, O6).
+  it('keeps no route or custom domain in the template and keeps workers_dev = false', () => {
+    expect(toml).not.toMatch(/^routes\s*=/m);
+    expect(toml).not.toMatch(/zone_name/);
     expect(toml).not.toContain('custom_domain');
     expect(toml).toMatch(/^workers_dev = false$/m);
-    expect(toml.indexOf('routes = [')).toBeLessThan(toml.indexOf('[assets]'));
   });
 
   it('serves the built directory with a 404 page and clean URLs', () => {
@@ -81,13 +62,17 @@ describe('static site Worker configuration', () => {
     expect(pkg.scripts['dev:site']).toContain('--assets .wrangler/site-dev');
   });
 
-  // C3 (fails today: the deploy script passes --app-origin and config has devAppOrigin)
-  it('deploys the build without an origin option, the build before wrangler deploy, and no dev origin in config', () => {
+  // C3 (fails today: the deploy script deploys the tracked template). Order: the generator checks the operator
+  // values first, the build runs next, and only then does wrangler deploy use the generated config (issue #162).
+  it('generates the operator config, builds, then deploys the generated config, with no origin option and no dev origin in config', () => {
     const deploy = pkg.scripts['deploy:site'] ?? '';
+    expect(deploy).toContain('operator-config.mjs site');
     expect(deploy).toContain('build-site.mjs --out dist/site-public');
     expect(deploy).not.toContain('--app-origin');
     expect(deploy).not.toContain('--dev');
-    expect(deploy).toContain('wrangler deploy -c wrangler.site.toml');
+    expect(deploy).toContain('wrangler deploy -c wrangler.site.deploy.toml');
+    expect(deploy).not.toContain('wrangler deploy -c wrangler.site.toml');
+    expect(deploy.indexOf('operator-config.mjs')).toBeLessThan(deploy.indexOf('build-site.mjs'));
     expect(deploy.indexOf('build-site.mjs')).toBeLessThan(deploy.indexOf('wrangler deploy'));
     expect(Object.keys(siteConfig)).toEqual(['devBaseUrl']);
   });
