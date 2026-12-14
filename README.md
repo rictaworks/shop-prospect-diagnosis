@@ -15,14 +15,33 @@ This guide covers installation, local development on Windows (PowerShell), and p
 - A Google Cloud project with an OAuth client for Google sign-in. Needed for production only.
 - A domain managed by Cloudflare for the custom domains. Needed for production only.
 
-## Local development (Windows PowerShell)
+## Get the code
 
-Open PowerShell in the folder of your clone, then install the exact dependencies from `package-lock.json`:
+Each release is a Git tag of the form `vMM.mm.dd`, described in [docs/RELEASING.md](docs/RELEASING.md). To list the release tags of the repository, run:
 
 ```powershell
+git ls-remote --tags https://github.com/rictaworks/shop-prospect-diagnosis.git
+```
+
+Each annotated tag is listed twice: as `refs/tags/<tag>` and as `refs/tags/<tag>^{}`. The second line can be ignored. The list is empty until the first release is published.
+
+Clone the release you want into a new folder, go into the folder the clone creates, and install the exact dependencies from `package-lock.json`. Replace `<tag>` with the tag name, including the angle brackets, for example `v01.01.00`:
+
+```powershell
+git clone --branch <tag> https://github.com/rictaworks/shop-prospect-diagnosis.git
 cd shop-prospect-diagnosis
 npm ci
 ```
+
+The same commands work in bash. Git reports a "detached HEAD" state after cloning a tag. This is expected: a tag is a fixed point in the history, not a branch. Run every later command in this README inside the `shop-prospect-diagnosis` folder.
+
+To download less history, add `--depth 1` to the clone command, after `--branch <tag>`. A shallow clone still updates with `git fetch --tags` and `git checkout <tag>` (see Updating).
+
+If you received the code as a Source code (zip) instead of a clone, there is no `.git` folder, so `git fetch` and `git checkout` do not work on that copy. The Updating section explains how to update a zip copy. Cloning is recommended instead, because a clone updates in place with `git fetch --tags` and `git checkout <tag>`.
+
+## Local development (Windows PowerShell)
+
+Complete Get the code first, including `npm ci`. The commands in this section run in PowerShell inside the `shop-prospect-diagnosis` folder.
 
 ### Environment file (`.dev.vars`)
 
@@ -108,7 +127,7 @@ The script starts the app on `http://localhost:18797` as the development Owner, 
 
 ## Production deployment
 
-You run each step below yourself. Nothing in this repository deploys on its own. Each Worker is deployed with the Wrangler CLI, and every value that is not in the configuration files is stored as a Cloudflare secret. The values that are not secret but belong to your deployment (Worker names, the D1 database ID and the static site route) go in `operator.json`, a git-ignored file that you create in step 2, so you never edit a tracked file. The deploy commands use the configs that `npm run deploy:config` generates from it.
+You run each step below yourself. Nothing in this repository deploys on its own. Each Worker is deployed with the Wrangler CLI, and every value that is not in the configuration files is stored as a Cloudflare secret. The values that are not secret but belong to your deployment (Worker names, the D1 database ID and the static site route) go in `operator.json`, a git-ignored file that you create in step 2, so you never edit a tracked file. The deploy commands use the configs that `npm run deploy:config` generates from it. Complete Get the code first, including `npm ci`, even if you skipped Local development: every command below uses the packages it installs.
 
 1. Sign in to Cloudflare from PowerShell. A browser window opens.
 
@@ -276,10 +295,20 @@ You run each step below yourself. Nothing in this repository deploys on its own.
 
 ### Updating
 
-Run these commands after each pull. The migration and the Worker deploys are needed only when their files changed, but running them is always safe.
+Run these commands in the `shop-prospect-diagnosis` folder to see which release you have and whether a newer one exists:
 
 ```powershell
-git pull
+git describe --tags
+git fetch --tags
+git tag --list
+```
+
+`git describe --tags` prints the release tag you have checked out. `git tag --list` prints every release tag. The tags have fixed two-digit fields, so the last line is the newest release.
+
+To update, check out the newer tag (replace `<tag>`, including the angle brackets, with its name), then run the commands below. The migration and the Worker deploys are needed only when their files changed, but running them is always safe.
+
+```powershell
+git checkout <tag>
 npm ci
 npm test
 npm run build
@@ -289,7 +318,9 @@ npm run deploy:app
 npm run deploy:admin
 ```
 
-`operator.json` and the generated `wrangler*.deploy.toml` files are git-ignored, so `git pull` keeps them and never conflicts with them. If you received the code as a Release Source code (zip), there is no `.git` folder, so skip `git pull`: extract the new zip into a new folder, copy `operator.json` from your previous folder into it, and run the commands from `npm ci` on inside the new folder.
+`operator.json` and the generated `wrangler*.deploy.toml` files are git-ignored, so `git checkout` keeps them and never conflicts with them, and the secrets stay in Cloudflare. If `git checkout` stops with "Your local changes to the following files would be overwritten by checkout", you have edited a tracked file that the new release also changes. Run `git status` to list it, run `git stash` to set your edits aside, and then run `git checkout <tag>` again.
+
+If you received the code as a Release Source code (zip), there is no `.git` folder, so `git fetch` and `git checkout` do not work: download the Source code (zip) of the new release, extract it into a new folder, copy `operator.json` from your previous folder into it, and run the commands from `npm ci` onward inside the new folder.
 
 Only run npm run deploy:site if you are deploying the static pages yourself.
 

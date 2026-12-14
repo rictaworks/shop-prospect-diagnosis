@@ -86,6 +86,19 @@ export function fences(markdown: string): Fence[] {
   return out;
 }
 
+// The trimmed, non-empty lines of a fenced block.
+export function fenceLines(fence: Fence): string[] {
+  return fence.body
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+}
+
+// The Updating fence that runs the update commands (the one that checks out the new tag).
+export function updateFence(updating: string): Fence | undefined {
+  return fences(updating).find((fence) => fenceLines(fence).includes('git checkout <tag>'));
+}
+
 export function urlHosts(markdown: string): string[] {
   const hosts = new Set<string>();
   for (const match of markdown.matchAll(/https?:\/\/[^\s`)"']+/g)) {
@@ -245,7 +258,8 @@ describe('README static site steps for self-hosted deployments (issue #134)', ()
   });
 
   it('Updating keeps deploy:site out of the commands everyone runs', () => {
-    const [everyone] = fences(UPDATING);
+    const everyone = updateFence(UPDATING);
+    expect(everyone).toBeDefined();
     expect(everyone?.body).not.toContain('deploy:site');
     const note = UPDATING.indexOf('Only run npm run deploy:site if you are deploying the static pages yourself.');
     expect(note).toBeGreaterThan(-1);
@@ -294,7 +308,8 @@ describe('README operator values (issue #162)', () => {
 
   // R5 (fails today: Updating still deploys with bare wrangler deploy and has no note on operator.json)
   it('Updating deploys through the npm scripts and says operator.json is git-ignored', () => {
-    const [everyone] = fences(UPDATING);
+    const everyone = updateFence(UPDATING);
+    expect(everyone, 'Updating needs a fence that runs git checkout <tag>').toBeDefined();
     expect(everyone?.body).toContain('npm run deploy:app');
     expect(everyone?.body).toContain('npm run deploy:admin');
     expect(everyone?.body).not.toContain('deploy:site');
@@ -302,16 +317,160 @@ describe('README operator values (issue #162)', () => {
     expect(UPDATING).toMatch(/operator\.json[^\n]*git-ignored|git-ignored[^\n]*operator\.json/);
   });
 
-  // R5b: a Release Source code (zip) has no .git folder, so the first command of the fence cannot be run.
-  it('Updating tells a Source code (zip) user to skip git pull, extract into a new folder, copy operator.json and start at npm ci', () => {
+  // R5b: a Release Source code (zip) has no .git folder, so git fetch and git checkout cannot run there.
+  it('Updating tells a Source code (zip) user that git fetch and git checkout do not work, extract into a new folder, copy operator.json and start at npm ci', () => {
     const sentence = UPDATING.split(/(?<=\.)\s+/).find((text) => /source code \(zip\)/i.test(text));
     expect(sentence).toBeDefined();
-    expect(sentence).toMatch(/skip `git pull`/i);
+    expect(sentence).toMatch(/`git fetch` and `git checkout` do not work/);
     expect(sentence).toMatch(/new folder/i);
     expect(sentence).toContain('`operator.json`');
     expect(sentence).toMatch(/from `npm ci`/);
-    const [everyone] = fences(UPDATING);
-    expect(everyone?.body.split('\n')).toContain('git pull');
+    const everyone = updateFence(UPDATING);
+    expect(everyone, 'Updating needs a fence that runs git checkout <tag>').toBeDefined();
+    expect(everyone?.body.split('\n')).toContain('git checkout <tag>');
     expect(everyone?.body.split('\n')).toContain('npm ci');
+  });
+});
+
+describe('README clone and update by release tag (issue #163)', () => {
+  const GET = section(README, 'Get the code');
+  const UPDATE_SECTION = PRODUCTION.slice(PRODUCTION.indexOf('### Updating'));
+  const CLONE_LINE = 'git clone --branch <tag> https://github.com/rictaworks/shop-prospect-diagnosis.git';
+  const LS_REMOTE_LINE = 'git ls-remote --tags https://github.com/rictaworks/shop-prospect-diagnosis.git';
+
+  // C1 (fails today: there is no `## Get the code` section)
+  it('C1 Get the code comes after Requirements and before Local development and Production deployment', () => {
+    const at = (heading: string): number => README.indexOf(heading);
+    expect(at('## Get the code')).toBeGreaterThan(-1);
+    expect(at('## Requirements')).toBeLessThan(at('## Get the code'));
+    expect(at('## Get the code')).toBeLessThan(at('## Local development'));
+    expect(at('## Local development')).toBeLessThan(at('## Production deployment'));
+  });
+
+  // C2 (fails today: Get the code is empty, so no clone fence exists)
+  it('C2 a PowerShell fence clones the tag, cds into the folder and runs npm ci, in that order', () => {
+    const fence = fences(GET).find((f) => f.lang === 'powershell' && fenceLines(f).includes(CLONE_LINE));
+    expect(fence).toBeDefined();
+    const lines = fenceLines(fence as Fence);
+    expect(lines.slice(0, 3)).toEqual([CLONE_LINE, 'cd shop-prospect-diagnosis', 'npm ci']);
+  });
+
+  // C3 (fails today: no clone fence)
+  it('C3 the folder the cd enters is the repository name in the clone URL', () => {
+    const fence = fences(GET).find((f) => fenceLines(f).includes(CLONE_LINE));
+    expect(fence).toBeDefined();
+    const lines = fenceLines(fence as Fence);
+    const repo = /\/([^/]+)\.git$/.exec(CLONE_LINE)?.[1];
+    const cdLine = lines.find((line) => line.startsWith('cd '));
+    expect(repo).toBe('shop-prospect-diagnosis');
+    expect(cdLine).toBe(`cd ${repo}`);
+  });
+
+  // C4 (fails today: Get the code is empty)
+  it('C4 shows how to list the release tags and how to fill in the <tag> placeholder', () => {
+    expect(fences(GET).some((f) => f.lang === 'powershell' && f.body.includes(LS_REMOTE_LINE))).toBe(true);
+    expect(GET).toMatch(/including the angle brackets/);
+    expect(GET).toContain('`vMM.mm.dd`');
+    expect(GET).toContain('docs/RELEASING.md');
+  });
+
+  // C5 (fails today: the production intro does not mention npm ci or Get the code)
+  it('C5 the production section says npm ci must run first', () => {
+    const intro = PRODUCTION.slice(0, PRODUCTION.search(/^1\. /m));
+    expect(intro).toContain('`npm ci`');
+    expect(intro).toContain('Get the code');
+  });
+
+  // C6 (fails today: README.md:23 runs cd shop-prospect-diagnosis after the folder is already entered)
+  it('C6 Local development does not change directory itself and points to Get the code', () => {
+    for (const fence of fences(LOCAL)) {
+      expect(fenceLines(fence).some((line) => line.startsWith('cd '))).toBe(false);
+    }
+    expect(LOCAL).toContain('Get the code');
+  });
+
+  // C7 (fails today: Updating has no fetch and tag list fence)
+  it('C7 Updating checks for a newer tag with git fetch --tags and git tag --list before the checkout', () => {
+    const fetchFence = fences(UPDATE_SECTION).find(
+      (f) => f.lang === 'powershell' && fenceLines(f).includes('git fetch --tags'),
+    );
+    expect(fetchFence).toBeDefined();
+    const lines = fenceLines(fetchFence as Fence);
+    expect(lines).toContain('git tag --list');
+    expect(lines).toContain('git describe --tags');
+    // fences() returns new objects on each call, so the order is compared by body text.
+    const bodies = fences(UPDATE_SECTION).map((f) => f.body);
+    expect(bodies.indexOf((fetchFence as Fence).body)).toBeLessThan(
+      bodies.indexOf((updateFence(UPDATE_SECTION) as Fence).body),
+    );
+  });
+
+  // C8 (fails today: no git checkout <tag> fence)
+  it('C8 Updating runs checkout, npm ci, test, build and the deploys in that order', () => {
+    const fence = updateFence(UPDATE_SECTION);
+    expect(fence).toBeDefined();
+    expect(fenceLines(fence as Fence)).toEqual([
+      'git checkout <tag>',
+      'npm ci',
+      'npm test',
+      'npm run build',
+      'npm run deploy:config',
+      'npx wrangler d1 migrations apply shop-prospect-diagnosis --remote -c wrangler.deploy.toml',
+      'npm run deploy:app',
+      'npm run deploy:admin',
+    ]);
+  });
+
+  // C9 (fails today: README.md:282 and :292 use git pull, which fails on a tag clone's detached HEAD)
+  it('C9 the README never tells the reader to git pull', () => {
+    expect(README).not.toMatch(/\bgit pull\b/);
+  });
+
+  // C10 (fails today: the README has no git checkout or clone --branch with the placeholder yet)
+  it('C10 every git checkout or clone --branch in the README uses the <tag> placeholder', () => {
+    const uses = [...README.matchAll(/git (?:checkout|clone --branch) ([^\s`]+)/g)].map((m) => m[1]);
+    expect(uses.length).toBeGreaterThanOrEqual(2);
+    for (const argument of uses) expect(argument).toBe('<tag>');
+  });
+
+  // C11 (fails today: the sentence says git pull keeps operator.json)
+  it('C11 Updating says in one sentence that operator.json survives git checkout', () => {
+    const sentence = UPDATE_SECTION.split(/(?<=\.)\s+/).find(
+      (text) => text.includes('operator.json') && text.includes('git-ignored') && text.includes('git checkout'),
+    );
+    expect(sentence).toBeDefined();
+  });
+
+  // C12 (fails today: no shallow clone paragraph)
+  it('C12 Get the code documents --depth 1 together with git fetch --tags', () => {
+    expect(GET).toContain('--depth 1');
+    const paragraph = GET.split(/\n\s*\n/).find((text) => text.includes('--depth 1')) ?? '';
+    expect(paragraph).toContain('git fetch --tags');
+    expect(PRODUCTION).not.toContain('--depth 1');
+  });
+
+  // C13 (fails today: no explanation of a blocked checkout)
+  it('C13 Updating explains a blocked checkout and how to set the local edits aside', () => {
+    expect(UPDATE_SECTION).toContain('Your local changes');
+    expect(UPDATE_SECTION).toContain('`git stash`');
+  });
+
+  // C14 (fails until the zip paragraph in Get the code points to Updating instead of saying Updating does not apply)
+  it('C14 the zip paragraph in Get the code points to Updating, which really covers a zip copy', () => {
+    const paragraph = GET.split(/\n\s*\n/).find((text) => /source code \(zip\)/i.test(text)) ?? '';
+    expect(paragraph).not.toBe('');
+    expect(paragraph).toMatch(/`git fetch` and `git checkout` do not work/);
+    expect(paragraph).toContain('Updating');
+    expect(paragraph).not.toMatch(/do(?:es)? not apply/i);
+    expect(paragraph).toMatch(/clone/i);
+    // The pointer must lead somewhere: Updating has a paragraph for a Source code (zip) copy.
+    expect(UPDATE_SECTION.split(/\n\s*\n/).some((text) => /source code \(zip\)/i.test(text))).toBe(true);
+  });
+
+  // C15 (guard: the Updating placeholder sentence tells the reader to replace the angle brackets too)
+  it('C15 Updating says to replace <tag> including the angle brackets', () => {
+    const sentence = UPDATE_SECTION.split(/(?<=\.)\s+/).find((text) => text.includes('`<tag>`'));
+    expect(sentence).toBeDefined();
+    expect(sentence).toMatch(/including the angle brackets/);
   });
 });
