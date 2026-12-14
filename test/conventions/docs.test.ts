@@ -228,3 +228,32 @@ describe('no tracked file points readers to the git-ignored ENV folder (issue #1
     expect(offenders).toEqual([]);
   });
 });
+
+describe('release tags in README match docs/RELEASING.md (issue #163)', () => {
+  const README_TEXT = read('README.md');
+  const RELEASING = read('docs/RELEASING.md');
+  const GET_CODE = README_TEXT.slice(README_TEXT.indexOf('## Get the code'));
+  const GET_CODE_SECTION = GET_CODE.slice(
+    0,
+    GET_CODE.indexOf('\n## ', 1) < 0 ? undefined : GET_CODE.indexOf('\n## ', 1),
+  );
+
+  // D1 (passes today: guards that RELEASING.md keeps the annotated MM.mm.dd tag rule the README relies on)
+  it('D1 RELEASING.md defines annotated MM.mm.dd tags with a v-prefixed example', () => {
+    expect(RELEASING).toContain('`MM.mm.dd`');
+    expect(RELEASING).toContain('git tag -a v01.01.00');
+  });
+
+  // D2 (fails today: there is no Get the code section)
+  it('D2 README Get the code names the vMM.mm.dd tag form and links RELEASING.md', () => {
+    expect(README_TEXT).toContain('## Get the code');
+    expect(GET_CODE_SECTION).toContain('`vMM.mm.dd`');
+    expect(GET_CODE_SECTION).toContain('](docs/RELEASING.md)');
+  });
+
+  // D3 (fails today: README.md:282 and :292 still say git pull)
+  it('D3 neither README nor RELEASING.md tells the reader to update with git pull', () => {
+    expect(README_TEXT).not.toMatch(/\bgit pull\b/);
+    expect(RELEASING).not.toMatch(/\bgit pull\b/);
+  });
+});
