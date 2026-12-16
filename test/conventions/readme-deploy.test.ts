@@ -11,6 +11,10 @@ const read = (relative: string): string => readFileSync(resolve(ROOT, relative),
 const README = read('README.md');
 const PACKAGE = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
 
+// Development-only scripts (issue #169) read API keys for the translation fact-check. Those keys are not deployment
+// settings, so the deployment guide does not list them and these scripts are not scanned.
+const DEVELOPMENT_ONLY_SCRIPTS = new Set(['i18n-factcheck.mjs', 'i18n-factcheck-fix.mjs']);
+
 // Names the code and configs read from the environment, in the form `env.NAME` / `c.env.NAME` / `process.env.NAME`.
 const ENV_READ = /\b(?:c\.)?env\??\.([A-Z][A-Z0-9_]*)\b/g;
 
@@ -19,7 +23,7 @@ export function configNames(root: string): string[] {
   const sources = [
     ...listFiles(join(root, 'src'), ['.ts', '.tsx']),
     ...readdirSync(join(root, 'scripts'))
-      .filter((name) => name.endsWith('.mjs'))
+      .filter((name) => name.endsWith('.mjs') && !DEVELOPMENT_ONLY_SCRIPTS.has(name))
       .map((name) => join(root, 'scripts', name)),
   ];
   for (const file of sources) {
@@ -153,7 +157,9 @@ describe('README deployment guide (issue #117)', () => {
   });
 
   it('T3b npmScriptsNamed reports a script that does not exist', () => {
-    expect(missingScripts('run `npm run deploy:nothing` and then npm test', PACKAGE.scripts)).toEqual(['deploy:nothing']);
+    expect(missingScripts('run `npm run deploy:nothing` and then npm test', PACKAGE.scripts)).toEqual([
+      'deploy:nothing',
+    ]);
   });
 
   // T4 (fails today: the production section still deploys the tracked configs with a bare wrangler deploy)
@@ -213,7 +219,15 @@ describe('README deployment guide (issue #117)', () => {
       host === 'example.com' ||
       host.endsWith('.example.com') ||
       host.includes('<') ||
-      ['dash.cloudflare.com', 'one.dash.cloudflare.com', 'console.cloud.google.com', 'developers.cloudflare.com', 'nodejs.org', 'git-scm.com', 'github.com'].includes(host);
+      [
+        'dash.cloudflare.com',
+        'one.dash.cloudflare.com',
+        'console.cloud.google.com',
+        'developers.cloudflare.com',
+        'nodejs.org',
+        'git-scm.com',
+        'github.com',
+      ].includes(host);
     expect(urlHosts(README).filter((host) => !allowed(host))).toEqual([]);
   });
 

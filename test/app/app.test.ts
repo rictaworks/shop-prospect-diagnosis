@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import ja from '../../src/app/i18n/ja.json';
 import worker, { createApp, failureCodeOf } from '../../src/app/index';
 import { TurnstileError } from '../../src/app/adapters/turnstile';
 
@@ -44,16 +45,21 @@ describe('App Worker: language (issue #168)', () => {
     expect(res.headers.get('set-cookie')).toContain('lang=en; Path=/; HttpOnly; Secure; SameSite=Lax');
   });
 
-  it('sends Vary: Cookie and shows no language switcher while only English is supported', async () => {
+  it('sends Vary: Cookie and shows the language switcher with English and Japanese', async () => {
     const res = await app.request('/no-such-page', {}, PROD_ENV);
     expect(res.headers.get('vary')).toContain('Cookie');
-    expect(await res.text()).not.toContain('action="/language"');
+    const html = await res.text();
+    expect(html).toContain('action="/language"');
+    expect(html).toContain('name="lang" value="en"');
+    expect(html).toContain('name="lang" value="ja"');
   });
 
-  it('renders English when the lang cookie names a language that has no pack yet', async () => {
+  it('renders the Japanese pack when the lang cookie selects Japanese', async () => {
     const res = await app.request('/no-such-page', { headers: { cookie: 'lang=ja' } }, PROD_ENV);
     expect(res.status).toBe(404);
-    expect(await res.text()).toContain('<html lang="en"');
+    const html = await res.text();
+    expect(html).toContain('<html lang="ja"');
+    expect(html).toContain(ja['error.notFound.title']);
   });
 });
 

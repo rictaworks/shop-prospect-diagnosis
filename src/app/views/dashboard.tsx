@@ -58,7 +58,8 @@ export const DASHBOARD_STYLES = `
 .reply-list .reply-meta { font-size: 13px; color: #4a5b78; }
 .state-bars { display: grid; gap: 10px; }
 .state-row { display: flex; align-items: center; gap: 12px; font-size: 14px; }
-.state-row .state-name { width: 140px; }
+/* Wide enough for the longest Japanese state label (about 12 full-width characters at 14px). */
+.state-row .state-name { width: 176px; }
 .state-row .state-bar { flex: 1; }
 .state-row progress { display: block; width: 100%; height: 8px; border: 0; border-radius: 4px; background: #eef1f6; appearance: none; -webkit-appearance: none; }
 .state-row progress::-webkit-progress-bar { background: #eef1f6; border-radius: 4px; }

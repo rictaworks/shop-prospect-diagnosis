@@ -20,9 +20,9 @@ describe('language packs', () => {
 });
 
 describe('locale: default and supported values', () => {
-  it('defaults to English and lists English as supported', () => {
+  it('defaults to English and lists English and Japanese as supported', () => {
     expect(DEFAULT_LOCALE).toBe('en');
-    expect(SUPPORTED_LOCALES).toEqual(['en']);
+    expect(SUPPORTED_LOCALES).toEqual(['en', 'ja']);
   });
 
   it('names every locale in its own language', () => {
@@ -74,7 +74,7 @@ describe('language packs', () => {
   });
 
   it('throws for a locale without a pack instead of falling back to English', () => {
-    expect(() => packFor('ja')).toThrow(MissingLanguagePackError);
+    expect(() => packFor('ja', { en })).toThrow(MissingLanguagePackError);
   });
 
   it('translates with the pack given for the locale', () => {
