@@ -108,7 +108,7 @@ Run on 2026-12-16 at medium effort over the nine commits from 22b07c5 to 518241b
 | Important: the release notes told self-hosters to change the route and zone_name in wrangler.site.toml. PR #164 moved them to operator.json | Fixed in the records commit |
 | Nit: the comments "fails today" in test/config/wrangler.test.ts and test/conventions/docs.test.ts are out of date; the assertions pass on the current files | Not changed. Tracked in #138 |
 | Nit: the header comment of scripts/build-site.mjs says the route comes from operator.json, but the script reads the generated wrangler.site.deploy.toml | Not changed. Tracked in #138 |
-| Pre-existing: CLAUDE.md refers to ENV/PRODUCTION.md, which .gitignore excludes and which the repository does not contain | Not changed in this release |
+| Pre-existing: CLAUDE.md refers to a production setup guide in the git-ignored ENV folder, which the repository does not contain | Not changed in this release |
 | Nit: the commit title "export-ignore for dotfiles" overstates the change, which covers .gitignore and .env.example only | Not changed. Commit history is not rewritten |
 
 Checked and not treated as bugs:

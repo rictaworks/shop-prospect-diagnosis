@@ -35,3 +35,7 @@ E-7 has no deployment to check. Step G runs after the annotated tag. The Owner's
 - The main branch CI failed on seven runs from commit 573efd8 to commit 4e96584, because a repository check flagged the release records. The run on commit 4793641 succeeded. The working session did not check CI until commit 4e96584.
 - Pull request #158 was merged without running the code-review skill. The skill was run afterwards on 2026-12-13 (code-review.md).
 - The user test (user-test.md) was run on main commit 1c2cefc. Pull requests #164 and #167 were merged after it and have no new user test. The user-test section of pull request #167 was written but not run by the working session. Their coverage is the automated tests and the end-to-end test in CI.
+
+## Change after the release
+
+- After v01.01.00 was published, the repository copy of code-review.md was changed in one sentence, so that the convention test passes on main. The sentence named a path that the test forbids outside CLAUDE.md. The attached asset on the Release is unchanged; its SHA-256 is recorded in security-gate.md, section 8. Tag v01.01.00 still points to ead53de, whose test job failed. This was not reviewed by the Owner before the change; see the failure log.
