@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import ja from '../../src/app/i18n/ja.json';
 import worker, { createApp, failureCodeOf } from '../../src/app/index';
 import { TurnstileError } from '../../src/app/adapters/turnstile';
 
@@ -56,7 +57,9 @@ describe('App Worker: language (issue #168)', () => {
   it('renders the Japanese pack when the lang cookie selects Japanese', async () => {
     const res = await app.request('/no-such-page', { headers: { cookie: 'lang=ja' } }, PROD_ENV);
     expect(res.status).toBe(404);
-    expect(await res.text()).toContain('<html lang="ja"');
+    const html = await res.text();
+    expect(html).toContain('<html lang="ja"');
+    expect(html).toContain(ja['error.notFound.title']);
   });
 });
 

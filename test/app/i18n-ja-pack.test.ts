@@ -51,26 +51,27 @@ describe('Japanese language pack', () => {
     }
   });
 
-  it('lists every term the translation depends on in the glossary', () => {
-    const english = glossaryRows().map((row) => row.english);
-    for (const term of [
-      'Owner',
-      'lead',
-      'store',
-      'Draft',
-      'Meeting',
-      'reply',
-      'Stop contact',
-      'workspace',
-      'Candidate',
-      'Observation',
-      'Eligibility',
-      'Diagnosis',
-      'Weekly',
-      'Gemini',
-      'Jev',
-    ]) {
-      expect(english, term).toContain(term);
+  it('names every glossary term in the English pack, so the glossary matches the interface', () => {
+    const english = Object.values(en).join('\n');
+    for (const { english: term } of glossaryRows()) {
+      const pattern = new RegExp(`\\b${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(s|es)?\\b`, 'i');
+      expect(pattern.test(english), term).toBe(true);
+    }
+  });
+
+  // The same English text gets the same Japanese text wherever it appears, so one word does not read differently on two
+  // screens. "Manual" is the exception: it names the guide (siteLinks.manual) and a hand classification (reply.result.manual),
+  // so the English is the same but the meaning is not.
+  it('gives the same English text the same Japanese text in every key', () => {
+    const groups = new Map<string, string[]>();
+    for (const [key, value] of Object.entries(en)) {
+      groups.set(value, [...(groups.get(value) ?? []), key]);
+    }
+    const exceptions = new Set(['Manual']);
+    for (const [value, keys] of groups) {
+      if (keys.length < 2 || exceptions.has(value)) continue;
+      const wordings = new Set(keys.map((key) => ja[key as keyof typeof ja]));
+      expect(wordings.size, `"${value}" in ${keys.join(', ')}`).toBe(1);
     }
   });
 
