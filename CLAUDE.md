@@ -35,7 +35,7 @@ Claude は公開用の文章を書かず、事実の整理までとする。
 - Cloudflare：Workers（Hono、JSX サーバー描画、TypeScript strict）、D1、Cron Triggers、Turnstile、Cloudflare Access（管理画面 Worker）、Web Analytics。Railway・Containers・Queues・R2 は使わない。
 - 実装は `src/` 以下。`src/core/` は純粋な Domain Core（Workers・D1・外部AIに依存しない）。`src/app/` 利用者向け Worker、`src/admin/` 管理画面 Worker。開発用スクリプトは `src/` の外に置く。
 - 人間向け・機械向け（JSON API / OpenAPI）・開発者向け・エージェント向けは同じ Domain Core の薄いアダプタとする。出力面を混ぜない。
-- 画面は英語のみ。文言は `src/app/i18n/en.json`、閾値等は `config/` に分離する。文字列リテラルのハードコードは `test/conventions/` のテストで検出する。
+- 画面の既定の言語は英語。言語は `lang` Cookie で切り替え、対応言語は `src/app/i18n/locale.ts` の `SUPPORTED_LOCALES`、文言はパック（英語の基準は `src/app/i18n/en.json`、登録は `src/app/i18n/packs.ts`）に分ける。閾値等は `config/` に分離する。文字列リテラルのハードコードは `test/conventions/` のテストで検出する。
 - 制御構文・条件構文以外はクラスまたは関数に書く。モジュールレベルの可変状態（グローバル変数）を禁止する。
 - 環境判定（`APP_ENV`）を実装し分岐できるようにする。開発環境はテスト可能にするため認証済みに分岐する。本番 UI に開発者向けの近道を出さない。
 - デバッグトレースできるようにする（リクエスト ID 付きの構造化ログ。キー・返信本文・個人情報はログに出さない）。

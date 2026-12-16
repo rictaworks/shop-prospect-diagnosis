@@ -16,7 +16,6 @@ import { D1WorkspaceRepository } from '../adapters/d1/workspaces';
 import { type TurnstileVerifyInput, verifyTurnstile } from '../adapters/turnstile';
 import type { AppEnvironment, Bindings } from '../env';
 import { formatJst } from '../logger';
-import { t } from '../i18n';
 import { resolveSiteBaseUrl } from '../site-links';
 import { type OptOutPageProps, OptOutPage } from '../views/opt-out';
 
@@ -60,6 +59,7 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
   });
 
   app.get(OPT_OUT_PATH, async (c) => {
+    const t = c.get('t');
     // Resolved first: a missing or invalid SITE_BASE_URL is an explicit error before anything is written.
     const siteBaseUrl = resolveSiteBaseUrl(c.env.SITE_BASE_URL, c.get('appEnv'));
     const token = c.req.query('token') ?? '';
@@ -90,6 +90,7 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
   });
 
   app.post(OPT_OUT_PATH, async (c) => {
+    const t = c.get('t');
     const body = await c.req.parseBody();
     const token = typeof body.token === 'string' ? body.token : '';
     const response = typeof body['cf-turnstile-response'] === 'string' ? body['cf-turnstile-response'] : '';

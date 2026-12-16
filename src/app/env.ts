@@ -22,10 +22,11 @@ export type Bindings = {
 
 // displayNameKey is an i18n key and is set only for the fixed development users.
 import type { SidebarInfo } from './views/layout';
+import type { LocaleVariables } from './i18n/middleware';
 
 export type CurrentUser = { sub: string; isDevelopment: boolean; displayNameKey?: string };
 
-export type AppVariables = {
+export type AppVariables = LocaleVariables & {
   requestId: string;
   log: Logger;
   appEnv: AppEnv;

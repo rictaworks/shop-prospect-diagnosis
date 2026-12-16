@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { D1LeadRepository } from '../../src/app/adapters/d1/leads';
 import type { AppEnvironment } from '../../src/app/env';
 import { requestLogger } from '../../src/app/logger';
+import { localeMiddleware } from '../../src/app/i18n/middleware';
 import { type AuthDeps, createAuthRoutes } from '../../src/app/routes/auth';
 import { createInviteRoutes } from '../../src/app/routes/invite';
 import { createWorkspaceRoutes } from '../../src/app/routes/workspace';
@@ -126,6 +127,7 @@ function deps(): AuthDeps {
 function app(): Hono<AppEnvironment> {
   const router = new Hono<AppEnvironment>();
   router.use('*', requestLogger());
+  router.use('*', localeMiddleware);
   router.use(
     '*',
     secureHeaders({

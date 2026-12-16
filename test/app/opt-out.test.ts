@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { D1Like, D1Statement } from '../../src/app/adapters/d1/database';
 import { type AppEnvironment, resolveAppEnv } from '../../src/app/env';
 import { requestLogger } from '../../src/app/logger';
+import { localeMiddleware } from '../../src/app/i18n/middleware';
 import { createOptOutRoutes } from '../../src/app/routes/opt-out';
 import { hashOptOutToken } from '../../src/core/opt-out';
 import en from '../../src/app/i18n/en.json';
@@ -77,6 +78,7 @@ async function seedLead(state: string, token = TOKEN, id = 'lead-1'): Promise<vo
 function makeApp() {
   const app = new Hono<AppEnvironment>();
   app.use('*', requestLogger());
+  app.use('*', localeMiddleware);
   app.use('*', async (c, next) => {
     c.set('appEnv', resolveAppEnv(c.env.APP_ENV));
     await next();

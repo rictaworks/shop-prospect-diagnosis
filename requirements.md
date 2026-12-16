@@ -362,7 +362,7 @@ shop-prospect-diagnosis/
 
 ### 11.5 画面
 
-画面の言語は英語のみとし、文言は `src/app/i18n/en.json` に分ける。
+画面の既定の言語は英語とし、言語は利用者のブラウザごとに `lang` Cookie で選ぶ（画面下部の言語切り替え。対応言語が 2 つ以上のときに表示）。Cookie がない・対応していない値のときは英語で表示する。対応言語は `src/app/i18n/locale.ts` の `SUPPORTED_LOCALES` に列挙し、各言語の文言は `src/app/i18n/packs.ts` に登録するパックに分ける（英語の基準は `src/app/i18n/en.json`）。パックにないキーは例外にし、別の言語で黙って代用しない。管理画面 Worker（Cloudflare Access で保護する開発者向け）は英語のみ。
 
 | 画面 | 主な内容 |
 |---|---|

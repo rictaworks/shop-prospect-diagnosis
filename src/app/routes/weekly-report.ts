@@ -13,7 +13,6 @@ import { type SummaryLimits, isWeekEnded, jstWeekStart, verifyWeeklySummary } fr
 import type { CalendarDate, WeeklyAggregates } from '../../core/types';
 import type { WeeklyCounts } from '../adapters/d1/weekly-source';
 import { summarizeWithVerification } from './ai-summary';
-import { t } from '../i18n';
 import { htmlDocument, type Shell } from '../views/render';
 import { StatusPage } from '../views/status';
 import { OwnerWeeklyLandingPage, WeeklyReportPage, type WeeklyReportView, isEmptyWeek } from '../views/weekly-report';
@@ -54,6 +53,7 @@ function errorResponse(
   shell: Shell,
   kind: 'notFound' | 'forbidden' | 'conflict' | 'badRequest' | 'weekNotEnded',
 ) {
+  const t = c.get('t');
   const messages = {
     weekNotEnded: {
       status: 409,

@@ -6,7 +6,9 @@ import { AuthRepository } from '../auth/repository';
 import { formatJstSeconds } from '../auth/invitations';
 import { requireSession } from '../auth/session';
 import { resolveAnalyticsToken, type CurrentUser } from '../env';
-import { t } from '../i18n';
+import type { Translate } from '../i18n';
+import { DEFAULT_LOCALE } from '../i18n/locale';
+import { translatorFor } from '../i18n/packs';
 import { resolveSiteBaseUrl } from '../site-links';
 import type { Shell } from '../views/render';
 import type { SidebarInfo, SidebarWorkspace } from '../views/layout';
@@ -34,9 +36,12 @@ export function currentUser(c: Context<AuthEnvironment>): CurrentUser {
   return user;
 }
 
-// Development users are stored with the translated display name, so the dev bypass can create workspaces.
+// Development users are stored with their display name, so the dev bypass can create workspaces.
+// The stored name is always in the default language: a row must not depend on the language of whoever signs in first.
 export async function ensureDevelopmentUser(repo: AuthRepository, user: CurrentUser): Promise<void> {
-  if (user.isDevelopment && user.displayNameKey !== undefined) await repo.upsertUser(user.sub, t(user.displayNameKey));
+  if (user.isDevelopment && user.displayNameKey !== undefined) {
+    await repo.upsertUser(user.sub, translatorFor(DEFAULT_LOCALE)(user.displayNameKey));
+  }
 }
 
 // The reads the sidebar needs. AuthRepository satisfies it; tests pass a fake.
@@ -51,6 +56,7 @@ export async function sidebarOf(
   source: SidebarSource,
   user: CurrentUser,
   workspaceId: string | undefined,
+  t: Translate,
 ): Promise<SidebarInfo> {
   const displayName =
     user.isDevelopment && user.displayNameKey !== undefined
@@ -76,7 +82,7 @@ export function sessionWithSidebar(
       const user = currentUser(c);
       const repo = repositoryFor(c);
       await ensureDevelopmentUser(repo, user);
-      c.set('sidebar', await sidebarOf(repo, user, c.req.param('id')));
+      c.set('sidebar', await sidebarOf(repo, user, c.req.param('id'), c.get('t')));
       await next();
     });
     if (!signedIn) return response;
@@ -87,7 +93,10 @@ export function sessionWithSidebar(
 export function shellOf(c: Context<AuthEnvironment>, user: CurrentUser | null): Shell {
   return {
     sidebar: user === null ? undefined : c.get('sidebar'),
-    t,
+    t: c.get('t'),
+    locale: c.get('locale'),
+    // The percent-encoded path: c.req.path is decoded, and a decoded non-ASCII path cannot be a Location header.
+    currentPath: new URL(c.req.url).pathname,
     user,
     nonce: c.get('secureHeadersNonce'),
     analyticsToken: resolveAnalyticsToken(c.env.WEB_ANALYTICS_TOKEN),
@@ -96,8 +105,9 @@ export function shellOf(c: Context<AuthEnvironment>, user: CurrentUser | null): 
 }
 
 // Characters browsers strip or reinterpret in URLs (control characters, backslash), which could turn
-// "/<tab>/host" or "/\host" into a protocol-relative URL.
-const UNSAFE_PATH_CHARS = /[\u0000-\u001f\u007f\\]/;
+// "/<tab>/host" or "/\host" into a protocol-relative URL. Everything above ASCII is refused too: a Location
+// header is a ByteString, so a character such as あ would throw (500). Percent-encoded paths are ASCII and pass.
+const UNSAFE_PATH_CHARS = /[\u0000-\u001f\u007f-￿\\]/;
 
 // Only same-site relative paths are kept as a post-login destination (no open redirect).
 export function safeNext(value: string | undefined): string | undefined {

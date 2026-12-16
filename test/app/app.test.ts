@@ -28,6 +28,29 @@ function captureLogs() {
   return { out, err };
 }
 
+describe('App Worker: language (issue #168)', () => {
+  it('stores a language choice through POST /language and returns to the page', async () => {
+    const res = await app.request(
+      '/language',
+      {
+        method: 'POST',
+        headers: { origin: 'http://localhost', 'content-type': 'application/x-www-form-urlencoded' },
+        body: 'lang=en&next=%2Fdashboard',
+      },
+      PROD_ENV,
+    );
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('/dashboard');
+    expect(res.headers.get('set-cookie')).toContain('lang=en; Path=/; HttpOnly; Secure; SameSite=Lax');
+  });
+
+  it('renders English when the lang cookie names a language that has no pack yet', async () => {
+    const res = await app.request('/no-such-page', { headers: { cookie: 'lang=ja' } }, PROD_ENV);
+    expect(res.status).toBe(404);
+    expect(await res.text()).toContain('<html lang="en"');
+  });
+});
+
 describe('App Worker: layout and 404 page', () => {
   it('returns 404 HTML in UTF-8 with the English document language', async () => {
     const res = await app.request('/no-such-page', {}, DEV_ENV);

@@ -346,6 +346,7 @@ npm run deploy:site
 | Members | `/workspaces/:id/members` | Owner: create invitation links (`POST /workspaces/:id/invitations`), remove Reps (`POST /workspaces/:id/members/:sub/remove`) |
 | Invitation | `/invite/:token` | Invitation page (sign-in required, Turnstile); `POST /invite/:token/accept` accepts it |
 | Stop contact | `/opt-out?token=...` | Public (no sign-in): a shop owner stops contact with one button (Turnstile); `POST /opt-out` records it |
+| Language | `/language` | Public, POST only: stores the chosen display language in the `lang` cookie (English by default) and returns to the page named in `next`. The language switcher in the sidebar is shown once more than one language is available; a request from another origin is refused with 403 |
 | Settings | `/settings` | Opens the first workspace's settings; the sidebar Settings link goes straight to `/workspaces/:id/settings` while a workspace is open |
 | Workspace settings | `/workspaces/:id/settings` | Owner: service definition (`POST .../settings/service`), sender profile (`POST .../settings/sender`), banned phrases (`POST .../settings/banned-phrases`), member list. Everyone: personal AI keys, stored only in the browser |
 | AI provider terms | `/settings/ai-terms/:provider` | Sign-in required: data-use notes for an AI provider (`gemini` or `jev`); any other provider is 404 |

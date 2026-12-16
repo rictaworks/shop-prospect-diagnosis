@@ -2,6 +2,7 @@ import type { FC, PropsWithChildren } from 'hono/jsx';
 import { raw } from 'hono/html';
 import type { CurrentUser } from '../env';
 import type { Translate } from '../i18n';
+import { LOCALE_NAMES, type Locale, SUPPORTED_LOCALES } from '../i18n/locale';
 import { SITE_LINKS, siteHref } from '../site-links';
 
 export type SidebarWorkspace = { id: string; name: string; role: 'Owner' | 'Rep' };
@@ -17,6 +18,12 @@ export type SidebarInfo = {
 export type LayoutProps = {
   title: string;
   t: Translate;
+  // Language of this page (the html lang attribute).
+  locale: Locale;
+  // Languages offered by the switcher. The switcher is shown only when there is more than one.
+  languages?: readonly Locale[] | undefined;
+  // Path the switcher returns to after a language change.
+  currentPath?: string | undefined;
   user: CurrentUser | null;
   activePath?: string | undefined;
   workspaceId?: string | undefined;
@@ -80,6 +87,10 @@ h1 { margin: 0 0 16px; font-family: Barlow, sans-serif; font-weight: 800; font-s
 .error-page p { color: var(--muted); }
 .request-id { font-size: 13px; }
 .button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: 6px; background: var(--accent); color: var(--navy); font-weight: 700; font-size: 14px; text-decoration: none; }
+.language-switch { display: grid; gap: 6px; margin: 0 8px 12px; font-size: 13px; }
+.language-label { font-size: 11px; color: var(--nav-dim); letter-spacing: .06em; text-transform: uppercase; }
+.language-button { min-height: 36px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--navy-line); background: var(--navy-3); color: #fff; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.language-button[aria-current="true"] { background: var(--navy-2); box-shadow: inset 3px 0 0 var(--accent); }
 @media (max-width: 720px) { .sidebar { max-width: none; } .content { padding: 20px; } }
 `;
 
@@ -103,6 +114,9 @@ const BeaconScript: FC<{ token: string }> = ({ token }) => (
 export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
   title,
   t,
+  locale,
+  languages = SUPPORTED_LOCALES,
+  currentPath = '/',
   user,
   activePath,
   workspaceId,
@@ -112,7 +126,7 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
   siteBaseUrl,
   children,
 }) => (
-  <html lang="en">
+  <html lang={locale}>
     <head>
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -153,6 +167,24 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
             </form>
           ) : null}
           <div class="sidebar-footer">
+            {languages.length > 1 ? (
+              <form method="post" action="/language" class="language-switch">
+                <div class="language-label">{t('language.label')}</div>
+                <input type="hidden" name="next" value={currentPath} />
+                {languages.map((code) => (
+                  <button
+                    type="submit"
+                    name="lang"
+                    value={code}
+                    class="language-button"
+                    lang={code}
+                    aria-current={code === locale ? 'true' : undefined}
+                  >
+                    {LOCALE_NAMES[code]}
+                  </button>
+                ))}
+              </form>
+            ) : null}
             {sidebar !== undefined ? <div>{sidebar.displayName}</div> : null}
             {sidebar?.currentWorkspace !== undefined ? (
               <div class="workspace-role">{sidebar.currentWorkspace.role === 'Owner' ? t('role.Owner') : t('role.Rep')}</div>

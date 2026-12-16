@@ -10,7 +10,6 @@ import type { MembershipRole } from '../adapters/d1/workspaces';
 import { htmlDocument } from '../views/render';
 import { MembersPage, WorkspaceListPage, WorkspacePage } from '../views/workspace';
 import { StatusPage } from '../views/status';
-import { t } from '../i18n';
 import {
   type AuthDeps,
   currentUser,
@@ -27,6 +26,7 @@ export type ErrorKind = 'notFound' | 'forbidden' | 'conflict' | 'badRequest';
 
 // Fixed copy for refused requests (no error text or stack is shown).
 export function errorResponse(c: Context<AuthEnvironment>, shell: Shell, kind: ErrorKind) {
+  const t = c.get('t');
   const messages: Record<ErrorKind, { status: 400 | 403 | 404 | 409; title: string; body: string }> = {
     notFound: { status: 404, title: t('error.notFound.title'), body: t('error.notFound.body') },
     forbidden: { status: 403, title: t('status.forbidden.title'), body: t('status.forbidden.body') },

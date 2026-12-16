@@ -14,7 +14,6 @@ import { LEAD_STATES, type LeadState } from '../../core/types';
 import { htmlDocument } from '../views/render';
 import { DashboardPage, type DashboardViewModel } from '../views/dashboard';
 import { StatusPage } from '../views/status';
-import { t } from '../i18n';
 import { type AuthDeps, currentUser, nowJst, repositoryFor, shellOf, sessionWithSidebar } from './shared';
 
 // config/dashboard.json: list limits. Counts are never capped; only the rows shown are. Every value must be a positive integer.
@@ -50,6 +49,7 @@ export function createDashboardRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
   router.get('/dashboard', session, (c) => c.redirect('/workspaces', 303));
 
   router.get('/workspaces/:id/dashboard', session, async (c) => {
+    const t = c.get('t');
     const user = currentUser(c);
     const shell = shellOf(c, user);
     const repo = repositoryFor(c);
@@ -99,6 +99,7 @@ export function createDashboardRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
   router.post('/workspaces/:id/dashboard/notifications/:notificationId/read', session, async (c) => {
     const user = currentUser(c);
     const shell = shellOf(c, user);
+    const t = c.get('t');
     const status = (code: 403 | 404, titleKey: string, bodyKey: string) =>
       htmlDocument(c, code, StatusPage({ shell, title: t(titleKey), body: t(bodyKey), actionHref: '/workspaces', actionLabel: t('workspaces.title') }));
     if (!isSameOriginRequest(c.req.raw)) return status(403, 'status.forbidden.title', 'status.forbidden.body');

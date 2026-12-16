@@ -24,7 +24,8 @@ import { createLeadMeetingRoutes } from './routes/lead-meeting';
 import { createLeadReplyRoutes } from './routes/lead-reply';
 import { createLeadDraftRoutes } from './routes/lead-draft';
 import { redactPath, requestLogger } from './logger';
-import { t } from './i18n';
+import { localeMiddleware } from './i18n/middleware';
+import { createLanguageRoutes } from './routes/language';
 import { ErrorPage } from './views/errors';
 
 const CODE_PROPERTY = /^[a-z_]{1,64}$/;
@@ -51,6 +52,8 @@ export function createApp(): Hono<AppEnvironment> {
   const authDeps = { fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init), now: () => new Date() };
 
   app.use('*', requestLogger());
+  // Language of the request (lang cookie, English by default). Before the other middleware, so error pages have it too.
+  app.use('*', localeMiddleware);
 
   // Same-origin only, plus the third-party hosts the layout loads: Font Awesome (cdnjs), Google Fonts,
   // Cloudflare Web Analytics and Turnstile. The inline stylesheet is allowed by a per-request nonce.
@@ -85,6 +88,9 @@ export function createApp(): Hono<AppEnvironment> {
 
   // Public stop-contact page (F10). No login; Turnstile is verified server-side and fails closed.
   app.route('/', createOptOutRoutes({}));
+
+  // Language switch (POST /language). Public: it only stores the lang cookie.
+  app.route('/', createLanguageRoutes());
 
   // Sign-in, workspaces and invitations. Each router guards its own pages (the dev bypass applies when APP_ENV=development).
   app.route('/', createAuthRoutes(authDeps));
@@ -128,7 +134,8 @@ export function createApp(): Hono<AppEnvironment> {
         {raw('<!DOCTYPE html>')}
         <ErrorPage
           kind="notFound"
-          t={t}
+          t={c.get('t')}
+          locale={c.get('locale')}
           user={c.get('user') ?? null}
           requestId={c.get('requestId')}
           nonce={c.get('secureHeadersNonce')}
@@ -151,7 +158,8 @@ export function createApp(): Hono<AppEnvironment> {
         {raw('<!DOCTYPE html>')}
         <ErrorPage
           kind="internal"
-          t={t}
+          t={c.get('t')}
+          locale={c.get('locale')}
           user={c.get('user') ?? null}
           requestId={c.get('requestId')}
           nonce={c.get('secureHeadersNonce')}

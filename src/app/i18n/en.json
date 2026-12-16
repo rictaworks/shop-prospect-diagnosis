@@ -1,5 +1,6 @@
 {
   "app.name": "Prospect Diagnosis",
+  "language.label": "Language Settings",
   "nav.label": "Main",
   "nav.dashboard": "Dashboard",
   "nav.leads": "Leads",

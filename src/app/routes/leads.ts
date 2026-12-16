@@ -33,7 +33,6 @@ import { htmlDocument } from '../views/render';
 import { LeadsPage, type LeadFilterValues } from '../views/leads';
 import { LeadNewPage, type LeadFormValues } from '../views/lead-new';
 import { StatusPage } from '../views/status';
-import { t } from '../i18n';
 import { type AuthDeps, currentUser, nowJst, repositoryFor, shellOf, sessionWithSidebar } from './shared';
 import type { Shell } from '../views/render';
 import type { Context } from 'hono';
@@ -120,6 +119,7 @@ const INDUSTRY_SET: readonly string[] = INDUSTRIES;
 export type ErrorKind = 'notFound' | 'forbidden' | 'badRequest' | 'conflict';
 
 export function errorResponse(c: Context<AuthEnvironment>, shell: Shell, kind: ErrorKind) {
+  const t = c.get('t');
   const messages: Record<ErrorKind, { status: 400 | 403 | 404 | 409; title: string; body: string }> = {
     notFound: { status: 404, title: t('error.notFound.title'), body: t('error.notFound.body') },
     forbidden: { status: 403, title: t('status.forbidden.title'), body: t('status.forbidden.body') },

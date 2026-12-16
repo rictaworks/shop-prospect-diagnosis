@@ -4,6 +4,7 @@ import type { FC, PropsWithChildren } from 'hono/jsx';
 import type { AuthEnvironment } from '../auth/bindings';
 import type { CurrentUser } from '../env';
 import type { Translate } from '../i18n';
+import type { Locale } from '../i18n/locale';
 import { Layout, type SidebarInfo } from './layout';
 
 // Shared page shell for the sign-in, workspace and invitation screens.
@@ -29,6 +30,9 @@ button.button { border: 0; font: inherit; cursor: pointer; }
 
 export type Shell = {
   t: Translate;
+  // Language of the request, and the path the language switcher returns to.
+  locale: Locale;
+  currentPath: string;
   user: CurrentUser | null;
   nonce?: string | undefined;
   analyticsToken?: string | undefined;
@@ -52,6 +56,8 @@ export const AppPage: FC<PropsWithChildren<{ title: string; shell: Shell; active
   <Layout
     title={title}
     t={shell.t}
+    locale={shell.locale}
+    currentPath={shell.currentPath}
     user={shell.user}
     activePath={activePath}
     workspaceId={workspaceId}

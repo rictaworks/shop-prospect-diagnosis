@@ -5,6 +5,7 @@ import { Hono } from 'hono';
 import type { D1Like, D1Statement } from '../../../src/app/adapters/d1/database';
 import type { AppEnvironment } from '../../../src/app/env';
 import { requestLogger } from '../../../src/app/logger';
+import { localeMiddleware } from '../../../src/app/i18n/middleware';
 import { type AuthDeps, createAuthRoutes } from '../../../src/app/routes/auth';
 import { createInviteRoutes } from '../../../src/app/routes/invite';
 import { createSettingsRoutes } from '../../../src/app/routes/settings';
@@ -97,6 +98,7 @@ export function testEnv(db: DatabaseSync, overrides: Partial<Record<string, stri
 export function createTestApp(deps: AuthDeps): Hono<AppEnvironment> {
   const app = new Hono<AppEnvironment>();
   app.use('*', requestLogger());
+  app.use('*', localeMiddleware);
   app.route('/', createAuthRoutes(deps));
   app.route('/', createWorkspaceRoutes(deps));
   app.route('/', createInviteRoutes(deps));

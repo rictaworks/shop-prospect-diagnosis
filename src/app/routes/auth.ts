@@ -26,7 +26,6 @@ import { openToken, sealToken } from '../auth/token';
 import { htmlDocument } from '../views/render';
 import { LoginPage } from '../views/login';
 import { StatusPage } from '../views/status';
-import { t } from '../i18n';
 import { type AuthDeps, callbackUrl, nowSeconds, repositoryFor, safeNext, shellOf } from './shared';
 
 export type { AuthDeps } from './shared';
@@ -119,6 +118,7 @@ export function createAuthRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
   });
 
   router.post('/logout', async (c) => {
+    const t = c.get('t');
     if (!isSameOriginRequest(c.req.raw)) {
       return htmlDocument(
         c,

@@ -10,6 +10,7 @@ async function renderLayout(sidebar: SidebarInfo | undefined): Promise<string> {
   const node = Layout({
     title: 'Test',
     t,
+    locale: 'en',
     user: { sub: 'sub-1', isDevelopment: false },
     sidebar,
   });
@@ -88,14 +89,14 @@ function fakeSource(options: {
 describe('sidebarOf', () => {
   it('uses the translated display name for a development user without reading the users table', async () => {
     const source = fakeSource({ workspaces: WORKSPACES });
-    const info = await sidebarOf(source, { sub: 'dev-owner', isDevelopment: true, displayNameKey: 'user.developmentOwner' }, 'ws-1');
+    const info = await sidebarOf(source, { sub: 'dev-owner', isDevelopment: true, displayNameKey: 'user.developmentOwner' }, 'ws-1', t);
     expect(info.displayName).toBe('Development user');
     expect(source.calls).not.toContain('getUser:dev-owner');
   });
 
   it('reads the display name from the users table for a signed-in user', async () => {
     const source = fakeSource({ user: { displayName: 'Taro Yamada' }, workspaces: WORKSPACES });
-    const info = await sidebarOf(source, { sub: 'sub-1', isDevelopment: false }, undefined);
+    const info = await sidebarOf(source, { sub: 'sub-1', isDevelopment: false }, undefined, t);
     expect(info.displayName).toBe('Taro Yamada');
     expect(info.currentWorkspace).toBeUndefined();
     expect(info.workspaces).toEqual(WORKSPACES);
@@ -103,18 +104,18 @@ describe('sidebarOf', () => {
 
   it('takes the role of the current workspace from the membership list', async () => {
     const source = fakeSource({ user: { displayName: 'Taro Yamada' }, workspaces: WORKSPACES });
-    const info = await sidebarOf(source, { sub: 'sub-1', isDevelopment: false }, 'ws-2');
+    const info = await sidebarOf(source, { sub: 'sub-1', isDevelopment: false }, 'ws-2', t);
     expect(info.currentWorkspace).toEqual({ id: 'ws-2', name: 'Beta Shop', role: 'Rep' });
   });
 
   it('leaves the current workspace empty when the id is not one the user belongs to', async () => {
     const source = fakeSource({ user: { displayName: 'Taro Yamada' }, workspaces: WORKSPACES });
-    const info = await sidebarOf(source, { sub: 'sub-1', isDevelopment: false }, 'ws-other');
+    const info = await sidebarOf(source, { sub: 'sub-1', isDevelopment: false }, 'ws-other', t);
     expect(info.currentWorkspace).toBeUndefined();
   });
 
   it('fails explicitly when a signed-in user has no users row (no fallback name)', async () => {
     const source = fakeSource({ user: null, workspaces: WORKSPACES });
-    await expect(sidebarOf(source, { sub: 'sub-x', isDevelopment: false }, undefined)).rejects.toThrow(/USER_NOT_FOUND/);
+    await expect(sidebarOf(source, { sub: 'sub-x', isDevelopment: false }, undefined, t)).rejects.toThrow(/USER_NOT_FOUND/);
   });
 });

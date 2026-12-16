@@ -12,7 +12,6 @@ import { htmlDocument } from '../views/render';
 import type { Shell } from '../views/render';
 import { AlreadyMemberPage, InvitePage } from '../views/invite';
 import { StatusPage } from '../views/status';
-import { t } from '../i18n';
 import {
   type AuthDeps,
   currentUser,
@@ -33,6 +32,7 @@ export function isWellFormedToken(token: string): boolean {
 }
 
 function notFound(c: Context<AuthEnvironment>, shell: Shell) {
+  const t = c.get('t');
   return htmlDocument(
     c,
     404,
@@ -74,6 +74,7 @@ export function createInviteRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
   });
 
   router.post('/invite/:token/accept', session, async (c) => {
+    const t = c.get('t');
     const user = currentUser(c);
     const shell = shellOf(c, user);
     if (!isSameOriginRequest(c.req.raw)) {
@@ -124,5 +125,5 @@ export function createInviteRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
 }
 
 const TurnstileFailed = ({ shell }: { shell: Shell }) => (
-  StatusPage({ shell: shell, title: t('status.forbidden.title'), body: t('invite.turnstileFailed'), actionHref: "/workspaces", actionLabel: t('workspaces.title') })
+  StatusPage({ shell: shell, title: shell.t('status.forbidden.title'), body: shell.t('invite.turnstileFailed'), actionHref: "/workspaces", actionLabel: shell.t('workspaces.title') })
 );
