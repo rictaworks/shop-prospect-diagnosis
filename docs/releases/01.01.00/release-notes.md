@@ -1,5 +1,5 @@
 # 01.01.00 Release notes
-Date: 2026-12-13 (JST)
+Date: 2026-12-16 (JST)
 
 ## Summary
 This is the first release of shop-prospect-diagnosis, a tool that supports diagnosis-based, non-intrusive prospecting for local-store marketing services (MVP). The software is released under the MIT license. It is designed to be self-hosted on Cloudflare Workers, D1, and Turnstile, with the admin Worker protected by Cloudflare Access. A static product page with a user manual is included. Publishing this release does not deploy anything; each operator deploys their own instance by following the instructions in README.md.
@@ -25,12 +25,11 @@ This is the first release of shop-prospect-diagnosis, a tool that supports diagn
 ## Installing and migrations
 - A new installation applies all D1 migrations, 0001 to 0012, using the command provided in README.md. A deployment made from pre-release code must apply migration 0012 before deploying the new application Worker.
 - SITE_BASE_URL must be the full URL of the product page, including its path. The older setting SITE_APP_ORIGIN is not used (relevant only to deployments made from pre-release code).
-- Self-hosters deploying the static pages must first change the route and zone_name in wrangler.site.toml to their own zone.
+- Self-hosters deploying the static pages set siteRouteHost, siteZoneName and siteWorkerName in operator.json (step 10 of README.md), then run npm run deploy:site.
 
 ## Known issues
-The following issues are all minor or occur only in unusual situations, and they are tracked as GitHub issues:
+The following open items are tracked as GitHub issues. Each is minor, occurs only in unusual situations, or is a test still to be run:
 - #136: The sign-in failure log can contain a free-text error message.
-- #137: GitHub Actions in CI are referenced by tag, not by commit SHA.
 - #138: Some source code comments are out of date or inaccurate.
 - #139: The "Copied to clipboard." message can appear off screen, and the draft area mentions buttons that are not shown when a lead has no primary issue.
 - #140: If drafts are saved from several browser tabs at the same time, a lead with a sendable draft can return to the Candidate state.
@@ -38,8 +37,10 @@ The following issues are all minor or occur only in unusual situations, and they
 - #150: The weekly report returns a server error instead of a bad request for a date that does not exist typed into the address bar.
 - #152: The API description marks the X-Gemini-Model header optional but does not say that leaving it out makes the Gemini steps report an unsupported model, and a test that checks the API description may miss some JSON endpoints.
 - #156: Signing in again without signing out does not revoke the previous session cookie, which stays valid until it expires (up to 7 days).
+- #160: A user test that checks whether the project can be deployed by following README.md is still open.
 
 ## Verification
-- The user test was run on a local development environment. Steps requiring real Gemini or Jev keys were not run, and sign-in with a real Google account was not tested.
+- The user test was run on a local development environment on main commit 1c2cefc. Changes merged after that commit (PR #164: operator settings moved to operator.json; PR #167: Gemini model-name check, invitation token check, and CI actions pinned to commit SHAs) were not covered by a new user test. They are covered by the automated tests and the end-to-end test in CI. Steps requiring real Gemini or Jev keys were not run, and sign-in with a real Google account was not tested.
+- HTTPS and certificates (E-7 of the security gate) are not verified. No deployment with a verifiable https address exists for this release. The security gate is therefore held as unverified; see security-gate.md.
 - Production settings, including Cloudflare Access, secrets, and response headers on the deployed site, are not verified from the repository.
 - The records of this release are located in docs/releases/01.01.00/ and include code-review.md, audit.md, security-gate.md, user-test.md, approvals.md, and a one-page PDF report. Both audit.md and security-gate.md name the commit they cover.

@@ -98,3 +98,22 @@ Run on 2026-12-13 at medium effort, after PR #158 was merged. No important bug f
 | The feature list in the release notes mixed unrelated topics | Fixed |
 | Squash merges on GitHub are authored with an address other than the project contact address | Not changed. History is not rewritten without the owner's decision |
 | No automated test checks Cross-Origin-Opener-Policy | Not changed (recorded above) |
+
+### Range 22b07c5..518241b (code-review skill, medium effort)
+
+Run on 2026-12-16 at medium effort over the nine commits from 22b07c5 to 518241b. This range includes PR #164 (operator settings moved to operator.json), PR #167 (Gemini model-name check, invitation token check, CI actions pinned to commit SHAs), and the release record commits. The review read the code and records only. It did not run npm test, the type check, or the wrangler dry-run; CI ran them on 518241b (the test job and the e2e job succeeded).
+
+| Finding | Result |
+|---|---|
+| Important: the release notes told self-hosters to change the route and zone_name in wrangler.site.toml. PR #164 moved them to operator.json | Fixed in the records commit |
+| Nit: the comments "fails today" in test/config/wrangler.test.ts and test/conventions/docs.test.ts are out of date; the assertions pass on the current files | Not changed. Tracked in #138 |
+| Nit: the header comment of scripts/build-site.mjs says the route comes from operator.json, but the script reads the generated wrangler.site.deploy.toml | Not changed. Tracked in #138 |
+| Pre-existing: CLAUDE.md refers to ENV/PRODUCTION.md, which .gitignore excludes and which the repository does not contain | Not changed in this release |
+| Nit: the commit title "export-ignore for dotfiles" overstates the change, which covers .gitignore and .env.example only | Not changed. Commit history is not rewritten |
+
+Checked and not treated as bugs:
+- A dry-run without database_id fails: false. The bundled wrangler 4.173.0 accepts a missing id during dry-run only.
+- A bare `wrangler deploy` breaks silently: false. Outside a dry-run it throws.
+- The three action pins in ci.yml: verified against the tagged versions v4.4.0, v4.4.0 and v4.6.2.
+
+No important correctness bug was found in the operator configuration validation and write order, the shared Gemini model-name pattern, the invitation token length check, or the CI action pins.
