@@ -17,7 +17,7 @@ describe('invitation token format (isWellFormedToken)', () => {
     ['standard base64 "+"', `${'A'.repeat(42)}+`],
     ['standard base64 "/"', `${'A'.repeat(42)}/`],
     ['padding "="', `${'A'.repeat(42)}=`],
-    ['trailing newline', `${'A'.repeat(43)}\n`],
+    ['trailing newline', `${'A'.repeat(42)}\n`],
     ['space', `${'A'.repeat(42)} `],
     ['non-ASCII', `${'A'.repeat(42)}é`],
   ])('rejects a %s', (_label, token) => {
