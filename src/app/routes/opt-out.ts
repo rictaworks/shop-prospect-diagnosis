@@ -80,6 +80,7 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
     return c.html(
       renderPage({
         t,
+        locale: c.get('locale'),
         nonce: c.get('secureHeadersNonce'),
         token,
         siteKey: siteKeyOf(c.env, c.get('appEnv')),
@@ -112,6 +113,7 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
         return c.html(
           renderPage({
             t,
+            locale: c.get('locale'),
             nonce: c.get('secureHeadersNonce'),
             token,
             siteKey,
@@ -141,7 +143,9 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
     }
 
     // Same response for every case above, so the reply never reveals whether a token exists.
-    return c.html(renderPage({ t, nonce: c.get('secureHeadersNonce'), siteKey, done: true, siteBaseUrl }));
+    return c.html(
+      renderPage({ t, locale: c.get('locale'), nonce: c.get('secureHeadersNonce'), siteKey, done: true, siteBaseUrl }),
+    );
   });
 
   return app;
@@ -155,7 +159,10 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
 async function stopLead(
   db: D1Like,
   lead: Lead,
-  log: { info(event: string, fields?: Record<string, unknown>): void; warn(event: string, fields?: Record<string, unknown>): void },
+  log: {
+    info(event: string, fields?: Record<string, unknown>): void;
+    warn(event: string, fields?: Record<string, unknown>): void;
+  },
 ): Promise<void> {
   const repo = new D1LeadRepository(db);
   const now = formatJst(new Date());

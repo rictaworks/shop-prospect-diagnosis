@@ -95,8 +95,11 @@ export function shellOf(c: Context<AuthEnvironment>, user: CurrentUser | null): 
     sidebar: user === null ? undefined : c.get('sidebar'),
     t: c.get('t'),
     locale: c.get('locale'),
-    // The percent-encoded path: c.req.path is decoded, and a decoded non-ASCII path cannot be a Location header.
-    currentPath: new URL(c.req.url).pathname,
+    // Where a language change returns to. After a GET the visitor is on that page, so it is the return path. After a
+    // POST (a refused form) the language change returns with GET, so the home page is used instead. The query string is
+    // left out: the stop-contact link carries its token there. The path stays percent-encoded: c.req.path is decoded,
+    // and a decoded non-ASCII path cannot be a Location header.
+    currentPath: c.req.method === 'GET' ? new URL(c.req.url).pathname : '/',
     user,
     nonce: c.get('secureHeadersNonce'),
     analyticsToken: resolveAnalyticsToken(c.env.WEB_ANALYTICS_TOKEN),

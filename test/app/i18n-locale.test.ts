@@ -11,6 +11,14 @@ import {
 } from '../../src/app/i18n/locale';
 import { MissingLanguagePackError, packFor, translatorFor } from '../../src/app/i18n/packs';
 
+describe('language packs', () => {
+  it('has a pack for every supported language, so no request fails on a missing pack', () => {
+    for (const locale of SUPPORTED_LOCALES) {
+      expect(() => packFor(locale), locale).not.toThrow();
+    }
+  });
+});
+
 describe('locale: default and supported values', () => {
   it('defaults to English and lists English as supported', () => {
     expect(DEFAULT_LOCALE).toBe('en');

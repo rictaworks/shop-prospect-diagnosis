@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { localeMiddleware } from '../../src/app/i18n/middleware';
 import { createLanguageRoutes } from '../../src/app/routes/language';
+import { translatorFor } from '../../src/app/i18n/packs';
+import { shellOf } from '../../src/app/routes/shared';
 
 const ORIGIN = 'http://localhost';
 
@@ -101,5 +103,31 @@ describe('POST /language', () => {
   it('marks the response as varying by the Cookie header', async () => {
     const response = await post({ lang: 'ja', next: '/workspaces' });
     expect(response.headers.get('vary')).toContain('Cookie');
+  });
+});
+
+describe('shellOf: where a language change returns to', () => {
+  function contextFor(method: string, url: string) {
+    const values: Record<string, unknown> = {
+      t: translatorFor('en'),
+      locale: 'en',
+      appEnv: 'production',
+      secureHeadersNonce: 'nonce',
+    };
+    return {
+      req: { method, url },
+      env: { SITE_BASE_URL: 'https://site.example.test' },
+      get: (key: string) => values[key],
+    } as never;
+  }
+
+  it('keeps the encoded path of a GET page and drops the query string', () => {
+    const shell = shellOf(contextFor('GET', 'http://localhost/workspaces/%E3%81%82/leads?status=new'), null);
+    expect(shell.currentPath).toBe('/workspaces/%E3%81%82/leads');
+  });
+
+  it('returns to the home page after a POST, because the language change is sent with GET', () => {
+    const shell = shellOf(contextFor('POST', 'http://localhost/invite/abc/accept'), null);
+    expect(shell.currentPath).toBe('/');
   });
 });

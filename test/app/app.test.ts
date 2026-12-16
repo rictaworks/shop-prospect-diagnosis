@@ -44,6 +44,12 @@ describe('App Worker: language (issue #168)', () => {
     expect(res.headers.get('set-cookie')).toContain('lang=en; Path=/; HttpOnly; Secure; SameSite=Lax');
   });
 
+  it('sends Vary: Cookie and shows no language switcher while only English is supported', async () => {
+    const res = await app.request('/no-such-page', {}, PROD_ENV);
+    expect(res.headers.get('vary')).toContain('Cookie');
+    expect(await res.text()).not.toContain('action="/language"');
+  });
+
   it('renders English when the lang cookie names a language that has no pack yet', async () => {
     const res = await app.request('/no-such-page', { headers: { cookie: 'lang=ja' } }, PROD_ENV);
     expect(res.status).toBe(404);
@@ -259,7 +265,9 @@ describe('App Worker: security headers', () => {
 
   it('pins Font Awesome with an SRI hash and anonymous CORS', async () => {
     const html = await (await app.request('/x', {}, DEV_ENV)).text();
-    expect(html).toMatch(/font-awesome\/6\.5\.2\/css\/all\.min\.css"[^>]*integrity="sha512-SnH5WK[^"]+"[^>]*crossorigin="anonymous"|integrity="sha512-SnH5WK[^"]+"[^>]*crossorigin="anonymous"[^>]*font-awesome\/6\.5\.2|crossorigin="anonymous"[^>]*integrity="sha512-SnH5WK/);
+    expect(html).toMatch(
+      /font-awesome\/6\.5\.2\/css\/all\.min\.css"[^>]*integrity="sha512-SnH5WK[^"]+"[^>]*crossorigin="anonymous"|integrity="sha512-SnH5WK[^"]+"[^>]*crossorigin="anonymous"[^>]*font-awesome\/6\.5\.2|crossorigin="anonymous"[^>]*integrity="sha512-SnH5WK/,
+    );
   });
 });
 

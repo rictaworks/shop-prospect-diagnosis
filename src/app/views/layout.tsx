@@ -34,7 +34,13 @@ export type LayoutProps = {
   siteBaseUrl?: string | undefined;
 };
 
-type NavItem = { href: string; icon: string; labelKey: string; workspaceScoped?: boolean; scopedWhenInWorkspace?: boolean };
+type NavItem = {
+  href: string;
+  icon: string;
+  labelKey: string;
+  workspaceScoped?: boolean;
+  scopedWhenInWorkspace?: boolean;
+};
 
 // Same order and icons as app-ui/Main.dc.html. Page routes are added by later issues.
 const NAV_ITEMS: readonly NavItem[] = [
@@ -48,7 +54,8 @@ const NAV_ITEMS: readonly NavItem[] = [
 // workspace chooser, because there is no page at a bare /leads.
 function navHref(item: NavItem, workspaceId: string | undefined): string {
   // Settings keeps its bare address (it resolves the first workspace) only where no workspace is in context.
-  if (item.scopedWhenInWorkspace === true && workspaceId !== undefined) return `/workspaces/${encodeURIComponent(workspaceId)}${item.href}`;
+  if (item.scopedWhenInWorkspace === true && workspaceId !== undefined)
+    return `/workspaces/${encodeURIComponent(workspaceId)}${item.href}`;
   if (item.workspaceScoped !== true) return item.href;
   return workspaceId === undefined ? '/workspaces' : `/workspaces/${encodeURIComponent(workspaceId)}${item.href}`;
 }
@@ -136,12 +143,7 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
       <link rel="preconnect" href="https://fonts.googleapis.com" />
       <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
       <link href={FONT_STYLESHEET} rel="stylesheet" />
-      <link
-        rel="stylesheet"
-        href={FONT_AWESOME_URL}
-        integrity={FONT_AWESOME_INTEGRITY}
-        crossorigin="anonymous"
-      />
+      <link rel="stylesheet" href={FONT_AWESOME_URL} integrity={FONT_AWESOME_INTEGRITY} crossorigin="anonymous" />
       <style nonce={nonce} dangerouslySetInnerHTML={{ __html: STYLES }} />
       {analyticsToken !== undefined ? <BeaconScript token={analyticsToken} /> : null}
     </head>
@@ -150,26 +152,38 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
         <nav aria-label={t('nav.label')} class="sidebar">
           <div class="brand">{t('app.name')}</div>
           {NAV_ITEMS.map((item) => (
-            <a href={navHref(item, workspaceId)} class="nav-link" aria-current={item.href === activePath ? 'page' : undefined}>
+            <a
+              href={navHref(item, workspaceId)}
+              class="nav-link"
+              aria-current={item.href === activePath ? 'page' : undefined}
+            >
               <i class={['fa-solid', item.icon].join(' ')} aria-hidden="true"></i>
               {t(item.labelKey)}
             </a>
           ))}
           {sidebar !== undefined && sidebar.workspaces.length > 0 ? (
             <form method="get" action="/workspaces/switch" class="workspace-switch">
-              <label for="ws" class="workspace-label">{t('sidebar.workspaceLabel')}</label>
+              <label for="ws" class="workspace-label">
+                {t('sidebar.workspaceLabel')}
+              </label>
               <select id="ws" name="ws" class="workspace-select">
                 {sidebar.workspaces.map((w) => (
-                  <option value={w.id} selected={w.id === sidebar.currentWorkspace?.id}>{w.name}</option>
+                  <option value={w.id} selected={w.id === sidebar.currentWorkspace?.id}>
+                    {w.name}
+                  </option>
                 ))}
               </select>
-              <button type="submit" class="workspace-submit">{t('sidebar.switchWorkspace')}</button>
+              <button type="submit" class="workspace-submit">
+                {t('sidebar.switchWorkspace')}
+              </button>
             </form>
           ) : null}
           <div class="sidebar-footer">
             {languages.length > 1 ? (
-              <form method="post" action="/language" class="language-switch">
-                <div class="language-label">{t('language.label')}</div>
+              <form method="post" action="/language" class="language-switch" aria-labelledby="language-switch-label">
+                <div id="language-switch-label" class="language-label">
+                  {t('language.label')}
+                </div>
                 <input type="hidden" name="next" value={currentPath} />
                 {languages.map((code) => (
                   <button
@@ -187,7 +201,9 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
             ) : null}
             {sidebar !== undefined ? <div>{sidebar.displayName}</div> : null}
             {sidebar?.currentWorkspace !== undefined ? (
-              <div class="workspace-role">{sidebar.currentWorkspace.role === 'Owner' ? t('role.Owner') : t('role.Rep')}</div>
+              <div class="workspace-role">
+                {sidebar.currentWorkspace.role === 'Owner' ? t('role.Owner') : t('role.Rep')}
+              </div>
             ) : null}
             {user !== null ? (
               <form method="post" action="/logout" class="signout-form">

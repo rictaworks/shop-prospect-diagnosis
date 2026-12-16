@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import en from '../../src/app/i18n/en.json';
 import { createTranslator } from '../../src/app/i18n';
 import { Layout } from '../../src/app/views/layout';
+import { OptOutPage } from '../../src/app/views/opt-out';
 
 const t = createTranslator(en);
 
@@ -21,6 +22,13 @@ async function renderLayout(props: {
   if (node === null || node === undefined) throw new Error('LAYOUT_EMPTY');
   return String(await node.toString());
 }
+
+describe('Stop-contact page: document language', () => {
+  it('sets the html lang attribute to the page locale', () => {
+    const html = String(OptOutPage({ t, locale: 'ja', done: true, siteBaseUrl: 'https://site.example.test' }));
+    expect(html).toContain('<html lang="ja">');
+  });
+});
 
 describe('Layout: document language', () => {
   it('sets the html lang attribute to the page locale', async () => {

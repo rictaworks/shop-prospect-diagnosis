@@ -1,14 +1,17 @@
 // Public stop-contact page (requirements.md 10, 11.5). Reproduces app-ui/OptOut.dc.html:
 // a plain header, one white card with the heading, underline, text, Turnstile and the button,
-// and a footer. English only; every string comes from src/app/i18n/en.json through `t`.
+// and a footer. Every string comes from the request's language pack through `t` (en.json by default).
 // No sidebar, no login, no name, contact or reason fields.
 import type { FC } from 'hono/jsx';
 import { raw } from 'hono/html';
 import type { Translate } from '../i18n';
+import type { Locale } from '../i18n/locale';
 import { SITE_LINKS, siteHref } from '../site-links';
 
 export type OptOutPageProps = {
   t: Translate;
+  /** Language of the page (the html lang attribute). */
+  locale: Locale;
   nonce?: string | undefined;
   /** Form state: the token travels as a hidden field. Ignored on the done page. */
   token?: string | undefined;
@@ -88,10 +91,19 @@ const StopForm: FC<{ t: Translate; token: string; siteKey: string | undefined; v
   </>
 );
 
-export const OptOutPage: FC<OptOutPageProps> = ({ t, nonce, token, siteKey, verificationFailed, done, siteBaseUrl }) => (
+export const OptOutPage: FC<OptOutPageProps> = ({
+  t,
+  locale,
+  nonce,
+  token,
+  siteKey,
+  verificationFailed,
+  done,
+  siteBaseUrl,
+}) => (
   <>
     {raw('<!DOCTYPE html>')}
-    <html lang="en">
+    <html lang={locale}>
       <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
