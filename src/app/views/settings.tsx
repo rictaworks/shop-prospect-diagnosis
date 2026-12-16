@@ -2,7 +2,7 @@ import type { FC } from 'hono/jsx';
 import type { Axis, SenderProfile, ServiceCatalog } from '../../core/types';
 import type { MemberRow } from '../auth/repository';
 import { BYOK_STORAGE_KEYS } from '../byok/keys';
-import { GEMINI_MODEL_PATTERN, SETTINGS_CONFIG } from '../settings/config';
+import { SETTINGS_CONFIG } from '../settings/config';
 import { SERVICE_AXES } from '../settings/validate';
 import type { Shell } from './render';
 import { AppPage, classes, EXTERNAL_LINK_REL, roleLabel } from './render';
@@ -291,7 +291,6 @@ const PersonalAiKeysSection: FC<{ shell: Shell }> = ({ shell }) => {
       data-key-gemini={BYOK_STORAGE_KEYS.geminiKey}
       data-key-gemini-model={BYOK_STORAGE_KEYS.geminiModel}
       data-key-jev={BYOK_STORAGE_KEYS.jevKey}
-      data-model-pattern={GEMINI_MODEL_PATTERN}
       data-model-max={String(byok.modelNameMaxLength)}
       data-label-saved={t('settings.byok.status.saved')}
       data-label-none={t('settings.byok.status.none')}

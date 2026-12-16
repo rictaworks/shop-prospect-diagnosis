@@ -175,6 +175,8 @@ const DRAFT_SCRIPT = `
 })();
 `;
 
+// The Gemini model-name literal below must stay equal to GEMINI_MODEL_NAME_PATTERN in src/app/byok/gemini-model-name.ts.
+// test/app/byok/gemini-model-name.test.ts asserts the two sources are equal.
 const SETTINGS_SCRIPT = `
 (function () {
   var root = document.getElementById('byok-settings');
@@ -186,7 +188,7 @@ const SETTINGS_SCRIPT = `
     geminiModel: root.getAttribute('data-key-gemini-model'),
     jev: root.getAttribute('data-key-jev')
   };
-  var modelPattern = new RegExp(root.getAttribute('data-model-pattern'));
+  var modelPattern = /^gemini-[a-z0-9][a-z0-9.-]{0,59}$/;
   var modelMax = Number(root.getAttribute('data-model-max'));
   var labels = {
     saved: root.getAttribute('data-label-saved'),

@@ -4,3 +4,7 @@
 # Never converted.
 *.png binary
 *.pdf binary
+
+# Left out of release archives made with git archive.
+.gitignore export-ignore
+.env.example export-ignore

@@ -4,6 +4,7 @@
 // No retry and no fallback to another model or path happens here; failures are returned explicitly.
 // Prompts and limits come from config/gemini.json. No module-level mutable state.
 import { ConfigError } from '../../core/config';
+import { GEMINI_MODEL_NAME_PATTERN } from '../byok/gemini-model-name';
 import type {
   AiFailureKind,
   AiResult,
@@ -41,7 +42,6 @@ export interface GeminiConfig {
   readonly maxOutputTokens: number;
   /** Largest accepted response body in bytes; a larger one is invalid output. */
   readonly maxResponseBytes: number;
-  readonly modelNamePattern: RegExp;
   readonly prompts: { readonly draft: string; readonly retry: string; readonly summary: string };
 }
 
@@ -203,14 +203,6 @@ export function parseGeminiConfig(raw: unknown): GeminiConfig {
   };
   const maxOutputTokens = positiveInteger('maxOutputTokens');
   const maxResponseBytes = positiveInteger('maxResponseBytes');
-  const pattern = raw.modelNamePattern;
-  if (typeof pattern !== 'string') throw new ConfigError('type', 'modelNamePattern');
-  let modelNamePattern: RegExp;
-  try {
-    modelNamePattern = new RegExp(pattern);
-  } catch {
-    throw new ConfigError('format', 'modelNamePattern');
-  }
   const prompts = raw.prompts;
   if (!isRecord(prompts)) throw new ConfigError('type', 'prompts');
   const text = (key: 'draft' | 'retry' | 'summary'): string => {
@@ -224,7 +216,6 @@ export function parseGeminiConfig(raw: unknown): GeminiConfig {
     timeoutMs,
     maxOutputTokens,
     maxResponseBytes,
-    modelNamePattern,
     prompts: { draft: text('draft'), retry: text('retry'), summary: text('summary') },
   };
 }
@@ -292,7 +283,7 @@ export function createGeminiAdapter(options: GeminiAdapterOptions): GeminiAdapte
 
   async function generate(credential: ByokCredential, prompt: string, schema: object): Promise<string> {
     if (credential.apiKey.trim() === '') throw new GeminiError('key_missing');
-    if (!config.modelNamePattern.test(credential.modelName)) throw new GeminiError('unsupported_model');
+    if (!GEMINI_MODEL_NAME_PATTERN.test(credential.modelName)) throw new GeminiError('unsupported_model');
 
     const url = `${config.endpointBase}/models/${credential.modelName}:generateContent`;
     let response: Response;
