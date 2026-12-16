@@ -28,7 +28,7 @@ const TOKEN_LENGTH = Math.ceil((AUTH_CONFIG.invitation.tokenBytes * 4) / 3);
 // is built from a config value.
 const TOKEN_CHARS = /^[A-Za-z0-9_-]+$/;
 
-function isWellFormedToken(token: string): boolean {
+export function isWellFormedToken(token: string): boolean {
   return token.length === TOKEN_LENGTH && TOKEN_CHARS.test(token);
 }
 

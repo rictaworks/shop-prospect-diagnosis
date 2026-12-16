@@ -73,14 +73,14 @@ describe('no run-time RegExp in src/ outside the reviewed allowlist (release gat
   it('builds no RegExp outside the allowlist', () => {
     const offenders = files
       .filter((url) => !ALLOWED_REGEXP_FILES.has(relativeToSrc(url)))
-      .filter((url) => /\bRegExp\(/.test(readFileSync(url, 'utf8')))
+      .filter((url) => /\bRegExp\s*\(/.test(readFileSync(url, 'utf8')))
       .map(relativeToSrc);
     expect(offenders).toEqual([]);
   });
 
   it('keeps the allowlist exact: each allowed file still builds a RegExp', () => {
     const stale = [...ALLOWED_REGEXP_FILES].filter(
-      (rel) => !/\bRegExp\(/.test(readFileSync(new URL(rel, SRC), 'utf8')),
+      (rel) => !/\bRegExp\s*\(/.test(readFileSync(new URL(rel, SRC), 'utf8')),
     );
     expect(stale).toEqual([]);
   });
