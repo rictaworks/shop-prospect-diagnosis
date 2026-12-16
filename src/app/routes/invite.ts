@@ -24,7 +24,13 @@ import {
 } from './shared';
 
 const TOKEN_LENGTH = Math.ceil((AUTH_CONFIG.invitation.tokenBytes * 4) / 3);
-const TOKEN_FORMAT = new RegExp(`^[A-Za-z0-9_-]{${TOKEN_LENGTH}}$`);
+// The length comes from config and is compared as a number; the character class is a fixed literal, so no RegExp
+// is built from a config value.
+const TOKEN_CHARS = /^[A-Za-z0-9_-]+$/;
+
+function isWellFormedToken(token: string): boolean {
+  return token.length === TOKEN_LENGTH && TOKEN_CHARS.test(token);
+}
 
 function notFound(c: Context<AuthEnvironment>, shell: Shell) {
   return htmlDocument(
@@ -42,7 +48,7 @@ export function createInviteRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
     const user = currentUser(c);
     const shell = shellOf(c, user);
     const token = c.req.param('token');
-    if (!TOKEN_FORMAT.test(token)) return notFound(c, shell);
+    if (!isWellFormedToken(token)) return notFound(c, shell);
 
     const repo = repositoryFor(c);
     const invitation = await repo.findInvitationByTokenHash(await sha256Hex(token));
@@ -78,7 +84,7 @@ export function createInviteRoutes(deps: AuthDeps): Hono<AuthEnvironment> {
       );
     }
     const token = c.req.param('token');
-    if (!TOKEN_FORMAT.test(token)) return notFound(c, shell);
+    if (!isWellFormedToken(token)) return notFound(c, shell);
 
     const repo = repositoryFor(c);
     const tokenHash = await sha256Hex(token);

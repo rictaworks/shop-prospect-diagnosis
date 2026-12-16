@@ -5,6 +5,7 @@
 // Labels and the storage key come from data attributes rendered by src/app/views/settings.tsx, so this file has no
 // user-facing text. The value of a key never goes into the DOM; the page only shows whether one is saved.
 import { BYOK_STORAGE_KEYS } from '../byok/keys';
+import { GEMINI_MODEL_NAME_PATTERN } from '../byok/gemini-model-name';
 
 // Weekly report summary button (requirements 9, 11.3). The Gemini key and model are read from localStorage and
 // sent only in these two headers of one same-origin POST: never in a URL, a body, a cookie or the page.
@@ -175,8 +176,8 @@ const DRAFT_SCRIPT = `
 })();
 `;
 
-// The Gemini model-name literal below must stay equal to GEMINI_MODEL_NAME_PATTERN in src/app/byok/gemini-model-name.ts.
-// test/app/byok/gemini-model-name.test.ts asserts the two sources are equal.
+// The Gemini model-name rule is interpolated from GEMINI_MODEL_NAME_PATTERN (src/app/byok/gemini-model-name.ts), so the
+// browser and the server share one definition. The interpolation is a RegExp value, and String() gives its literal form.
 const SETTINGS_SCRIPT = `
 (function () {
   var root = document.getElementById('byok-settings');
@@ -188,7 +189,7 @@ const SETTINGS_SCRIPT = `
     geminiModel: root.getAttribute('data-key-gemini-model'),
     jev: root.getAttribute('data-key-jev')
   };
-  var modelPattern = /^gemini-[a-z0-9][a-z0-9.-]{0,59}$/;
+  var modelPattern = ${GEMINI_MODEL_NAME_PATTERN};
   var modelMax = Number(root.getAttribute('data-model-max'));
   var labels = {
     saved: root.getAttribute('data-label-saved'),

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import rawGemini from '../../../config/gemini.json';
 import { GEMINI_MODEL_NAME_PATTERN } from '../../../src/app/byok/gemini-model-name';
@@ -25,17 +25,15 @@ describe('Gemini model-name rule (server constant)', () => {
     ['', false],
   ];
 
-  it.each(CASES)('model name %j is accepted: %s', (name, accepted) => {
+  it.each(CASES)('model name %j expected accepted = %s', (name, accepted) => {
     expect(GEMINI_MODEL_NAME_PATTERN.test(name)).toBe(accepted);
   });
 });
 
-// The browser script is a string served by src/app/static/byok-client.ts, so it carries its own copy of the literal.
+// The browser script interpolates the same constant, so the literal it runs is the server's rule, not a copy.
 describe('browser copy of the rule (src/app/static/byok-client.ts)', () => {
-  it('carries a regex literal whose source equals the server constant', () => {
-    const literal = /var modelPattern = (\/.+\/);/.exec(BYOK_CLIENT_SCRIPT)?.[1];
-    expect(literal).toBeDefined();
-    expect(literal?.slice(1, -1)).toBe(GEMINI_MODEL_NAME_PATTERN.source);
+  it('embeds the server constant as its modelPattern literal', () => {
+    expect(BYOK_CLIENT_SCRIPT).toContain(`var modelPattern = ${GEMINI_MODEL_NAME_PATTERN};`);
   });
 
   it('no longer reads the pattern from a DOM attribute', () => {
@@ -49,17 +47,41 @@ describe('config/gemini.json', () => {
   });
 });
 
-// Guard for the release gate finding D-2: no RegExp is built from a config or DOM value in these files.
-describe('no run-time RegExp in the files that handled the config or DOM pattern', () => {
-  const FILES = [
-    '../../../src/app/adapters/gemini.ts',
-    '../../../src/app/byok/keys.ts',
-    '../../../src/app/settings/config.ts',
-    '../../../src/app/static/byok-client.ts',
-  ];
+// Guard for release gate finding D-2: no RegExp is built at run time from a config or DOM value. Every src/ file is
+// scanned. The only exceptions are the files in the allowlist below, whose RegExp is built from code constants only.
+const SRC = new URL('../../../src/', import.meta.url);
+const ALLOWED_REGEXP_FILES: ReadonlySet<string> = new Set(['core/validate.ts']);
 
-  it.each(FILES)('%s does not call new RegExp(', (path) => {
-    const source = readFileSync(new URL(path, import.meta.url), 'utf8');
-    expect(source).not.toMatch(/new RegExp\(/);
+function listSourceFiles(dir: URL): URL[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    if (entry.isDirectory()) return listSourceFiles(new URL(`${entry.name}/`, dir));
+    return /\.tsx?$/.test(entry.name) ? [new URL(entry.name, dir)] : [];
+  });
+}
+
+function relativeToSrc(url: URL): string {
+  return decodeURIComponent(url.pathname.slice(SRC.pathname.length));
+}
+
+describe('no run-time RegExp in src/ outside the reviewed allowlist (release gate D-2)', () => {
+  const files = listSourceFiles(SRC);
+
+  it('scans the whole src/ tree', () => {
+    expect(files.map(relativeToSrc)).toContain('app/static/byok-client.ts');
+  });
+
+  it('builds no RegExp outside the allowlist', () => {
+    const offenders = files
+      .filter((url) => !ALLOWED_REGEXP_FILES.has(relativeToSrc(url)))
+      .filter((url) => /\bRegExp\(/.test(readFileSync(url, 'utf8')))
+      .map(relativeToSrc);
+    expect(offenders).toEqual([]);
+  });
+
+  it('keeps the allowlist exact: each allowed file still builds a RegExp', () => {
+    const stale = [...ALLOWED_REGEXP_FILES].filter(
+      (rel) => !/\bRegExp\(/.test(readFileSync(new URL(rel, SRC), 'utf8')),
+    );
+    expect(stale).toEqual([]);
   });
 });

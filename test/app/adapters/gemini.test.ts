@@ -9,7 +9,6 @@ import {
   type GeminiConfig,
   parseGeminiConfig,
 } from '../../../src/app/adapters/gemini';
-import { GEMINI_MODEL_NAME_PATTERN } from '../../../src/app/byok/gemini-model-name';
 import { draftWithVerification, type DraftOutcome } from '../../../src/app/routes/ai-draft';
 import { summarizeWithVerification, type SummaryOutcome } from '../../../src/app/routes/ai-summary';
 import { ConfigError, loadBannedPhrases, loadRules } from '../../../src/core/config';
@@ -272,7 +271,6 @@ describe('Gemini config loader', () => {
     const parsed = parseGeminiConfig(rawGemini);
     expect(parsed.endpointBase).toBe('https://generativelanguage.googleapis.com/v1beta');
     expect(parsed.timeoutMs).toBe(30000);
-    expect(GEMINI_MODEL_NAME_PATTERN.test(MODEL)).toBe(true);
   });
 
   it('rejects a non-HTTPS endpoint and a missing prompt explicitly', () => {
