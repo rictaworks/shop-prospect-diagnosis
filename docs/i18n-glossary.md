@@ -2,8 +2,7 @@
 
 英語の表示と日本語の表示で、同じ語に同じ訳語を使うための一覧です。`src/app/i18n/ja.json` の文言は、この表の訳語を使って作成しています。
 
-- 訳語の選定: `gemini-3.1-flash-lite` による出力（2026-12-16 実行。費用は `RictaWorks/20_開発/gemini-cost/ledger-spd-i18n.jsonl` に記録。リポジトリの外にある、開発者の個人の作業フォルダ）
-- 事実確認（GPT）: 未実施（このセッションでは OpenAI の API キーを利用できないため）
+- 訳語の選定: 日本語の文言は Gemini が作成した（費用と事実確認の記録は `docs/i18n-factcheck.md` と `docs/i18n-cost.md`）
 - 変更するときは、この表と `ja.json` を同時に直し、`test/app/i18n-ja-pack.test.ts` が通ることを確認する
 
 | English | 日本語 | 用法 |
