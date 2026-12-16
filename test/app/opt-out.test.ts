@@ -10,10 +10,20 @@ import { localeMiddleware } from '../../src/app/i18n/middleware';
 import { createOptOutRoutes } from '../../src/app/routes/opt-out';
 import { hashOptOutToken } from '../../src/core/opt-out';
 import en from '../../src/app/i18n/en.json';
+import ja from '../../src/app/i18n/ja.json';
 import worker from '../../src/app/index';
 
 // Requirements 10 (F10), 14.3 (sequence), 11.5 (opt-out screen), 11.6 (measurement), 11.4.
-const MIGRATIONS = ['0001_init.sql', '0002_meeting_next_on.sql', '0003_notifications.sql', '0005_notifications_recipient_unique.sql', '0006_banned_phrases.sql', '0007_weekly_retroactive.sql', '0010_workspace_store_profiles.sql', '0011_lead_state_history.sql']
+const MIGRATIONS = [
+  '0001_init.sql',
+  '0002_meeting_next_on.sql',
+  '0003_notifications.sql',
+  '0005_notifications_recipient_unique.sql',
+  '0006_banned_phrases.sql',
+  '0007_weekly_retroactive.sql',
+  '0010_workspace_store_profiles.sql',
+  '0011_lead_state_history.sql',
+]
   .map((name) => readFileSync(resolve(__dirname, '../../migrations', name), 'utf8'))
   .join('\n');
 
@@ -61,7 +71,9 @@ let fetchMock: ReturnType<typeof vi.fn>;
 
 async function seedLead(state: string, token = TOKEN, id = 'lead-1'): Promise<void> {
   db.prepare("INSERT OR IGNORE INTO users (sub, display_name) VALUES ('rep-sub', 'Rep')").run();
-  db.prepare("INSERT OR IGNORE INTO workspaces (id, name, created_at) VALUES ('ws-1', 'WS', '2026-12-01T09:00:00+09:00')").run();
+  db.prepare(
+    "INSERT OR IGNORE INTO workspaces (id, name, created_at) VALUES ('ws-1', 'WS', '2026-12-01T09:00:00+09:00')",
+  ).run();
   db.prepare("INSERT OR IGNORE INTO users (sub, display_name) VALUES ('owner-sub', 'Owner')").run();
   db.prepare(
     "INSERT OR IGNORE INTO memberships (id, workspace_id, user_sub, role, joined_at) VALUES ('m-owner', 'ws-1', 'owner-sub', 'Owner', '2026-12-01T09:00:00+09:00')",
@@ -151,6 +163,19 @@ afterEach(() => {
 });
 
 describe('GET /opt-out (public page, no login)', () => {
+  it('shows the stop page in Japanese when the lang cookie selects Japanese', async () => {
+    await seedLead('Engaged');
+    const res = await makeApp().request(
+      `/opt-out?token=${TOKEN}`,
+      { headers: { cookie: 'lang=ja' } },
+      baseEnv() as never,
+    );
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('<html lang="ja"');
+    expect(html).toContain(ja['optOut.submit']);
+  });
+
   it('opens without a session and shows only the stop button as the input (no name, contact or reason)', async () => {
     await seedLead('Engaged');
     const res = await request('GET', `/opt-out?token=${TOKEN}`, baseEnv());
@@ -174,7 +199,9 @@ describe('GET /opt-out (public page, no login)', () => {
     await seedLead('Engaged');
     const unknown = await (await request('GET', `/opt-out?token=${OTHER_TOKEN}`, baseEnv())).text();
     const known = await (await request('GET', `/opt-out?token=${TOKEN}`, baseEnv())).text();
-    expect(unknown.replaceAll(OTHER_TOKEN, 'TOKEN').replace(/\s+/g, '')).toBe(known.replaceAll(TOKEN, 'TOKEN').replace(/\s+/g, ''));
+    expect(unknown.replaceAll(OTHER_TOKEN, 'TOKEN').replace(/\s+/g, '')).toBe(
+      known.replaceAll(TOKEN, 'TOKEN').replace(/\s+/g, ''),
+    );
     const views = rows("SELECT id FROM metric_events WHERE name = 'opt_out_page_viewed'");
     expect(views).toHaveLength(1);
   });
@@ -195,7 +222,7 @@ describe('GET /opt-out (public page, no login)', () => {
 });
 
 describe('POST /opt-out (stop request)', () => {
-  it('voids the lead\'s unsent active drafts when it stops, and keeps a sent draft as it was', async () => {
+  it("voids the lead's unsent active drafts when it stops, and keeps a sent draft as it was", async () => {
     await seedLead('Engaged');
     db.prepare(
       "INSERT INTO drafts (id, lead_id, channel, body, claims, validation, status, sent_at) VALUES ('d-open', 'lead-1', 'email', 'b', '[]', '{}', 'active', NULL)",
@@ -280,12 +307,10 @@ describe('POST /opt-out (stop request)', () => {
   it('fails closed in production when the secret key is missing (verification is never skipped)', async () => {
     await seedLead('Engaged');
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const res = await request(
-      'POST',
-      '/opt-out',
-      baseEnv({ TURNSTILE_SECRET_KEY: undefined }),
-      { token: TOKEN, 'cf-turnstile-response': 'x' },
-    );
+    const res = await request('POST', '/opt-out', baseEnv({ TURNSTILE_SECRET_KEY: undefined }), {
+      token: TOKEN,
+      'cf-turnstile-response': 'x',
+    });
     expect(res.status).toBe(500);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(leadState()).toBe('Engaged');
@@ -332,9 +357,14 @@ describe('POST /opt-out (stop request)', () => {
   it('shows the identical received page for an unknown or malformed token, with no writes', async () => {
     await seedLead('Engaged');
     passTurnstile();
-    const known = await (await request('POST', '/opt-out', baseEnv(), { token: TOKEN, 'cf-turnstile-response': 'ok' })).text();
+    const known = await (
+      await request('POST', '/opt-out', baseEnv(), { token: TOKEN, 'cf-turnstile-response': 'ok' })
+    ).text();
     passTurnstile();
-    const unknownRes = await request('POST', '/opt-out', baseEnv(), { token: OTHER_TOKEN, 'cf-turnstile-response': 'ok' });
+    const unknownRes = await request('POST', '/opt-out', baseEnv(), {
+      token: OTHER_TOKEN,
+      'cf-turnstile-response': 'ok',
+    });
     passTurnstile();
     const malformedRes = await request('POST', '/opt-out', baseEnv(), { token: 'x', 'cf-turnstile-response': 'ok' });
     expect(unknownRes.status).toBe(200);
@@ -387,7 +417,9 @@ describe('opt-out notices (6.3, 10)', () => {
     const res = await request('POST', '/opt-out', baseEnv(), { token: TOKEN, 'cf-turnstile-response': 'ok' });
     expect(res.status).toBe(200);
     expect(leadState()).toBe('Stopped');
-    expect(noticeRows()).toEqual([{ workspace_id: 'ws-1', user_sub: 'owner-sub', kind: 'opt_out_received', lead_id: 'lead-1' }]);
+    expect(noticeRows()).toEqual([
+      { workspace_id: 'ws-1', user_sub: 'owner-sub', kind: 'opt_out_received', lead_id: 'lead-1' },
+    ]);
     expect(lines.some((line) => line.includes('opt_out.notice_recipient_not_member'))).toBe(true);
   });
 
@@ -423,8 +455,17 @@ describe('App Worker mounts the opt-out route with the real D1 adapters (10)', (
   it('serves the stop page and applies a stop through worker.fetch, failing closed without Turnstile config', async () => {
     await seedLead('Engaged');
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const env = { DB: d1Over(db), APP_ENV: 'production', SITE_BASE_URL: 'https://site.example.test', TURNSTILE_SITE_KEY: SITE_KEY } as never;
-    const page = await worker.fetch(new Request(`http://localhost/opt-out?token=${TOKEN}`), env, {} as ExecutionContext);
+    const env = {
+      DB: d1Over(db),
+      APP_ENV: 'production',
+      SITE_BASE_URL: 'https://site.example.test',
+      TURNSTILE_SITE_KEY: SITE_KEY,
+    } as never;
+    const page = await worker.fetch(
+      new Request(`http://localhost/opt-out?token=${TOKEN}`),
+      env,
+      {} as ExecutionContext,
+    );
     expect(page.status).toBe(200);
     const post = await worker.fetch(
       new Request('http://localhost/opt-out', {
@@ -447,7 +488,11 @@ describe('CSP from the App Worker allows Turnstile (10, 11.1)', () => {
       {} as ExecutionContext,
     );
     const csp = res.headers.get('content-security-policy') ?? '';
-    const directive = (name: string) => csp.split(';').map((p) => p.trim()).find((p) => p.startsWith(`${name} `)) ?? '';
+    const directive = (name: string) =>
+      csp
+        .split(';')
+        .map((p) => p.trim())
+        .find((p) => p.startsWith(`${name} `)) ?? '';
     expect(directive('script-src')).toContain('https://challenges.cloudflare.com');
     expect(directive('frame-src')).toContain('https://challenges.cloudflare.com');
   });

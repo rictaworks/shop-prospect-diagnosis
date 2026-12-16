@@ -1,4 +1,5 @@
 import en from './en.json';
+import ja from './ja.json';
 import { createTranslator, type MessageMap, type Translate } from './index';
 import type { Locale } from './locale';
 
@@ -12,7 +13,7 @@ export class MissingLanguagePackError extends Error {
 export type Packs = Readonly<Partial<Record<Locale, MessageMap>>>;
 
 // One pack per language. A language gets its JSON file here and a line in SUPPORTED_LOCALES (locale.ts).
-export const PACKS: Packs = { en };
+export const PACKS: Packs = { en, ja };
 
 // A locale without a pack is an explicit error. There is no fallback to another language.
 export function packFor(locale: Locale, packs: Packs = PACKS): MessageMap {

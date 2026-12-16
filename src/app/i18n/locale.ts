@@ -3,8 +3,9 @@ import { readCookie } from '../auth/cookies';
 // Display languages (issue #168). A language is shown only when it is listed here and has a pack in packs.ts.
 export type Locale = 'en' | 'ja';
 
-// Only English while no other pack is registered. Add a language here together with its pack.
-export const SUPPORTED_LOCALES: readonly Locale[] = ['en'];
+// Languages the app offers. Add a language here together with its pack in packs.ts. The language switcher appears
+// once more than one language is listed.
+export const SUPPORTED_LOCALES: readonly Locale[] = ['en', 'ja'];
 
 export const DEFAULT_LOCALE: Locale = 'en';
 
