@@ -200,12 +200,33 @@ function spread(list, count) {
   return Array.from({ length: count }, (_, i) => list[Math.floor(i * step)]);
 }
 
+const WORD_CHAR = /[A-Za-z0-9_]/;
+
+function isWordChar(ch) {
+  return ch !== undefined && WORD_CHAR.test(ch);
+}
+
+// Whole-word check for a glossary term, without building a RegExp: the term is compared as plain text, so characters
+// such as "+" or "." have no special meaning. A match needs the edge of the text or a non-word character on both
+// sides, and the English may take a plural "s" (the same rule as a word boundary, then "s?", then a word boundary).
+function hasWord(text, term) {
+  const haystack = text.toLowerCase();
+  const needle = term.toLowerCase();
+  if (needle === '') return false;
+  return [needle, `${needle}s`].some((form) => {
+    for (let at = haystack.indexOf(form); at !== -1; at = haystack.indexOf(form, at + 1)) {
+      if (!isWordChar(haystack[at - 1]) && !isWordChar(haystack[at + form.length])) return true;
+    }
+    return false;
+  });
+}
+
 // A seeded error is a wrong Japanese text made by a script: a glossary term swapped for another glossary term, a
 // number that the English does not have, or a guarantee that the English does not make.
 function seedFor(kind, en, ja, glossary) {
   if (kind === 'term') {
     for (const from of glossary) {
-      if (!ja.includes(from.japanese) || !new RegExp(`\\b${from.english}s?\\b`, 'i').test(en)) continue;
+      if (!ja.includes(from.japanese) || !hasWord(en, from.english)) continue;
       const to = glossary.find((row) => row.japanese !== from.japanese && !ja.includes(row.japanese));
       if (to !== undefined) return ja.replace(from.japanese, to.japanese);
     }

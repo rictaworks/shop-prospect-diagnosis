@@ -245,6 +245,18 @@ describe('i18n fact-check script', () => {
     expect(kinds.filter((kind) => kind === 'promise')).toHaveLength(3);
   });
 
+  it('treats a glossary term with regex characters as plain text when it seeds an error', async () => {
+    const { benchmarkItems, parseGlossary } = await factcheck();
+    // "C++" is not a valid pattern on its own, and "U.S" would match "UxS" if the dot were a wildcard.
+    const glossary = [
+      { english: 'C++', japanese: 'リード' },
+      { english: 'U.S', japanese: 'オーナー' },
+      ...parseGlossary(glossaryText),
+    ];
+    const items = benchmarkItems(en, ja, glossary);
+    expect(items.filter((item) => item.seeded)).toHaveLength(10);
+  });
+
   it('passes the benchmark only when every seeded error is flagged and at most one correct pair is flagged', async () => {
     const { benchmarkItems, benchmarkPasses, parseGlossary } = await factcheck();
     const items = benchmarkItems(en, ja, parseGlossary(glossaryText));
