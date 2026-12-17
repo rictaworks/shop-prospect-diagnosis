@@ -2,7 +2,7 @@
 
 Diagnosis-based, non-intrusive prospecting support for local-store marketing services (MVP).
 
-Status: under development. Current version is 01.01.00. Nothing is deployed by this repository itself. The sections below list only what is implemented. The production steps are ones you run yourself.
+Status: under development. Current version is 01.02.00. Nothing is deployed by this repository itself. The sections below list only what is implemented. The production steps are ones you run yourself.
 
 This guide covers installation, local development on Windows (PowerShell), and production deployment to Cloudflare. Every command is written for PowerShell. Where bash differs, the bash command follows directly.
 
