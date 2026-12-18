@@ -10,7 +10,7 @@
 import { appendFileSync, existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { checkBudget, ledgerEntry, parseGlossary, readLedger, sumLedger } from './i18n-factcheck.mjs';
+import { checkBudget, ledgerEntry, parseGlossary, readLedger, sumLedger, transportFailure } from './i18n-factcheck.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DEFAULT_BUDGET_USD = 0.1;
@@ -80,15 +80,20 @@ export function buildFixPrompt(glossary, items) {
 // Returns the outcome instead of throwing; usage is null when the provider reported none.
 export async function callGemini({ model, apiKey, system, user, fetchImpl = fetch }) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const response = await fetchImpl(url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: 'user', parts: [{ text: user }] }],
-      generationConfig: { responseMimeType: 'application/json', maxOutputTokens: MAX_OUTPUT_TOKENS },
-    }),
-  });
+  let response;
+  try {
+    response = await fetchImpl(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts: [{ text: user }] }],
+        generationConfig: { responseMimeType: 'application/json', maxOutputTokens: MAX_OUTPUT_TOKENS },
+      }),
+    });
+  } catch (error) {
+    return transportFailure(error);
+  }
   if (!response.ok) return { ok: false, reason: `Gemini returned HTTP ${response.status}.`, text: '', usage: null };
   let data;
   try {
