@@ -281,22 +281,35 @@ function jstNow(now = new Date()) {
   return new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().replace('Z', '+09:00');
 }
 
+// A request that fails before any reply (a reset connection, a DNS error) may still have been billed. The failure is
+// returned instead of thrown, with usage null, so the caller records its pre-call estimate. Only the error type is
+// kept: the message may hold a URL, and the key is never part of the output.
+export function transportFailure(error) {
+  const kind = error instanceof Error ? error.name : 'non-error value';
+  return { ok: false, reason: `The request failed before a reply arrived (${kind}).`, text: '', usage: null };
+}
+
 // Returns the outcome instead of throwing, so the caller can record the spend of a billed reply before it fails.
 // usage is null when the provider reported none; the caller then records its pre-call estimate.
 export async function callOpenAi({ model, system, user, apiKey, fetchImpl = fetch }) {
-  const response = await fetchImpl(OPENAI_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: user },
-      ],
-      response_format: { type: 'json_object' },
-      max_completion_tokens: MAX_OUTPUT_TOKENS,
-    }),
-  });
+  let response;
+  try {
+    response = await fetchImpl(OPENAI_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+        response_format: { type: 'json_object' },
+        max_completion_tokens: MAX_OUTPUT_TOKENS,
+      }),
+    });
+  } catch (error) {
+    return transportFailure(error);
+  }
   if (!response.ok) return { ok: false, reason: `OpenAI returned HTTP ${response.status}.`, text: '', usage: null };
   let data;
   try {

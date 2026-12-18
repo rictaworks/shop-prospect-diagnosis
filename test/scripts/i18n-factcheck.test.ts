@@ -53,7 +53,7 @@ interface Factcheck {
   UnknownModelError: new (...args: never[]) => Error;
   BudgetExceededError: new (...args: never[]) => Error;
   VerdictFormatError: new (...args: never[]) => Error;
-  main(argv: string[], env: Record<string, string | undefined>): Promise<void>;
+  main(argv: string[], env: Record<string, string | undefined>, fetchImpl?: unknown): Promise<void>;
   callOpenAi(input: { model: string; system: string; user: string; apiKey: string; fetchImpl: unknown }): Promise<{
     ok: boolean;
     text: string;
@@ -63,6 +63,12 @@ interface Factcheck {
 }
 interface Fix {
   main(argv: string[], env: Record<string, string | undefined>): Promise<void>;
+  callGemini(input: { model: string; system: string; user: string; apiKey: string; fetchImpl: unknown }): Promise<{
+    ok: boolean;
+    reason: string;
+    text: string;
+    usage: { inputTokens: number; outputTokens: number } | null;
+  }>;
   placeholdersOf(text: string): string[];
   validateProposal(en: string, proposed: unknown): string[];
   applyProposals(jaPath: string, proposals: Record<string, string>): string[];
@@ -205,6 +211,61 @@ describe('i18n fact-check script', () => {
     expect(garbled.usage).toBeNull();
   });
 
+  it('returns a failed outcome when the request fails before a reply, so the call can still be recorded', async () => {
+    const { callOpenAi } = await factcheck();
+    const failed = await callOpenAi({
+      model: 'gpt-6-luna',
+      system: 's',
+      user: 'u',
+      apiKey: 'k',
+      fetchImpl: async () => {
+        throw new TypeError('fetch failed');
+      },
+    });
+    expect(failed.ok).toBe(false);
+    expect(failed.usage).toBeNull();
+    expect(failed.reason).toContain('before a reply arrived');
+    // The reason names the error type only: the message and any URL or key stay out of the output.
+    expect(failed.reason).toContain('TypeError');
+    expect(failed.reason).not.toContain('fetch failed');
+  });
+
+  it('writes a ledger line for a call that fails in transit, then refuses the reply', async () => {
+    const { main } = await factcheck();
+    const dir = tempDir();
+    const ledger = join(dir, 'ledger.jsonl');
+    const out = join(dir, 'report.json');
+    const benchmarkReport = join(dir, 'benchmark.json');
+    writeFileSync(benchmarkReport, JSON.stringify({ mode: 'benchmark', passed: true, model: 'gpt-6-luna' }));
+    await expect(
+      main(
+        [
+          '--mode',
+          'check',
+          '--model',
+          'gpt-6-luna',
+          '--ledger',
+          ledger,
+          '--out',
+          out,
+          '--budget',
+          '0.1',
+          '--benchmark-report',
+          benchmarkReport,
+        ],
+        { OPENAI_API_KEY: 'proxy-injected' },
+        async () => {
+          throw new TypeError('fetch failed');
+        },
+      ),
+    ).rejects.toThrow(/The call is in the ledger/);
+    const lines = readFileSync(ledger, 'utf8').trim().split('\n');
+    expect(lines).toHaveLength(1);
+    const entry = JSON.parse(lines[0] ?? '');
+    expect(entry.purpose).toMatch(/-no-usage$/);
+    expect(entry.costUsd).toBeGreaterThan(0);
+  });
+
   it('refuses a ledger inside the repository', async () => {
     const { main } = await factcheck();
     await expect(
@@ -310,6 +371,24 @@ describe('i18n fact-check script', () => {
 });
 
 describe('i18n fix script', () => {
+  it('returns a failed outcome when the Gemini request fails before a reply, so the call can still be recorded', async () => {
+    const { callGemini } = await fix();
+    const failed = await callGemini({
+      model: 'gemini-3.1-flash-lite',
+      system: 's',
+      user: 'u',
+      apiKey: 'k',
+      fetchImpl: async () => {
+        throw new TypeError('fetch failed');
+      },
+    });
+    expect(failed.ok).toBe(false);
+    expect(failed.usage).toBeNull();
+    expect(failed.reason).toContain('before a reply arrived');
+    expect(failed.reason).toContain('TypeError');
+    expect(failed.reason).not.toContain('fetch failed');
+  });
+
   it('refuses a batch size that is not a positive integer', async () => {
     const { main } = await fix();
     await expect(
