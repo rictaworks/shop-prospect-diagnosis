@@ -54,6 +54,34 @@ describe('App Worker: language (issue #168)', () => {
     expect(html).toContain('name="lang" value="ja"');
   });
 
+  it('keeps the search query on the language switch, so a change returns to the same results', async () => {
+    const res = await app.request('/login?q=abc&sort=name', {}, PROD_ENV);
+    const html = await res.text();
+    // The query is escaped in the attribute: "&" appears as "&amp;" in the HTML.
+    expect(html).toContain('name="next" value="/login?q=abc&amp;sort=name"');
+  });
+
+  it('leaves the stop-contact token out of the language switch, and keeps the other query values', async () => {
+    const res = await app.request('/login?token=SECRETTOKEN&q=abc', {}, PROD_ENV);
+    const html = await res.text();
+    expect(html).not.toContain('SECRETTOKEN');
+    expect(html).toContain('name="next" value="/login?q=abc"');
+  });
+
+  it('returns to a page with its query string after a language change', async () => {
+    const res = await app.request(
+      '/language',
+      {
+        method: 'POST',
+        headers: { origin: 'http://localhost', 'content-type': 'application/x-www-form-urlencoded' },
+        body: 'lang=en&next=%2Fno-such-page%3Fq%3Dabc',
+      },
+      PROD_ENV,
+    );
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('/no-such-page?q=abc');
+  });
+
   it('renders the Japanese pack when the lang cookie selects Japanese', async () => {
     const res = await app.request('/no-such-page', { headers: { cookie: 'lang=ja' } }, PROD_ENV);
     expect(res.status).toBe(404);
