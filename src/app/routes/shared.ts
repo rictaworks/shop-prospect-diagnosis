@@ -96,10 +96,8 @@ export function shellOf(c: Context<AuthEnvironment>, user: CurrentUser | null): 
     t: c.get('t'),
     locale: c.get('locale'),
     // Where a language change returns to. After a GET the visitor is on that page, so it is the return path. After a
-    // POST (a refused form) the language change returns with GET, so the home page is used instead. The query string is
-    // left out: the stop-contact link carries its token there. The path stays percent-encoded: c.req.path is decoded,
-    // and a decoded non-ASCII path cannot be a Location header.
-    currentPath: c.req.method === 'GET' ? new URL(c.req.url).pathname : '/',
+    // POST (a refused form) the language change returns with GET, so the home page is used instead. See returnPathOf.
+    currentPath: c.req.method === 'GET' ? returnPathOf(new URL(c.req.url)) : '/',
     user,
     nonce: c.get('secureHeadersNonce'),
     analyticsToken: resolveAnalyticsToken(c.env.WEB_ANALYTICS_TOKEN),
@@ -118,6 +116,26 @@ export function safeNext(value: string | undefined): string | undefined {
   if (UNSAFE_PATH_CHARS.test(value)) return undefined;
   if (!value.startsWith('/') || value.startsWith('//')) return undefined;
   return value;
+}
+
+// Query parameters that carry a credential are dropped, because a language change would copy them into a form field, a
+// POST body and a redirect. The stop-contact link's token can be on any page. The OAuth callback's code and state are
+// only on /auth/ pages (the callback's error page is rendered with a shell); "state" is also a leads filter elsewhere,
+// which is a search condition and is kept.
+const ANY_PAGE_CREDENTIAL_PARAMS = ['token'] as const;
+const AUTH_PAGE_CREDENTIAL_PARAMS = ['code', 'state'] as const;
+
+// The path and query string of a page, for a language change to return to. The query is kept, so a search comes back
+// with the same results, except the credential parameters. The path stays percent-encoded: c.req.path is decoded, and a
+// decoded non-ASCII path cannot be a Location header. URLSearchParams output is ASCII.
+export function returnPathOf(url: URL): string {
+  const params = new URLSearchParams(url.search);
+  for (const name of ANY_PAGE_CREDENTIAL_PARAMS) params.delete(name);
+  if (url.pathname.startsWith('/auth/')) {
+    for (const name of AUTH_PAGE_CREDENTIAL_PARAMS) params.delete(name);
+  }
+  const query = params.toString();
+  return query === '' ? url.pathname : `${url.pathname}?${query}`;
 }
 
 export function callbackUrl(requestUrl: string): string {

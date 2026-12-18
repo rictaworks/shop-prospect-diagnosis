@@ -121,9 +121,9 @@ describe('shellOf: where a language change returns to', () => {
     } as never;
   }
 
-  it('keeps the encoded path of a GET page and drops the query string', () => {
+  it('keeps the encoded path and the search query of a GET page (issue #177)', () => {
     const shell = shellOf(contextFor('GET', 'http://localhost/workspaces/%E3%81%82/leads?status=new'), null);
-    expect(shell.currentPath).toBe('/workspaces/%E3%81%82/leads');
+    expect(shell.currentPath).toBe('/workspaces/%E3%81%82/leads?status=new');
   });
 
   it('returns to the home page after a POST, because the language change is sent with GET', () => {
