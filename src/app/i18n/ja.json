@@ -1,6 +1,6 @@
 {
   "app.name": "Prospect Diagnosis",
-  "language.label": "言語設定",
+  "language.label": "言語を選択",
   "nav.label": "メイン",
   "nav.dashboard": "ダッシュボード",
   "nav.leads": "リード",

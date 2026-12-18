@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import en from '../../src/app/i18n/en.json';
+import ja from '../../src/app/i18n/ja.json';
 import { createTranslator } from '../../src/app/i18n';
 import { Layout } from '../../src/app/views/layout';
 import { OptOutPage } from '../../src/app/views/opt-out';
@@ -62,5 +63,13 @@ describe('Layout: language switcher', () => {
   it('returns to the home page from error pages that pass no path', async () => {
     const html = await renderLayout({ locale: 'en', languages: ['en', 'ja'] });
     expect(html).toContain('name="next" value="/"');
+  });
+
+  // Issue #180: the heading is wording written by Gemini and checked by GPT, not by Claude.
+  it('titles the switcher with the heading written by Gemini (issue #180)', async () => {
+    const html = await renderLayout({ locale: 'en', languages: ['en', 'ja'] });
+    expect(en['language.label']).toBe('SELECT LANGUAGE');
+    expect(html).toContain('SELECT LANGUAGE');
+    expect(ja['language.label']).toBe('言語を選択');
   });
 });
