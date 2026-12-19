@@ -57,6 +57,12 @@ describe('POST /language', () => {
     expect(response.status).toBe(403);
   });
 
+  it('never returns a language change to an invitation page, where the token is in the path (issue #182)', async () => {
+    const response = await post({ lang: 'ja', next: '/invite/SECRETTOKEN?q=abc' });
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/');
+  });
+
   it('returns to the home page when next is missing', async () => {
     const response = await post({ lang: 'ja' });
     expect(response.headers.get('location')).toBe('/');
@@ -124,6 +130,11 @@ describe('shellOf: where a language change returns to', () => {
   it('keeps the encoded path and the search query of a GET page (issue #177)', () => {
     const shell = shellOf(contextFor('GET', 'http://localhost/workspaces/%E3%81%82/leads?status=new'), null);
     expect(shell.currentPath).toBe('/workspaces/%E3%81%82/leads?status=new');
+  });
+
+  it('does not return a language change to an invitation page (issue #182)', () => {
+    const shell = shellOf(contextFor('GET', 'http://localhost/invite/SECRETTOKEN?q=abc'), null);
+    expect(shell.currentPath).toBe('/');
   });
 
   it('returns to the home page after a POST, because the language change is sent with GET', () => {

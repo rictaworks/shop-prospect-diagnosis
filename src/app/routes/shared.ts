@@ -125,10 +125,26 @@ export function safeNext(value: string | undefined): string | undefined {
 const ANY_PAGE_CREDENTIAL_PARAMS = ['token'] as const;
 const AUTH_PAGE_CREDENTIAL_PARAMS = ['code', 'state'] as const;
 
+// Path prefixes whose path carries a credential. The invitation token is the last segment of /invite/<token>, so the
+// page is never a return destination: a language change returns to the home page instead (issue #182).
+const CREDENTIAL_PATH_PREFIXES = ['/invite/'] as const;
+
+// Decodes first, so an encoded spelling of the prefix (%69nvite) is refused too. A path that cannot be decoded is refused.
+function pathCarriesCredential(pathname: string): boolean {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return true;
+  }
+  return CREDENTIAL_PATH_PREFIXES.some((prefix) => decoded.startsWith(prefix));
+}
+
 // The path and query string of a page, for a language change to return to. The query is kept, so a search comes back
 // with the same results, except the credential parameters. The path stays percent-encoded: c.req.path is decoded, and a
 // decoded non-ASCII path cannot be a Location header. URLSearchParams output is ASCII.
 export function returnPathOf(url: URL): string {
+  if (pathCarriesCredential(url.pathname)) return '/';
   const params = new URLSearchParams(url.search);
   for (const name of ANY_PAGE_CREDENTIAL_PARAMS) params.delete(name);
   if (url.pathname.startsWith('/auth/')) {
@@ -136,6 +152,13 @@ export function returnPathOf(url: URL): string {
   }
   const query = params.toString();
   return query === '' ? url.pathname : `${url.pathname}?${query}`;
+}
+
+// Where a language change posted with `next` returns to: a same-site path, or the home page (issue #182 for the paths
+// that carry a credential). The login flow keeps `next` through safeNext, which is not changed by this rule.
+export function languageReturnPath(value: string | undefined): string {
+  const next = safeNext(value) ?? '/';
+  return pathCarriesCredential(next.split(/[?#]/, 1)[0] ?? '/') ? '/' : next;
 }
 
 export function callbackUrl(requestUrl: string): string {
