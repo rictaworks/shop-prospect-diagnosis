@@ -5,7 +5,7 @@ import { resolveAnalyticsToken } from '../env';
 import { isLocale, type Locale, languageCookie, SUPPORTED_LOCALES } from '../i18n/locale';
 import { type Shell, htmlDocument } from '../views/render';
 import { StatusPage } from '../views/status';
-import { safeNext } from './shared';
+import { languageReturnPath } from './shared';
 
 export type LanguageRouteOptions = {
   // Languages a visitor may choose. Defaults to SUPPORTED_LOCALES; tests pass more to exercise the switch.
@@ -25,7 +25,7 @@ export function createLanguageRoutes(options: LanguageRouteOptions = {}): Hono<A
     const requested = typeof form.lang === 'string' ? form.lang : undefined;
     if (!isLocale(requested, supported)) return refusal(c, 400, 'badRequest');
 
-    const next = safeNext(typeof form.next === 'string' ? form.next : undefined) ?? '/';
+    const next = languageReturnPath(typeof form.next === 'string' ? form.next : undefined);
     c.header('Set-Cookie', languageCookie(requested), { append: true });
     return c.redirect(next, 303);
   });
