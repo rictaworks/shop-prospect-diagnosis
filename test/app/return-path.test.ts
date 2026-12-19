@@ -18,7 +18,7 @@ describe('returnPathOf (issue #177)', () => {
 
   it('drops the OAuth code and state on the callback pages, and keeps a state filter elsewhere', () => {
     expect(returnPathOf(new URL('http://localhost/auth/google/callback?code=SECRETCODE&state=SECRETSTATE'))).toBe(
-      '/auth/google/callback',
+      '/login',
     );
     // The leads list filters by "state"; that is a search condition, not a credential.
     expect(returnPathOf(new URL('http://localhost/leads?state=open&q=abc'))).toBe('/leads?state=open&q=abc');
@@ -52,5 +52,43 @@ describe('returnPathOf and languageReturnPath: invitation pages (issue #182)', (
     expect(languageReturnPath('/leads?q=abc')).toBe('/leads?q=abc');
     expect(languageReturnPath(undefined)).toBe('/');
     expect(languageReturnPath('//evil.example/invite/x')).toBe('/');
+  });
+});
+
+// Issue #184: the invitation token can also arrive through the sign-in page's next query value (/login?next=<encoded path>),
+// and a sign-in callback is never a return destination (a language change would run it again).
+describe('returnPathOf and languageReturnPath: login next and callback (issue #184)', () => {
+  it('drops a next value that carries the invitation path, at any depth of encoding', () => {
+    expect(returnPathOf(new URL('http://localhost/login?next=%2Finvite%2FSECRETTOKEN'))).toBe('/login');
+    expect(returnPathOf(new URL('http://localhost/login?next=%252Finvite%252FSECRETTOKEN&q=abc'))).toBe('/login?q=abc');
+  });
+
+  it('keeps a next value that does not carry the invitation path', () => {
+    expect(returnPathOf(new URL('http://localhost/login?next=%2Fleads%3Fq%3Dabc'))).toBe(
+      '/login?next=%2Fleads%3Fq%3Dabc',
+    );
+  });
+
+  it('refuses an invitation path in the next value of a language change, however it is written', () => {
+    expect(languageReturnPath('/login?next=%2Finvite%2FSECRETTOKEN')).toBe('/');
+    expect(languageReturnPath('/login?next=%252Finvite%252FSECRETTOKEN')).toBe('/');
+    expect(languageReturnPath('/foo/../invite/SECRETTOKEN')).toBe('/');
+    expect(languageReturnPath('/%2e%2e/invite/SECRETTOKEN')).toBe('/');
+  });
+
+  it('returns a language change from a sign-in callback to the sign-in page', () => {
+    expect(returnPathOf(new URL('http://localhost/auth/google/callback?error=access_denied'))).toBe('/login');
+    expect(languageReturnPath('/auth/google/callback?error=access_denied')).toBe('/login');
+    expect(languageReturnPath('/%61uth/google/callback?error=access_denied')).toBe('/login');
+  });
+
+  it('returns a callback path that hides a ? or # before dot segments to the sign-in page', () => {
+    expect(languageReturnPath('/x%3F/../auth/google/callback')).toBe('/login');
+    expect(languageReturnPath('/x%23/../auth/google/callback')).toBe('/login');
+    expect(languageReturnPath('/x%253F/../auth/google/callback')).toBe('/login');
+  });
+
+  it('drops a query name that carries the invitation path', () => {
+    expect(returnPathOf(new URL('http://localhost/login?%2Finvite%2FSECRETTOKEN=1&q=abc'))).toBe('/login?q=abc');
   });
 });

@@ -67,6 +67,13 @@ export function applyProposals(jaPath, proposals) {
   return keys;
 }
 
+// Writes the report first, then changes the Japanese pack. A report that cannot be written leaves the pack as it was
+// (issue #184). Returns the keys that were set.
+export function writeReportThenApply({ jaPath, outPath, report, proposals }) {
+  writeFileSync(outPath, `${JSON.stringify(report, null, 2)}\n`);
+  return applyProposals(jaPath, proposals);
+}
+
 export function buildFixPrompt(glossary, items) {
   const terms = glossary.map((row) => `- ${row.english} => ${row.japanese}`).join('\n');
   const list = JSON.stringify(
@@ -264,8 +271,12 @@ export async function main(argv, env, fetchImpl = fetch) {
     }
   }
 
-  const applied = applyProposals(jaPath, proposals);
-  writeFileSync(outPath, `${JSON.stringify({ model: args.model, generatedAt: jstNow(), changed: log }, null, 2)}\n`);
+  const applied = writeReportThenApply({
+    jaPath,
+    outPath,
+    report: { model: args.model, generatedAt: jstNow(), changed: log },
+    proposals,
+  });
   console.log(`fix: ${applied.length} key(s) updated in ja.json`);
 }
 

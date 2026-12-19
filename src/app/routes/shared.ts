@@ -119,46 +119,74 @@ export function safeNext(value: string | undefined): string | undefined {
 }
 
 // Query parameters that carry a credential are dropped, because a language change would copy them into a form field, a
-// POST body and a redirect. The stop-contact link's token can be on any page. The OAuth callback's code and state are
-// only on /auth/ pages (the callback's error page is rendered with a shell); "state" is also a leads filter elsewhere,
-// which is a search condition and is kept.
+// POST body and a redirect. The stop-contact link's token can be on any page. "state" is also a leads filter, which is a
+// search condition, so it is kept.
 const ANY_PAGE_CREDENTIAL_PARAMS = ['token'] as const;
-const AUTH_PAGE_CREDENTIAL_PARAMS = ['code', 'state'] as const;
 
-// Path prefixes whose path carries a credential. The invitation token is the last segment of /invite/<token>, so the
-// page is never a return destination: a language change returns to the home page instead (issue #182).
-const CREDENTIAL_PATH_PREFIXES = ['/invite/'] as const;
+// The invitation token is in the path (/invite/<token>), and a sign-in next value (/login?next=<encoded path>) can carry
+// the same path (issues #182 and #184). Return targets that name it are refused.
+const INVITATION_PATH = '/invite/';
+// The sign-in callback runs once for a redirect from the provider, so a language change never returns there (issue #184).
+const CALLBACK_PATH = '/auth/';
+// Decoding stops after this many rounds. A value that is still changing after them is refused.
+const MAX_DECODE_ROUNDS = 5;
 
-// Decodes first, so an encoded spelling of the prefix (%69nvite) is refused too. A path that cannot be decoded is refused.
-function pathCarriesCredential(pathname: string): boolean {
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(pathname);
-  } catch {
-    return true;
+// The text of a value after decoding it until it no longer changes. undefined when it cannot be decoded.
+function decodedText(value: string): string | undefined {
+  let current = value;
+  for (let round = 0; round < MAX_DECODE_ROUNDS; round += 1) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(current);
+    } catch {
+      return undefined;
+    }
+    if (decoded === current) return current;
+    current = decoded;
   }
-  return CREDENTIAL_PATH_PREFIXES.some((prefix) => decoded.startsWith(prefix));
+  return undefined;
+}
+
+// The invitation path anywhere in the value, as written or decoded: a path, a next value after a redirect, a
+// double-encoded path, or a path with dot segments. A value that cannot be decoded is refused as well.
+function mentionsInvitation(value: string): boolean {
+  if (value.includes(INVITATION_PATH)) return true;
+  const decoded = decodedText(value);
+  return decoded === undefined || decoded.includes(INVITATION_PATH);
+}
+
+// Whether the decoded value contains the sign-in callback path anywhere. A value that cannot be decoded counts. The
+// value is not cut at ? or #: a browser resolves dot segments in the encoded text, so an encoded ? or # before
+// /../auth/google/callback leaves the callback path in the redirect target (issue #184 review).
+function isCallbackPath(value: string): boolean {
+  const decoded = decodedText(value);
+  if (decoded === undefined) return true;
+  return decoded.includes(CALLBACK_PATH);
 }
 
 // The path and query string of a page, for a language change to return to. The query is kept, so a search comes back
-// with the same results, except the credential parameters. The path stays percent-encoded: c.req.path is decoded, and a
-// decoded non-ASCII path cannot be a Location header. URLSearchParams output is ASCII.
+// with the same results, except the credential parameters and any name or value that names the invitation page. A
+// sign-in callback returns to the sign-in page. The path stays percent-encoded: c.req.path is decoded, and a decoded
+// non-ASCII path cannot be a Location header. URLSearchParams output is ASCII.
 export function returnPathOf(url: URL): string {
-  if (pathCarriesCredential(url.pathname)) return '/';
+  if (isCallbackPath(url.pathname)) return '/login';
+  if (mentionsInvitation(url.pathname)) return '/';
   const params = new URLSearchParams(url.search);
   for (const name of ANY_PAGE_CREDENTIAL_PARAMS) params.delete(name);
-  if (url.pathname.startsWith('/auth/')) {
-    for (const name of AUTH_PAGE_CREDENTIAL_PARAMS) params.delete(name);
+  for (const [name, value] of Array.from(params.entries())) {
+    if (mentionsInvitation(name) || mentionsInvitation(value)) params.delete(name);
   }
   const query = params.toString();
   return query === '' ? url.pathname : `${url.pathname}?${query}`;
 }
 
-// Where a language change posted with `next` returns to: a same-site path, or the home page (issue #182 for the paths
-// that carry a credential). The login flow keeps `next` through safeNext, which is not changed by this rule.
+// Where a language change posted with `next` returns to. The login flow keeps `next` through safeNext, which this rule
+// does not change.
 export function languageReturnPath(value: string | undefined): string {
   const next = safeNext(value) ?? '/';
-  return pathCarriesCredential(next.split(/[?#]/, 1)[0] ?? '/') ? '/' : next;
+  if (mentionsInvitation(next)) return '/';
+  if (isCallbackPath(next)) return '/login';
+  return next;
 }
 
 export function callbackUrl(requestUrl: string): string {

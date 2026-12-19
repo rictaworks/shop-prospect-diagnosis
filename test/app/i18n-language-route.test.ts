@@ -63,6 +63,17 @@ describe('POST /language', () => {
     expect(response.headers.get('location')).toBe('/');
   });
 
+  it('never returns a language change to an invitation page reached through the sign-in next value (issue #184)', async () => {
+    const response = await post({ lang: 'ja', next: '/login?next=%2Finvite%2FSECRETTOKEN' });
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/');
+  });
+
+  it('returns a language change from a sign-in callback to the sign-in page (issue #184)', async () => {
+    const response = await post({ lang: 'ja', next: '/auth/google/callback?error=access_denied' });
+    expect(response.headers.get('location')).toBe('/login');
+  });
+
   it('returns to the home page when next is missing', async () => {
     const response = await post({ lang: 'ja' });
     expect(response.headers.get('location')).toBe('/');
@@ -130,6 +141,11 @@ describe('shellOf: where a language change returns to', () => {
   it('keeps the encoded path and the search query of a GET page (issue #177)', () => {
     const shell = shellOf(contextFor('GET', 'http://localhost/workspaces/%E3%81%82/leads?status=new'), null);
     expect(shell.currentPath).toBe('/workspaces/%E3%81%82/leads?status=new');
+  });
+
+  it('does not return a language change to the invitation page reached through the login next value (issue #184)', () => {
+    const shell = shellOf(contextFor('GET', 'http://localhost/login?next=%2Finvite%2FSECRETTOKEN'), null);
+    expect(shell.currentPath).toBe('/login');
   });
 
   it('does not return a language change to an invitation page (issue #182)', () => {
