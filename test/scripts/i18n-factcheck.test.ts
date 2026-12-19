@@ -72,6 +72,12 @@ interface Fix {
   placeholdersOf(text: string): string[];
   validateProposal(en: string, proposed: unknown): string[];
   applyProposals(jaPath: string, proposals: Record<string, string>): string[];
+  writeReportThenApply(input: {
+    jaPath: string;
+    outPath: string;
+    report: unknown;
+    proposals: Record<string, string>;
+  }): string[];
 }
 
 const load = async <T>(file: string): Promise<T> =>
@@ -436,5 +442,42 @@ describe('i18n fix script', () => {
     expect(Object.keys(JSON.parse(written))).toEqual(['a', 'b', 'c']);
     expect(JSON.parse(written)).toEqual({ a: '一（改）', b: '二', c: '三（改）' });
     expect(readdirSync(dir)).toEqual(['ja.json']);
+  });
+});
+
+// Issue #184: the report is written before the Japanese pack changes, so a failed report write leaves the pack as it was.
+describe('i18n fix script: the report is written before the pack (issue #184)', () => {
+  it('leaves the Japanese pack unchanged when the report cannot be written', async () => {
+    const Fix = await fix();
+    const dir = mkdtempSync(join(tmpdir(), 'ja-pack-'));
+    const jaPath = join(dir, 'ja.json');
+    const original = '{\n  "a": "before"\n}\n';
+    writeFileSync(jaPath, original);
+    expect(() =>
+      Fix.writeReportThenApply({
+        jaPath,
+        outPath: join(dir, 'missing', 'report.json'),
+        report: { changed: [] },
+        proposals: { a: 'after' },
+      }),
+    ).toThrow(/ENOENT/);
+    expect(readFileSync(jaPath, 'utf8')).toBe(original);
+  });
+
+  it('writes the report, then changes the pack', async () => {
+    const Fix = await fix();
+    const dir = mkdtempSync(join(tmpdir(), 'ja-pack-'));
+    const jaPath = join(dir, 'ja.json');
+    const outPath = join(dir, 'report.json');
+    writeFileSync(jaPath, '{\n  "a": "before"\n}\n');
+    const keys = Fix.writeReportThenApply({
+      jaPath,
+      outPath,
+      report: { changed: [{ key: 'a' }] },
+      proposals: { a: 'after' },
+    });
+    expect(keys).toEqual(['a']);
+    expect(JSON.parse(readFileSync(outPath, 'utf8'))).toEqual({ changed: [{ key: 'a' }] });
+    expect(JSON.parse(readFileSync(jaPath, 'utf8'))).toEqual({ a: 'after' });
   });
 });
