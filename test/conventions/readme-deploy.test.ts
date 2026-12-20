@@ -312,7 +312,18 @@ describe('README operator values (issue #162)', () => {
   it('the example operator file lists every key with an empty value, and the production section names each key', () => {
     const example = JSON.parse(read('scripts/operator.example.json')) as Record<string, string>;
     expect(Object.keys(example).sort()).toEqual(
-      ['adminWorkerName', 'appWorkerName', 'd1DatabaseId', 'siteRouteHost', 'siteWorkerName', 'siteZoneName'].sort(),
+      [
+        'adminWorkerName',
+        'appWorkerName',
+        'd1DatabaseId',
+        'siteRouteHost',
+        'siteWorkerName',
+        'siteZoneName',
+        'siteOperatorName',
+        'siteContactEmail',
+        'siteOperatorUrl',
+        'siteSourceUrl',
+      ].sort(),
     );
     for (const [key, value] of Object.entries(example)) {
       expect(value, key).toBe('');

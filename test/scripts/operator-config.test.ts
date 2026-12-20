@@ -19,6 +19,10 @@ const FIXTURE = {
   d1DatabaseId: '11111111-2222-4333-8444-555555555555',
   siteRouteHost: 'www.example.com',
   siteZoneName: 'example.com',
+  siteOperatorName: 'Acme Prospecting',
+  siteContactEmail: 'help@acme.example.org',
+  siteOperatorUrl: 'https://acme.example.org',
+  siteSourceUrl: 'https://github.com/acme/shop-prospect',
 } as const;
 
 const OTHER_DATABASE_ID = '99999999-8888-4777-8666-555555555555';
@@ -26,7 +30,15 @@ const OTHER_DATABASE_ID = '99999999-8888-4777-8666-555555555555';
 const TARGET_KEYS: Readonly<Record<string, readonly string[]>> = {
   app: ['appWorkerName', 'd1DatabaseId'],
   admin: ['adminWorkerName', 'd1DatabaseId', 'appWorkerName'],
-  site: ['siteWorkerName', 'siteRouteHost', 'siteZoneName'],
+  site: [
+    'siteWorkerName',
+    'siteRouteHost',
+    'siteZoneName',
+    'siteOperatorName',
+    'siteContactEmail',
+    'siteOperatorUrl',
+    'siteSourceUrl',
+  ],
 };
 
 const OUTPUT: Readonly<Record<string, string>> = {
@@ -286,12 +298,16 @@ describe('scripts/operator-config.mjs (issue #162)', () => {
   });
 
   // O12: an operator who deploys only the static site needs only the site values.
-  it('site alone needs only the three site values and writes only wrangler.site.deploy.toml', () => {
+  it('site alone needs its three site values and the four identity values (issue #192), and writes only wrangler.site.deploy.toml', () => {
     const dir = workDir();
     writeOperator(dir, {
       siteWorkerName: FIXTURE.siteWorkerName,
       siteRouteHost: FIXTURE.siteRouteHost,
       siteZoneName: FIXTURE.siteZoneName,
+      siteOperatorName: FIXTURE.siteOperatorName,
+      siteContactEmail: FIXTURE.siteContactEmail,
+      siteOperatorUrl: FIXTURE.siteOperatorUrl,
+      siteSourceUrl: FIXTURE.siteSourceUrl,
     });
     const result = run(dir, ['site']);
     expect(result.status, result.stderr).toBe(0);
@@ -346,5 +362,52 @@ describe('scripts/operator-config.mjs (issue #162)', () => {
     expect(printed).not.toContain(FIXTURE.d1DatabaseId);
     expect(printed).not.toContain(FIXTURE.siteRouteHost);
     expect(printed).not.toContain(FIXTURE.siteZoneName);
+  });
+});
+
+// Issue #192: the four site identity values belong to the site target only, and use the same rules as the site build.
+describe('scripts/operator-config.mjs site identity keys (issue #192)', () => {
+  const IDENTITY_KEYS = ['siteOperatorName', 'siteContactEmail', 'siteOperatorUrl', 'siteSourceUrl'] as const;
+
+  it('site refuses a missing identity value and names the key, and writes nothing', () => {
+    const dir = workDir();
+    writeOperator(dir, fixtureWith({ siteContactEmail: undefined }));
+    const result = run(dir, ['site']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('OPERATOR_VALUE_MISSING');
+    expect(result.stderr).toContain('siteContactEmail');
+    expect(existsSync(join(dir, OUTPUT.site ?? ''))).toBe(false);
+  });
+
+  it('site refuses an invalid identity value and names the key', () => {
+    const dir = workDir();
+    writeOperator(dir, fixtureWith({ siteContactEmail: 'not-an-address' }));
+    const result = run(dir, ['site']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('OPERATOR_VALUE_INVALID');
+    expect(result.stderr).toContain('siteContactEmail');
+  });
+
+  it('site refuses a source URL that is not https', () => {
+    const dir = workDir();
+    writeOperator(dir, fixtureWith({ siteSourceUrl: 'http://github.com/acme/shop-prospect' }));
+    const result = run(dir, ['site']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('siteSourceUrl');
+  });
+
+  it('app and admin do not need the identity keys', () => {
+    const dir = workDir();
+    writeOperator(dir, fixtureWith(Object.fromEntries(IDENTITY_KEYS.map((key) => [key, undefined]))));
+    expect(run(dir, ['app']).status).toBe(0);
+    expect(run(dir, ['admin']).status).toBe(0);
+  });
+
+  it('the example file lists the identity keys with empty values', () => {
+    const example = JSON.parse(readFileSync(resolve(ROOT, 'scripts/operator.example.json'), 'utf8')) as Record<
+      string,
+      string
+    >;
+    for (const key of IDENTITY_KEYS) expect(example[key], key).toBe('');
   });
 });

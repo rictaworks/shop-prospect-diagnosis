@@ -4,5 +4,9 @@
   "siteWorkerName": "",
   "d1DatabaseId": "",
   "siteRouteHost": "",
-  "siteZoneName": ""
+  "siteZoneName": "",
+  "siteOperatorName": "",
+  "siteContactEmail": "",
+  "siteOperatorUrl": "",
+  "siteSourceUrl": ""
 }

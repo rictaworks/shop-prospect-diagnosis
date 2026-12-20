@@ -1,3 +1,4 @@
+import { identity } from './site-identity';
 import { expect, test } from '@playwright/test';
 import { TOP_PAGE_H1 } from './support';
 
@@ -47,10 +48,10 @@ for (const entry of PAGES) {
     await expect(nav.getByRole('link')).toHaveCount(entry.links);
     if (entry.current === null) await expect(nav.locator('[aria-current]')).toHaveCount(0);
     else await expect(nav.getByRole('link', { name: entry.current })).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByRole('contentinfo').getByRole('link', { name: 'info@rictaworks.jp' })).toBeVisible();
+    await expect(page.getByRole('contentinfo').getByRole('link', { name: identity.contactEmail })).toBeVisible();
     await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Source code (MIT)' })).toHaveAttribute(
       'href',
-      'https://github.com/rictaworks/shop-prospect-diagnosis',
+      identity.sourceUrl,
     );
     await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', /.+/);
     expect(EMOJI.test(await page.locator('body').innerText())).toBe(false);
@@ -76,7 +77,10 @@ test('the base path without the trailing slash redirects with the security heade
 test('every navigation link opens its page', async ({ page }) => {
   for (const entry of PAGES.filter((item) => item.current !== null)) {
     await page.goto(BASE);
-    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: entry.current as string }).click();
+    await page
+      .getByRole('navigation', { name: 'Main navigation' })
+      .getByRole('link', { name: entry.current as string })
+      .click();
     await expect(page).toHaveURL(`${SITE}${entry.path}`);
     await expect(page.getByRole('heading', { level: 1, name: entry.title })).toBeVisible();
   }
@@ -139,13 +143,23 @@ test('robots.txt under the base allows the product page', async ({ request }) =>
 
 // Fails today: the legal pages still exist and the root is served by this Worker.
 test('the removed legal pages and paths outside the base return 404', async ({ request }) => {
-  for (const path of [`${BASE}terms/`, `${BASE}privacy/`, `${BASE}operator/`, '/', '/manual/', '/assets/site.css', '/terms/']) {
+  for (const path of [
+    `${BASE}terms/`,
+    `${BASE}privacy/`,
+    `${BASE}operator/`,
+    '/',
+    '/manual/',
+    '/assets/site.css',
+    '/terms/',
+  ]) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(404);
   }
 });
 
-test('an unknown path under the base returns the 404 page with status 404, the navigation and the headers', async ({ page }) => {
+test('an unknown path under the base returns the 404 page with status 404, the navigation and the headers', async ({
+  page,
+}) => {
   const problems = watchConsole(page);
   const response = await page.goto(`${BASE}no-such-page`);
   expect(response?.status()).toBe(404);
@@ -161,7 +175,10 @@ test('an unknown path under the base returns the 404 page with status 404, the n
 });
 
 // The product page (issue #127) shows the four app screenshots; the old hero image is gone.
-test('the headers file is not served and the stylesheet and the four screenshots under the base load', async ({ page, request }) => {
+test('the headers file is not served and the stylesheet and the four screenshots under the base load', async ({
+  page,
+  request,
+}) => {
   expect((await request.get('/_headers')).status()).toBe(404);
   expect((await request.get(`${BASE}_headers`)).status()).toBe(404);
   const css = await request.get(`${BASE}assets/site.css`);

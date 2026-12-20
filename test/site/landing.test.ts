@@ -1,15 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SITE_DIR, read } from './files';
+import { SITE_DIR, SITE_IDENTITY, read, readSite } from './files';
 
 // Product page (issue #127): site/index.html is the product page of the OSS app, built from
 // app-ui/LandingPage.dc.html. These tests read site/index.html and site/assets/site.css as they are on disk.
 const BASE = '/shop-prospect-diagnosis/';
-const INDEX = read('site/index.html');
+const INDEX = readSite('site/index.html');
 const CSS = read('site/assets/site.css');
 const TOP_PAGE_H1 = 'Diagnose local stores and draft contact messages';
-const REPO = 'https://github.com/rictaworks/shop-prospect-diagnosis';
+const REPO = SITE_IDENTITY.sourceUrl;
 
 const SECTION_IDS = [
   'hero-title',
@@ -129,9 +129,9 @@ describe('product page structure (site/index.html)', () => {
       expect(tag).toContain('decoding="async"');
     });
     expect(countMatches(screens, /<figure class="lp-shot">/g)).toBe(SCREENS.length);
-    expect(countMatches(screens, /<figcaption>\s*<strong>[^<]+<\/strong>\s*<span>[^<]+<\/span>\s*<\/figcaption>/g)).toBe(
-      SCREENS.length,
-    );
+    expect(
+      countMatches(screens, /<figcaption>\s*<strong>[^<]+<\/strong>\s*<span>[^<]+<\/span>\s*<\/figcaption>/g),
+    ).toBe(SCREENS.length);
   });
 
   it('gives each screenshot a unique alt text of 1 to 125 characters that is not a placeholder or the caption', () => {
@@ -193,17 +193,17 @@ describe('product page structure (site/index.html)', () => {
     expect(visibleText(legal)).toContain('The software is available under the MIT License.');
     const disclaimer = /<h3>[^<]*Disclaimer[^<]*<\/h3>\s*<p>([\s\S]*?)<\/p>/.exec(legal)?.[1] ?? '';
     expect(visibleText(disclaimer).length).toBeGreaterThan(0);
-    expect(legal).toContain('<dd>Ricta Works</dd>');
-    expect(legal).toContain('href="mailto:info@rictaworks.jp"');
-    expect(legal).toContain('href="https://rictaworks.jp"');
+    expect(legal).toContain(`<dd>${SITE_IDENTITY.operatorName}</dd>`);
+    expect(legal).toContain(`href="mailto:${SITE_IDENTITY.contactEmail}"`);
+    expect(legal).toContain(`href="${SITE_IDENTITY.operatorUrl}"`);
   });
 
-  it('keeps the legal labels to exactly the three contact labels, with Ricta Works as the only name', () => {
+  it('keeps the legal labels to exactly the three contact labels, with the operator name as the only name', () => {
     const legal = sectionById(INDEX, 'legal-title');
     const terms = [...legal.matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1] as string);
     expect(terms).toHaveLength(3);
     const values = [...legal.matchAll(/<dd>([\s\S]*?)<\/dd>/g)].map((m) => visibleText(m[1] as string));
-    expect(values[0]).toBe('Ricta Works');
+    expect(values[0]).toBe(SITE_IDENTITY.operatorName);
   });
 
   it('has no personal data: no phone number, postal address words, or representative label', () => {
@@ -211,7 +211,9 @@ describe('product page structure (site/index.html)', () => {
     const text = visibleText(`${sectionById(INDEX, 'legal-title')} ${footer}`);
     expect(text).not.toMatch(/\+?\d[\d\s().-]{8,}\d/);
     expect(text).not.toMatch(/\b(Prefecture|Chome|Street|St\.|Ave|ZIP)\b|〒/i);
-    const labels = [...`${sectionById(INDEX, 'legal-title')} ${footer}`.matchAll(/<(?:dt|h3)>([^<]+)<\/(?:dt|h3)>/g)].map((m) => m[1] as string);
+    const labels = [
+      ...`${sectionById(INDEX, 'legal-title')} ${footer}`.matchAll(/<(?:dt|h3)>([^<]+)<\/(?:dt|h3)>/g),
+    ].map((m) => m[1] as string);
     for (const label of labels) expect(label).not.toMatch(/\b(Representative|CEO|Founder)\b/i);
   });
 
@@ -229,11 +231,11 @@ describe('product page structure (site/index.html)', () => {
     const footer = /<footer class="footer">([\s\S]*?)<\/footer>/.exec(INDEX)?.[1] ?? '';
     const firstParagraph = /<p>([\s\S]*?)<\/p>/.exec(footer)?.[1] ?? '';
     expect(firstParagraph).toContain('Questions:');
-    expect(firstParagraph).toContain('href="mailto:info@rictaworks.jp"');
+    expect(firstParagraph).toContain(`href="mailto:${SITE_IDENTITY.contactEmail}"`);
     expect(footer).toContain('<span>Prospect Diagnosis</span>');
     const nav = /<nav class="lp-footer-nav" aria-label="Footer navigation">([\s\S]*?)<\/nav>/.exec(footer)?.[1] ?? '';
     const hrefs = [...nav.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]);
-    expect(hrefs).toEqual([`${BASE}manual/`, `${BASE}ai/`, '#legal', 'https://rictaworks.jp']);
+    expect(hrefs).toEqual([`${BASE}manual/`, `${BASE}ai/`, '#legal', SITE_IDENTITY.operatorUrl]);
   });
 
   it('has no leftover copy slot, no inline svg, style or script, and only Font Awesome icons hidden from AT', () => {

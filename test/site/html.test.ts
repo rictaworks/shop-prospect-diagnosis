@@ -4,11 +4,11 @@ import { FileSystemConfigLoader, HtmlValidate } from 'html-validate/node';
 import { describe, expect, it } from 'vitest';
 import en from '../../src/app/i18n/en.json';
 import settings from '../../config/settings.json';
-import { KEY_URLS, ROOT, SITE_DIR, read, relativeToRoot, siteHtmlFiles } from './files';
+import { KEY_URLS, ROOT, SITE_DIR, SITE_IDENTITY, readSite, relativeToRoot, siteHtmlFiles } from './files';
 
 const EMOJI = /\p{Extended_Pictographic}/u;
 const FILES = siteHtmlFiles();
-const GITHUB = 'https://github.com/rictaworks/shop-prospect-diagnosis';
+const GITHUB = SITE_IDENTITY.sourceUrl;
 const MANUAL_PAGES = [
   'site/manual/index.html',
   'site/manual/getting-started/index.html',
@@ -42,7 +42,7 @@ function providerTermsHosts(): string[] {
 }
 
 function layoutConstant(name: string): string {
-  const match = new RegExp(`const ${name} =\\s*'([^']+)'`).exec(read('src/app/views/layout.tsx'));
+  const match = new RegExp(`const ${name} =\\s*'([^']+)'`).exec(readSite('src/app/views/layout.tsx'));
   if (match?.[1] === undefined) throw new Error(`constant ${name} not found in layout.tsx`);
   return match[1];
 }
@@ -63,13 +63,15 @@ describe('static site HTML (QC01)', () => {
   it.each(FILES.map((file) => [relativeToRoot(file), file]))('%s passes html-validate', async (_name, file) => {
     const validator = new HtmlValidate(new FileSystemConfigLoader());
     const report = await validator.validateFile(file as string);
-    const messages = report.results.flatMap((r) => r.messages.map((m) => `${m.line}:${m.column} ${m.ruleId} ${m.message}`));
+    const messages = report.results.flatMap((r) =>
+      r.messages.map((m) => `${m.line}:${m.column} ${m.ruleId} ${m.message}`),
+    );
     expect(messages).toEqual([]);
     expect(report.valid).toBe(true);
   });
 
   describe.each(FILES.map((file) => [relativeToRoot(file), file]))('%s content rules', (_name, file) => {
-    const html = readFileSync(file as string, 'utf8');
+    const html = readSite(file as string);
 
     it('is English, UTF-8, titled and described', () => {
       expect(html).toContain('<html lang="en">');
@@ -91,7 +93,7 @@ describe('static site HTML (QC01)', () => {
       expect(EMOJI.test(html)).toBe(false);
       expect(html).not.toContain('http://');
       const emails = html.match(/[\w.+-]+@[\w-]+\.[\w.]+/g) ?? [];
-      for (const email of emails) expect(email).toBe('info@rictaworks.jp');
+      for (const email of emails) expect(email).toBe(SITE_IDENTITY.contactEmail);
     });
 
     it('loads Font Awesome with the same URL and integrity as the app layout', () => {
@@ -103,8 +105,10 @@ describe('static site HTML (QC01)', () => {
     it('has the shared footer strings from en.json and the source link', () => {
       const footer = /<footer class="footer">([\s\S]*?)<\/footer>/.exec(html)?.[1] ?? '';
       const first = /<p>([\s\S]*?)<\/p>/.exec(footer)?.[1] ?? '';
-      expect(first.replace(/<[^>]+>/g, '').trim()).toBe(`${en['optOut.footer.questions']} ${en['optOut.footer.email']}`);
-      expect(html).toContain(`href="mailto:${en['optOut.footer.email']}"`);
+      expect(first.replace(/<[^>]+>/g, '').trim()).toBe(
+        `${en['optOut.footer.questions']} ${SITE_IDENTITY.contactEmail}`,
+      );
+      expect(html).toContain(`href="mailto:${SITE_IDENTITY.contactEmail}"`);
       expect(footer).toContain(`href="${GITHUB}"`);
     });
 
@@ -122,7 +126,14 @@ describe('static site HTML (QC01)', () => {
     });
 
     it('links only to the project, the provider terms and its own pages', () => {
-      const allowed = new Set(['github.com', 'rictaworks.jp', 'fonts.googleapis.com', 'fonts.gstatic.com', 'cdnjs.cloudflare.com', ...providerTermsHosts()]);
+      const allowed = new Set([
+        'github.com',
+        new URL(SITE_IDENTITY.operatorUrl).hostname,
+        'fonts.googleapis.com',
+        'fonts.gstatic.com',
+        'cdnjs.cloudflare.com',
+        ...providerTermsHosts(),
+      ]);
       for (const match of html.matchAll(/(?:href|src)="(https:\/\/[^"]+)"/g)) {
         expect(allowed.has(new URL(match[1] as string).host)).toBe(true);
       }
@@ -136,7 +147,7 @@ describe('static site HTML (QC01)', () => {
   });
 
   describe.each(PAGES)('%s page rules', (name) => {
-    const html = read(name);
+    const html = readSite(name);
 
     it('has a unique-looking title, description and the OGP set (QC02)', () => {
       const title = textOf(html, /<title>([^<]*)<\/title>/);
@@ -178,7 +189,7 @@ describe('static site HTML (QC01)', () => {
   const EXTERNAL_NAV_RE = /<a class="site-nav-external"[\s\S]*?<\/a>/;
   it('uses the same internal navigation links on every page: Manual and AI Use, all under the base', () => {
     const blocks = FILES.map((file) =>
-      (NAV_RE.exec(readFileSync(file, 'utf8'))?.[0] ?? '')
+      (NAV_RE.exec(readSite(file))?.[0] ?? '')
         .replace(EXTERNAL_NAV_RE, '')
         .replace(' aria-current="page"', '')
         .replace(' aria-current="true"', ''),
@@ -196,19 +207,20 @@ describe('static site HTML (QC01)', () => {
   });
 
   it('the product page adds only the GitHub link after the shared links, and it is external with rel', () => {
-    const nav = NAV_RE.exec(read('site/index.html'))?.[0] ?? '';
+    const nav = NAV_RE.exec(readSite('site/index.html'))?.[0] ?? '';
     const hrefs = [...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
     expect(hrefs).toEqual([`${BASE}manual/`, `${BASE}ai/`, GITHUB]);
-    expect(nav).toMatch(/<a class="site-nav-external" href="https:\/\/github\.com\/rictaworks\/shop-prospect-diagnosis" rel="noopener noreferrer">/);
+    expect(nav).toContain(`<a class="site-nav-external" href="${GITHUB}" rel="noopener noreferrer">`);
   });
 
   it('every internal href and src resolves to a file in site/, and every in-page #fragment has its id', () => {
     for (const file of FILES) {
-      const html = readFileSync(file, 'utf8');
+      const html = readSite(file);
       const name = relativeToRoot(file);
       for (const match of html.matchAll(/(?:href|src)="(\/shop-prospect-diagnosis\/[^"#?]*)/g)) {
         const path = (match[1] as string).slice(BASE.length);
-        const target = path === '' || path.endsWith('/') ? resolve(SITE_DIR, path, 'index.html') : resolve(SITE_DIR, path);
+        const target =
+          path === '' || path.endsWith('/') ? resolve(SITE_DIR, path, 'index.html') : resolve(SITE_DIR, path);
         expect(existsSync(target), `${name}: ${match[1]}`).toBe(true);
       }
       for (const match of html.matchAll(/href="#([^"]+)"/g)) {
@@ -218,8 +230,8 @@ describe('static site HTML (QC01)', () => {
   });
 
   it('titles and descriptions are unique across the indexable pages', () => {
-    const titles = PAGES.map((name) => textOf(read(name), /<title>([^<]*)<\/title>/));
-    const descriptions = PAGES.map((name) => /<meta name="description" content="([^"]+)">/.exec(read(name))?.[1]);
+    const titles = PAGES.map((name) => textOf(readSite(name), /<title>([^<]*)<\/title>/));
+    const descriptions = PAGES.map((name) => /<meta name="description" content="([^"]+)">/.exec(readSite(name))?.[1]);
     expect(new Set(titles).size).toBe(PAGES.length);
     expect(new Set(descriptions).size).toBe(PAGES.length);
   });
@@ -227,7 +239,7 @@ describe('static site HTML (QC01)', () => {
   // Fails today: the top page still has two sign-in links to /app-sign-in.
   it('has no page that links to the app sign-in or to the removed legal pages', () => {
     for (const file of FILES) {
-      const html = readFileSync(file, 'utf8');
+      const html = readSite(file);
       expect(html, relativeToRoot(file)).not.toContain('/app-sign-in');
       expect(html, relativeToRoot(file)).not.toMatch(/href="[^"]*\/login"/);
       expect(html, relativeToRoot(file)).not.toMatch(/href="[^"]*\/(terms|privacy|operator)\//);
@@ -238,13 +250,13 @@ describe('static site HTML (QC01)', () => {
   // Fails today: every root-relative href or src points outside the base path.
   it('no page links or loads a root-relative path outside the base', () => {
     for (const file of FILES) {
-      const html = readFileSync(file, 'utf8');
+      const html = readSite(file);
       expect(html, relativeToRoot(file)).not.toMatch(/(?:href|src)="\/(?!shop-prospect-diagnosis\/)/);
     }
   });
 
   it('robots.txt allows the product page and names no sitemap or site-wide disallow', () => {
-    const robots = read('site/robots.txt');
+    const robots = readSite('site/robots.txt');
     expect(robots).toContain('User-agent: *');
     expect(robots).toContain(`Allow: ${BASE}`);
     expect(robots).not.toMatch(/^Disallow:\s*\/\s*$/m);
@@ -253,7 +265,7 @@ describe('static site HTML (QC01)', () => {
 
   // Fails today: the back link points at /.
   it('404.html reuses the app not-found texts, is not indexed and links back to the base', () => {
-    const html = read('site/404.html');
+    const html = readSite('site/404.html');
     expect(textOf(html, /<h1>([\s\S]*?)<\/h1>/)).toBe(en['error.notFound.title']);
     expect(textOf(html, /<div class="card">[\s\S]*?<p>([\s\S]*?)<\/p>/)).toBe(en['error.notFound.body']);
     expect(html).toContain('<meta name="robots" content="noindex">');
@@ -273,7 +285,7 @@ describe('static site HTML (QC01)', () => {
 });
 
 describe('public copy review fixes (issue 112)', () => {
-  const ai = (): string => read('site/ai/index.html');
+  const ai = (): string => readSite('site/ai/index.html');
 
   it('ai says Gemini also receives the weekly totals', () => {
     expect(ai()).toMatch(/Gemini also receives the weekly totals/);

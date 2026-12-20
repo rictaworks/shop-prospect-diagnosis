@@ -7,6 +7,28 @@ export const SITE_DIR = resolve(ROOT, 'site');
 
 export const read = (relative: string): string => readFileSync(resolve(ROOT, relative), 'utf8');
 
+/**
+ * The operator identity of a development build (config/site-identity.dev.json, issue #192). The site sources hold
+ * {{SITE_*}} placeholders, so a test that checks the displayed text reads the page through readSite and this identity.
+ */
+export const SITE_IDENTITY = JSON.parse(read('config/site-identity.dev.json')) as {
+  operatorName: string;
+  contactEmail: string;
+  operatorUrl: string;
+  sourceUrl: string;
+};
+
+const PLACEHOLDER_VALUES: Readonly<Record<string, string>> = {
+  '{{SITE_OPERATOR_NAME}}': SITE_IDENTITY.operatorName,
+  '{{SITE_CONTACT_EMAIL}}': SITE_IDENTITY.contactEmail,
+  '{{SITE_OPERATOR_URL}}': SITE_IDENTITY.operatorUrl,
+  '{{SITE_SOURCE_URL}}': SITE_IDENTITY.sourceUrl,
+};
+
+/** A site source file with the development identity in place of its placeholders, as the development build serves it. */
+export const readSite = (relative: string): string =>
+  read(relative).replace(/\{\{SITE_[A-Z_]+\}\}/g, (token) => PLACEHOLDER_VALUES[token] ?? token);
+
 export function siteHtmlFiles(): string[] {
   return listFiles(SITE_DIR, ['.html']).sort();
 }

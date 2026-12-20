@@ -101,7 +101,7 @@ export default defineConfig({
     {
       // The static site Worker has no D1 and no variables, so it needs no setup. A stale .wrangler/e2e/site-public
       // stops the build with SITE_OUT_STALE: move that folder to DELETE/ and rerun.
-      command: `mkdir -p ${E2E_DIR} && node scripts/build-site.mjs --out ${E2E_DIR}/site-public && npx wrangler dev -c wrangler.site.toml --assets ${E2E_DIR}/site-public --port 18790 --inspector-port 9334 2>&1 | tee ${E2E_DIR}/site.log`,
+      command: `mkdir -p ${E2E_DIR} && node scripts/build-site.mjs --out ${E2E_DIR}/site-public --identity development && npx wrangler dev -c wrangler.site.toml --assets ${E2E_DIR}/site-public --port 18790 --inspector-port 9334 2>&1 | tee ${E2E_DIR}/site.log`,
       url: 'http://localhost:18790/shop-prospect-diagnosis/',
       reuseExistingServer: true,
       timeout: 180_000,

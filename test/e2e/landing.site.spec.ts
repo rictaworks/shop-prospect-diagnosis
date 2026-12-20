@@ -1,3 +1,4 @@
+import { identity } from './site-identity';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
@@ -104,9 +105,7 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
 }
 
 function sharedChecks(viewportName: string, fileName: string): void {
-  test(`${viewportName}: the page renders with 8 labelled sections, one h1 and no console errors`, async ({
-    page,
-  }) => {
+  test(`${viewportName}: the page renders with 8 labelled sections, one h1 and no console errors`, async ({ page }) => {
     const { problems, failedResponses } = await openProductPage(page);
     await expect(page.locator('h1')).toHaveCount(1);
     await expect(page.locator('h1')).toHaveText(TOP_PAGE_H1);
@@ -152,7 +151,9 @@ function sharedChecks(viewportName: string, fileName: string): void {
     await expect(page.locator('a[href*="login"]')).toHaveCount(0);
   });
 
-  test(`${viewportName}: every visible link in the header, main and footer is at least 44 px tall`, async ({ page }) => {
+  test(`${viewportName}: every visible link in the header, main and footer is at least 44 px tall`, async ({
+    page,
+  }) => {
     await openProductPage(page);
     for (const link of await page.locator('header a, main a, footer a').all()) {
       if (!(await link.isVisible())) continue;
@@ -172,7 +173,7 @@ function sharedChecks(viewportName: string, fileName: string): void {
   test(`${viewportName}: the hero button links to the GitHub repository`, async ({ page }) => {
     await openProductPage(page);
     const button = page.locator('section#top a.button-lg');
-    await expect(button).toHaveAttribute('href', 'https://github.com/rictaworks/shop-prospect-diagnosis');
+    await expect(button).toHaveAttribute('href', identity.sourceUrl);
     await expect(button).toContainText('View source on GitHub');
   });
 
@@ -187,11 +188,11 @@ function sharedChecks(viewportName: string, fileName: string): void {
   }) => {
     await openProductPage(page);
     const legal = page.locator('section#legal');
-    await expect(legal).toContainText('Ricta Works');
-    await expect(legal).toContainText('info@rictaworks.jp');
-    await expect(legal).toContainText('https://rictaworks.jp');
+    await expect(legal).toContainText(identity.operatorName);
+    await expect(legal).toContainText(identity.contactEmail);
+    await expect(legal).toContainText(identity.operatorUrl);
     await expect(legal).toContainText('MIT License');
-    await expect(legal.locator('a[href="https://github.com/rictaworks/shop-prospect-diagnosis/blob/main/LICENSE"]')).toHaveCount(1);
+    await expect(legal.locator(`a[href="${identity.sourceUrl}/blob/main/LICENSE"]`)).toHaveCount(1);
   });
 
   test(`${viewportName}: a full-page screenshot is saved for the PR`, async ({ page }) => {

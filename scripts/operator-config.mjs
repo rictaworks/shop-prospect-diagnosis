@@ -7,11 +7,15 @@
 // to any other value).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { IDENTITY_FIELDS, identityValueProblem } from './site-identity.mjs';
 
 const OPERATOR_FILE = 'operator.json';
 const EXAMPLE_FILE = 'scripts/operator.example.json';
 const ADMIN_CONFIG_FILE = 'config/admin.json';
 const SITE_BASE_PATH = 'shop-prospect-diagnosis';
+
+// The site identity keys (issue #192) are validated by scripts/site-identity.mjs, the same rules the site build uses.
+const IDENTITY_KEYS = Object.freeze(IDENTITY_FIELDS.map((entry) => entry.key));
 
 const KNOWN_KEYS = Object.freeze([
   'appWorkerName',
@@ -20,6 +24,7 @@ const KNOWN_KEYS = Object.freeze([
   'd1DatabaseId',
   'siteRouteHost',
   'siteZoneName',
+  ...IDENTITY_KEYS,
 ]);
 
 const TARGETS = Object.freeze({
@@ -36,7 +41,7 @@ const TARGETS = Object.freeze({
   site: Object.freeze({
     template: 'wrangler.site.toml',
     output: 'wrangler.site.deploy.toml',
-    keys: Object.freeze(['siteWorkerName', 'siteRouteHost', 'siteZoneName']),
+    keys: Object.freeze(['siteWorkerName', 'siteRouteHost', 'siteZoneName', ...IDENTITY_KEYS]),
   }),
 });
 
@@ -51,6 +56,9 @@ const FORMAT_RULES = Object.freeze({
   d1DatabaseId: UUID_RE,
   siteRouteHost: HOST_RE,
   siteZoneName: HOST_RE,
+  ...Object.fromEntries(
+    IDENTITY_FIELDS.map((entry) => [entry.key, { test: (value) => identityValueProblem(entry, value) === null }]),
+  ),
 });
 
 class OperatorConfigError extends Error {

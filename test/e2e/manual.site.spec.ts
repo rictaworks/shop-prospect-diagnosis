@@ -1,3 +1,4 @@
+import { identity } from './site-identity';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -28,7 +29,9 @@ function expectSecurityHeaders(headers: Record<string, string>): void {
 }
 
 for (const entry of PAGES) {
-  test(`${entry.path} renders with both navigations, no script, no emoji and the security headers`, async ({ page }) => {
+  test(`${entry.path} renders with both navigations, no script, no emoji and the security headers`, async ({
+    page,
+  }) => {
     const problems: string[] = [];
     page.on('console', (message) => {
       if (message.type() === 'error') problems.push(message.text());
@@ -42,7 +45,10 @@ for (const entry of PAGES) {
     await expect(page.locator('script')).toHaveCount(0);
     const siteNav = page.getByRole('navigation', { name: 'Main navigation' });
     await expect(siteNav.getByRole('link')).toHaveCount(2);
-    await expect(siteNav.getByRole('link', { name: 'Manual' })).toHaveAttribute('aria-current', entry.path === `${BASE}manual/` ? 'page' : 'true');
+    await expect(siteNav.getByRole('link', { name: 'Manual' })).toHaveAttribute(
+      'aria-current',
+      entry.path === `${BASE}manual/` ? 'page' : 'true',
+    );
     const subNav = page.getByRole('navigation', { name: 'Manual navigation' });
     await expect(subNav).toBeVisible();
     await expect(subNav.getByRole('link')).toHaveCount(PAGES.length);
@@ -60,7 +66,10 @@ test('the Manual link opens the overview and every sub-navigation link opens its
   await expect(page).toHaveURL(`${SITE}${BASE}manual/`);
   for (const entry of PAGES) {
     await page.goto(`${BASE}manual/`);
-    await page.getByRole('navigation', { name: 'Manual navigation' }).getByRole('link', { name: entry.link, exact: true }).click();
+    await page
+      .getByRole('navigation', { name: 'Manual navigation' })
+      .getByRole('link', { name: entry.link, exact: true })
+      .click();
     await expect(page).toHaveURL(`${SITE}${entry.path}`);
     await expect(page.getByRole('heading', { level: 1, name: entry.h1 })).toBeVisible();
   }
@@ -78,7 +87,9 @@ test('every app label quoted in the manual equals its en.json value', async ({ p
     await page.goto(entry.path);
     const labels = await page
       .locator('span.ui-label')
-      .evaluateAll((nodes) => nodes.map((node) => ({ key: node.getAttribute('data-i18n') ?? '', text: node.textContent ?? '' })));
+      .evaluateAll((nodes) =>
+        nodes.map((node) => ({ key: node.getAttribute('data-i18n') ?? '', text: node.textContent ?? '' })),
+      );
     for (const label of labels) {
       expect(Object.hasOwn(en, label.key), `${entry.path}: unknown key ${label.key}`).toBe(true);
       expect(label.text, `${entry.path}: ${label.key}`).toBe(en[label.key]);
@@ -90,9 +101,15 @@ test('every app label quoted in the manual equals its en.json value', async ({ p
 
 test('the FAQ mail link and the AI keys pricing links point at the right places', async ({ page }) => {
   await page.goto(`${BASE}manual/faq/`);
-  await expect(page.getByRole('main').getByRole('link', { name: 'info@rictaworks.jp' })).toHaveAttribute('href', 'mailto:info@rictaworks.jp');
+  await expect(page.getByRole('main').getByRole('link', { name: identity.contactEmail })).toHaveAttribute(
+    'href',
+    `mailto:${identity.contactEmail}`,
+  );
   await page.goto(`${BASE}manual/ai-keys/`);
-  await expect(page.getByRole('main').getByRole('link', { name: 'https://ai.google.dev/pricing' })).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(page.getByRole('main').getByRole('link', { name: 'https://ai.google.dev/pricing' })).toHaveAttribute(
+    'rel',
+    'noopener noreferrer',
+  );
 });
 
 test('keyboard: the first Tab on a manual page shows the skip link', async ({ page }) => {
@@ -101,7 +118,9 @@ test('keyboard: the first Tab on a manual page shows the skip link', async ({ pa
   await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
 });
 
-test('the overview has the page title Manual and the AI keys page links to where each key is issued', async ({ page }) => {
+test('the overview has the page title Manual and the AI keys page links to where each key is issued', async ({
+  page,
+}) => {
   await page.goto(`${BASE}manual/`);
   await expect(page).toHaveTitle('Manual - Prospect Diagnosis');
   await page.goto(`${BASE}manual/ai-keys/`);

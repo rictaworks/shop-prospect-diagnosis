@@ -131,7 +131,7 @@ The script starts the app on `http://localhost:18797` as the development Owner, 
 
 ## Production deployment
 
-You run each step below yourself. Nothing in this repository deploys on its own. Each Worker is deployed with the Wrangler CLI, and every value that is not in the configuration files is stored as a Cloudflare secret. The values that are not secret but belong to your deployment (Worker names, the D1 database ID and the static site route) go in `operator.json`, a git-ignored file that you create in step 2, so you never edit a tracked file. The deploy commands use the configs that `npm run deploy:config` generates from it. Complete Get the code first, including `npm ci`, even if you skipped Local development: every command below uses the packages it installs.
+You run each step below yourself. Nothing in this repository deploys on its own. Each Worker is deployed with the Wrangler CLI, and every value that is not in the configuration files is stored as a Cloudflare secret. The values that are not secret but belong to your deployment (Worker names, the D1 database ID, the static site route and the operator details that the site shows) go in `operator.json`, a git-ignored file that you create in step 2, so you never edit a tracked file. The deploy commands use the configs that `npm run deploy:config` generates from it. Complete Get the code first, including `npm ci`, even if you skipped Local development: every command below uses the packages it installs.
 
 1. Sign in to Cloudflare from PowerShell. A browser window opens.
 
@@ -274,6 +274,15 @@ You run each step below yourself. Nothing in this repository deploys on its own.
    ```
 
 10. Set `siteRouteHost`, `siteZoneName` and `siteWorkerName` in `operator.json`: the host that serves the static site (for example `www.example.com`), the zone that contains that host (for example `example.com`), and the static site Worker name (for example `shop-prospect-diagnosis-site`). Then build and deploy the static site. The build copies `site/` into `dist/site-public/shop-prospect-diagnosis/` and puts `_headers` at the root of `dist/site-public`. The deploy uses the generated `wrangler.site.deploy.toml`, with the routes `<siteRouteHost>/shop-prospect-diagnosis/*` and `<siteRouteHost>/shop-prospect-diagnosis` on that zone. It needs no environment variable.
+
+   The pages also name the operator. Set these four values in `operator.json` as well. The build puts them into every page in place of the placeholders in `site/`, and `npm run deploy:site` does not build without them:
+
+   - `siteOperatorName`: the operator's name as the site shows it, for example `Example Operator`. Do not use the characters `<`, `>`, `"`, `'` or `&`.
+   - `siteContactEmail`: the contact address, for example `contact@example.com`.
+   - `siteOperatorUrl`: the operator's web site, an https address without a trailing slash, for example `https://example.com`.
+   - `siteSourceUrl`: the source code of this app, an https address without a trailing slash. For a fork, use the fork's address, for example `https://github.com/example/shop-prospect-diagnosis`.
+
+   A missing or invalid value stops `npm run deploy:site` with `OPERATOR_VALUE_MISSING` or `OPERATOR_VALUE_INVALID` and names the key. The build checks the same values again and stops with `SITE_IDENTITY_OPERATOR_MISSING`, `SITE_IDENTITY_VALUE_MISSING` or `SITE_IDENTITY_VALUE_INVALID` if one is absent or wrong. The development build (`npm run dev:site`, the end-to-end server and `npm run build`) uses the placeholder values in `config/site-identity.dev.json` instead, and `npm run deploy:site` never does.
 
     ```powershell
     npm run deploy:site
