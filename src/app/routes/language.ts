@@ -5,6 +5,7 @@ import { resolveAnalyticsToken } from '../env';
 import { isLocale, type Locale, languageCookie, SUPPORTED_LOCALES } from '../i18n/locale';
 import { type Shell, htmlDocument } from '../views/render';
 import { StatusPage } from '../views/status';
+import { stopPageReturnPath } from './opt-out';
 import { languageReturnPath } from './shared';
 
 export type LanguageRouteOptions = {
@@ -25,7 +26,11 @@ export function createLanguageRoutes(options: LanguageRouteOptions = {}): Hono<A
     const requested = typeof form.lang === 'string' ? form.lang : undefined;
     if (!isLocale(requested, supported)) return refusal(c, 400, 'badRequest');
 
-    const next = languageReturnPath(typeof form.next === 'string' ? form.next : undefined);
+    // The stop page sends its token in a field of its own; it is kept only when it is well-formed (issue #186).
+    const next = stopPageReturnPath(
+      languageReturnPath(typeof form.next === 'string' ? form.next : undefined),
+      typeof form.token === 'string' ? form.token : undefined,
+    );
     c.header('Set-Cookie', languageCookie(requested), { append: true });
     // The return path can carry the stop-page token (issue #186), so the redirect is not cached.
     c.header('Cache-Control', 'no-store');

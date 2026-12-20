@@ -165,26 +165,43 @@ afterEach(() => {
 // Language switch on the public stop page (issue #186). The switch returns to the same page with its token, so the stop
 // form keeps working after a language change. The done page has no token and offers no switch.
 describe('language switch on the stop page (issue #186)', () => {
-  it('returns a language change to the same stop page, with its token, in a hidden next field', async () => {
+  // The language form is the only form on the page that posts to /language.
+  const languageFormOf = (html: string): string => {
+    const start = html.indexOf('action="/language"');
+    return start === -1 ? '' : html.slice(start, html.indexOf('</form>', start));
+  };
+
+  it('posts the language change with the token in its own field, back to the bare stop page', async () => {
     await seedLead('Engaged');
     const html = await (await request('GET', `/opt-out?token=${TOKEN}`, baseEnv())).text();
+    const form = languageFormOf(html);
     expect(html).toMatch(/<form[^>]*method="post"[^>]*action="\/language"/);
-    expect(html).toMatch(new RegExp(`name="next" value="/opt-out\\?token=${TOKEN}"`));
-    expect(html).toContain('name="lang" value="ja"');
+    expect(form).toContain('name="next" value="/opt-out"');
+    expect(form).toContain(`name="token" value="${TOKEN}"`);
+    expect(form).toContain('name="lang" value="ja"');
   });
 
-  it('returns to the bare stop page when the token is missing or malformed', async () => {
-    const html = await (await request('GET', '/opt-out', baseEnv())).text();
-    expect(html).toMatch(/name="next" value="\/opt-out"/);
-    const malformed = await (await request('GET', '/opt-out?token=x%3Dy', baseEnv())).text();
-    expect(malformed).toMatch(/name="next" value="\/opt-out"/);
+  it('keeps the same language form for a missing or malformed token', async () => {
+    const missing = languageFormOf(await (await request('GET', '/opt-out', baseEnv())).text());
+    const malformed = languageFormOf(await (await request('GET', '/opt-out?token=x%3Dy', baseEnv())).text());
+    expect(missing).toContain('name="next" value="/opt-out"');
+    expect(malformed).toContain('name="next" value="/opt-out"');
   });
 
   it('keeps the language switch on the form shown again after a failed check', async () => {
     await seedLead('Engaged');
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ success: false }), { status: 200 }));
     const res = await request('POST', '/opt-out', baseEnv(), { token: TOKEN, 'cf-turnstile-response': 'bad' });
-    expect(await res.text()).toMatch(new RegExp(`name="next" value="/opt-out\\?token=${TOKEN}"`));
+    expect(languageFormOf(await res.text())).toContain(`name="token" value="${TOKEN}"`);
+  });
+
+  it('renders the same page for a valid and a malformed token, apart from the token echo and the nonce', async () => {
+    await seedLead('Engaged');
+    const normalise = (html: string): string =>
+      html.replace(/name="token" value="[^"]*"/g, 'name="token" value=""').replace(/nonce="[^"]*"/g, 'nonce=""');
+    const valid = normalise(await (await request('GET', `/opt-out?token=${TOKEN}`, baseEnv())).text());
+    const malformed = normalise(await (await request('GET', '/opt-out?token=short', baseEnv())).text());
+    expect(malformed).toBe(valid);
   });
 
   it('does not offer a language switch on the done page', async () => {

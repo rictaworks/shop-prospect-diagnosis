@@ -23,8 +23,8 @@ export type OptOutPageProps = {
   done: boolean;
   /** Origin of the static site (validated by resolveSiteBaseUrl). */
   siteBaseUrl: string;
-  /** Where a language change returns to: this page with its token (issue #186). Absent on the done page. */
-  languageNext?: string | undefined;
+  /** Shows the language switch. Absent on the done page, which has no token to return to (issue #186). */
+  showLanguageSwitch?: boolean | undefined;
 };
 
 // Pinned Font Awesome with its SRI hash, same as the app layout (src/app/views/layout.tsx).
@@ -98,12 +98,14 @@ const StopForm: FC<{ t: Translate; token: string; siteKey: string | undefined; v
 );
 
 // The language switch of the stop page. It posts to the same language route as the app, and returns to `next`.
-const LanguageSwitch: FC<{ t: Translate; locale: Locale; next: string }> = ({ t, locale, next }) => (
+// The token travels in its own field, as the stop form carries it; the page itself is the same for every token.
+const LanguageSwitch: FC<{ t: Translate; locale: Locale; token: string }> = ({ t, locale, token }) => (
   <form method="post" action="/language" class="language-switch" aria-labelledby="language-switch-label">
     <div id="language-switch-label" class="language-label">
       {t('language.label')}
     </div>
-    <input type="hidden" name="next" value={next} />
+    <input type="hidden" name="next" value="/opt-out" />
+    <input type="hidden" name="token" value={token} />
     {SUPPORTED_LOCALES.map((code) => (
       <button
         type="submit"
@@ -128,7 +130,7 @@ export const OptOutPage: FC<OptOutPageProps> = ({
   verificationFailed,
   done,
   siteBaseUrl,
-  languageNext,
+  showLanguageSwitch,
 }) => (
   <>
     {raw('<!DOCTYPE html>')}
@@ -172,7 +174,7 @@ export const OptOutPage: FC<OptOutPageProps> = ({
             </div>
           </main>
           <footer class="footer">
-            {languageNext === undefined ? null : <LanguageSwitch t={t} locale={locale} next={languageNext} />}
+            {showLanguageSwitch === true ? <LanguageSwitch t={t} locale={locale} token={token ?? ''} /> : null}
             {t('optOut.footer.questions')} <a href={`mailto:${t('optOut.footer.email')}`}>{t('optOut.footer.email')}</a>
             <nav aria-label={t('siteLinks.label')} class="footer-links">
               {SITE_LINKS.map((link) => (
