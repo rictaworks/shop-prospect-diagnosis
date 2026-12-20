@@ -44,6 +44,30 @@ async function boxOf(locator: Locator): Promise<Box> {
   return box;
 }
 
+/**
+ * Boxes of every element matching the selector, read in one browser task. Reading them one at a time lets a web font
+ * that finishes loading in between move some boxes and not others: the spec list grows by 27 px when the web fonts
+ * load (issue #187), which put one step box 27 px away from the other three.
+ */
+async function boxesOf(page: Page, selector: string): Promise<Box[]> {
+  return page.evaluate((query) => {
+    const g = globalThis as unknown as {
+      document: {
+        querySelectorAll(selectors: string): ArrayLike<{
+          getBoundingClientRect(): Box;
+          getClientRects(): ArrayLike<unknown>;
+        }>;
+      };
+    };
+    return Array.from(g.document.querySelectorAll(query), (element) => {
+      // Like boundingBox(), refuse an element that is not rendered (display: none gives an all-zero rect).
+      if (element.getClientRects().length === 0) throw new Error('element has no bounding box');
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    });
+  }, selector);
+}
+
 /** Width of the document and of the viewport, read in the browser (the test tsconfig has no DOM lib). */
 async function widths(page: Page): Promise<{ scroll: number; viewport: number }> {
   return page.evaluate(() => {
@@ -185,7 +209,7 @@ test.describe('desktop 1440 x 900', () => {
 
   test('the features show three per row', async ({ page }) => {
     await openProductPage(page);
-    const features = await Promise.all((await page.locator('.lp-grid-features > li').all()).map(boxOf));
+    const features = await boxesOf(page, '.lp-grid-features > li');
     expect(features).toHaveLength(6);
     expect(Math.abs((features[0] as Box).y - (features[2] as Box).y)).toBeLessThan(1);
     expect((features[3] as Box).y).toBeGreaterThan((features[0] as Box).y);
@@ -193,7 +217,7 @@ test.describe('desktop 1440 x 900', () => {
 
   test('the screenshots show two per row', async ({ page }) => {
     await openProductPage(page);
-    const shots = await Promise.all((await page.locator('figure.lp-shot').all()).map(boxOf));
+    const shots = await boxesOf(page, 'figure.lp-shot');
     expect(shots).toHaveLength(4);
     expect(Math.abs((shots[0] as Box).y - (shots[1] as Box).y)).toBeLessThan(1);
     expect((shots[2] as Box).y).toBeGreaterThan((shots[0] as Box).y);
@@ -201,14 +225,14 @@ test.describe('desktop 1440 x 900', () => {
 
   test('the four how-to steps share one row', async ({ page }) => {
     await openProductPage(page);
-    const steps = await Promise.all((await page.locator('.lp-grid-steps > li').all()).map(boxOf));
+    const steps = await boxesOf(page, '.lp-grid-steps > li');
     expect(steps).toHaveLength(4);
     for (const step of steps) expect(Math.abs(step.y - (steps[0] as Box).y)).toBeLessThan(1);
   });
 
   test('the three legal items share one row', async ({ page }) => {
     await openProductPage(page);
-    const items = await Promise.all((await page.locator('.lp-grid-legal > .lp-legal-item').all()).map(boxOf));
+    const items = await boxesOf(page, '.lp-grid-legal > .lp-legal-item');
     expect(items).toHaveLength(3);
     for (const item of items) expect(Math.abs(item.y - (items[0] as Box).y)).toBeLessThan(1);
   });
