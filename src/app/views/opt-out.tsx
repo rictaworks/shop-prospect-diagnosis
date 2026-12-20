@@ -5,7 +5,7 @@
 import type { FC } from 'hono/jsx';
 import { raw } from 'hono/html';
 import type { Translate } from '../i18n';
-import type { Locale } from '../i18n/locale';
+import { LOCALE_NAMES, type Locale, SUPPORTED_LOCALES } from '../i18n/locale';
 import { SITE_LINKS, siteHref } from '../site-links';
 
 export type OptOutPageProps = {
@@ -23,6 +23,8 @@ export type OptOutPageProps = {
   done: boolean;
   /** Origin of the static site (validated by resolveSiteBaseUrl). */
   siteBaseUrl: string;
+  /** Shows the language switch. Absent on the done page, which has no token to return to (issue #186). */
+  showLanguageSwitch?: boolean | undefined;
 };
 
 // Pinned Font Awesome with its SRI hash, same as the app layout (src/app/views/layout.tsx).
@@ -58,6 +60,10 @@ a:hover { color: #c25a0a; }
 .error { margin: 0; font-size: 14px; color: #8a1c1c; }
 .submit { min-height: 52px; border: 0; border-radius: 6px; background: #f47c20; color: #0a1628; font-family: inherit; font-weight: 700; font-size: 16px; cursor: pointer; }
 .footer { padding: 20px; text-align: center; font-size: 12px; color: #4a5b78; }
+.language-switch { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-bottom: 16px; }
+.language-label { width: 100%; font-size: 11px; color: #4a5b78; letter-spacing: .06em; }
+.language-button { min-height: 36px; padding: 6px 12px; border-radius: 6px; border: 1px solid #dde3ec; background: #fff; color: #0a1628; font: inherit; font-size: 13px; cursor: pointer; }
+.language-button[aria-current="true"] { background: #0a1628; color: #fff; }
 .footer-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 16px; margin-top: 8px; }
 @media (max-width: 720px) { .main { padding: 24px 12px; } .card { padding: 28px 20px; } }
 `;
@@ -91,6 +97,30 @@ const StopForm: FC<{ t: Translate; token: string; siteKey: string | undefined; v
   </>
 );
 
+// The language switch of the stop page. It posts to the same language route as the app, and returns to `next`.
+// The token travels in its own field, as the stop form carries it; the page itself is the same for every token.
+const LanguageSwitch: FC<{ t: Translate; locale: Locale; token: string }> = ({ t, locale, token }) => (
+  <form method="post" action="/language" class="language-switch" aria-labelledby="language-switch-label">
+    <div id="language-switch-label" class="language-label">
+      {t('language.label')}
+    </div>
+    <input type="hidden" name="next" value="/opt-out" />
+    <input type="hidden" name="token" value={token} />
+    {SUPPORTED_LOCALES.map((code) => (
+      <button
+        type="submit"
+        name="lang"
+        value={code}
+        class="language-button"
+        lang={code}
+        aria-current={code === locale ? 'true' : undefined}
+      >
+        {LOCALE_NAMES[code]}
+      </button>
+    ))}
+  </form>
+);
+
 export const OptOutPage: FC<OptOutPageProps> = ({
   t,
   locale,
@@ -100,6 +130,7 @@ export const OptOutPage: FC<OptOutPageProps> = ({
   verificationFailed,
   done,
   siteBaseUrl,
+  showLanguageSwitch,
 }) => (
   <>
     {raw('<!DOCTYPE html>')}
@@ -143,6 +174,7 @@ export const OptOutPage: FC<OptOutPageProps> = ({
             </div>
           </main>
           <footer class="footer">
+            {showLanguageSwitch === true ? <LanguageSwitch t={t} locale={locale} token={token ?? ''} /> : null}
             {t('optOut.footer.questions')} <a href={`mailto:${t('optOut.footer.email')}`}>{t('optOut.footer.email')}</a>
             <nav aria-label={t('siteLinks.label')} class="footer-links">
               {SITE_LINKS.map((link) => (

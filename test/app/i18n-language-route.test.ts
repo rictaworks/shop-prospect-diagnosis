@@ -121,6 +121,23 @@ describe('POST /language', () => {
     const response = await post({ lang: 'ja', next: '/workspaces' });
     expect(response.headers.get('vary')).toContain('Cookie');
   });
+
+  it('returns a stop-page language change to the stop page with its well-formed token, and is not cached (issue #186)', async () => {
+    const response = await post({ lang: 'ja', next: '/opt-out', token: 'abcdefghijklmnopqrstuv' });
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/opt-out?token=abcdefghijklmnopqrstuv');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('drops a malformed stop-page token from the return path (issue #186)', async () => {
+    const response = await post({ lang: 'ja', next: '/opt-out', token: 'x=y' });
+    expect(response.headers.get('location')).toBe('/opt-out');
+  });
+
+  it('ignores a token sent with any other return path (issue #186)', async () => {
+    const response = await post({ lang: 'ja', next: '/workspaces', token: 'abcdefghijklmnopqrstuv' });
+    expect(response.headers.get('location')).toBe('/workspaces');
+  });
 });
 
 describe('shellOf: where a language change returns to', () => {
