@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 // Shared helpers for the E2E specs (issue #24). Everything here drives the real screens through the browser.
 // Fake credentials and reply text used only to prove that they never come back in HTML or in the server logs.
 export const SENTINEL = {
-  geminiKey: 'AIzaSyE2eFakeKeyDoNotUse0123456789abcdef',
+  geminiKey: 'gemini-e2e-fake-key-do-not-use-0123456789',
   jevKey: 'jev-e2e-fake-key-do-not-use-0123456789',
   replyText: 'E2EREPLYTEXT-sentinel-please-send-the-details-to-me',
 } as const;

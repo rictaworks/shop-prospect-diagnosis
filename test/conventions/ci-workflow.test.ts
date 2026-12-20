@@ -24,11 +24,12 @@ function usesLines(file: string): string[] {
     .filter((line) => USES_VALUE.test(line));
 }
 
-// The three pins for ci.yml (verified with gh api), with how many uses lines each one covers.
+// The four pins for ci.yml (verified with gh api), with how many uses lines each one covers.
 const PINS: ReadonlyArray<readonly [string, number]> = [
-  ['actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0', 2],
+  ['actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0', 3],
   ['actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0', 2],
   ['actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2', 1],
+  ['gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9', 1],
 ];
 
 describe('CI workflow action pins (release gate D-1)', () => {
