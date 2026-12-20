@@ -162,6 +162,39 @@ afterEach(() => {
   db.close();
 });
 
+// Language switch on the public stop page (issue #186). The switch returns to the same page with its token, so the stop
+// form keeps working after a language change. The done page has no token and offers no switch.
+describe('language switch on the stop page (issue #186)', () => {
+  it('returns a language change to the same stop page, with its token, in a hidden next field', async () => {
+    await seedLead('Engaged');
+    const html = await (await request('GET', `/opt-out?token=${TOKEN}`, baseEnv())).text();
+    expect(html).toMatch(/<form[^>]*method="post"[^>]*action="\/language"/);
+    expect(html).toMatch(new RegExp(`name="next" value="/opt-out\\?token=${TOKEN}"`));
+    expect(html).toContain('name="lang" value="ja"');
+  });
+
+  it('returns to the bare stop page when the token is missing or malformed', async () => {
+    const html = await (await request('GET', '/opt-out', baseEnv())).text();
+    expect(html).toMatch(/name="next" value="\/opt-out"/);
+    const malformed = await (await request('GET', '/opt-out?token=x%3Dy', baseEnv())).text();
+    expect(malformed).toMatch(/name="next" value="\/opt-out"/);
+  });
+
+  it('keeps the language switch on the form shown again after a failed check', async () => {
+    await seedLead('Engaged');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ success: false }), { status: 200 }));
+    const res = await request('POST', '/opt-out', baseEnv(), { token: TOKEN, 'cf-turnstile-response': 'bad' });
+    expect(await res.text()).toMatch(new RegExp(`name="next" value="/opt-out\\?token=${TOKEN}"`));
+  });
+
+  it('does not offer a language switch on the done page', async () => {
+    await seedLead('Engaged');
+    passTurnstile();
+    const res = await request('POST', '/opt-out', baseEnv(), { token: TOKEN, 'cf-turnstile-response': 'turnstile-ok' });
+    expect(await res.text()).not.toMatch(/action="\/language"/);
+  });
+});
+
 describe('GET /opt-out (public page, no login)', () => {
   it('shows the stop page in Japanese when the lang cookie selects Japanese', async () => {
     await seedLead('Engaged');

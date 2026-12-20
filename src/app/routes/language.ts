@@ -27,6 +27,8 @@ export function createLanguageRoutes(options: LanguageRouteOptions = {}): Hono<A
 
     const next = languageReturnPath(typeof form.next === 'string' ? form.next : undefined);
     c.header('Set-Cookie', languageCookie(requested), { append: true });
+    // The return path can carry the stop-page token (issue #186), so the redirect is not cached.
+    c.header('Cache-Control', 'no-store');
     return c.redirect(next, 303);
   });
 

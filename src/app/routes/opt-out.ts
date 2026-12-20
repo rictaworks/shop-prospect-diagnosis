@@ -41,6 +41,16 @@ function nonEmpty(value: string | undefined): value is string {
   return value !== undefined && value !== '';
 }
 
+/**
+ * Where a language change on the stop page returns to: this page with its token, so the stop form still works after
+ * the change (issue #186). Without a well-formed token it returns to the bare page.
+ */
+function languageNextOf(token: string): string {
+  return isWellFormedOptOutToken(token, RULES)
+    ? `${OPT_OUT_PATH}?${new URLSearchParams({ token }).toString()}`
+    : OPT_OUT_PATH;
+}
+
 /** Site key for the widget. Missing in production is an explicit failure; development renders no widget. */
 function siteKeyOf(env: OptOutBindings, appEnv: string): string | undefined {
   if (nonEmpty(env.TURNSTILE_SITE_KEY)) return env.TURNSTILE_SITE_KEY;
@@ -84,6 +94,7 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
         nonce: c.get('secureHeadersNonce'),
         token,
         siteKey: siteKeyOf(c.env, c.get('appEnv')),
+        languageNext: languageNextOf(token),
         done: false,
         siteBaseUrl,
       }),
@@ -118,6 +129,7 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
             token,
             siteKey,
             verificationFailed: true,
+            languageNext: languageNextOf(token),
             done: false,
             siteBaseUrl,
           }),
