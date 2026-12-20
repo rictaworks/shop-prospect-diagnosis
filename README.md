@@ -2,7 +2,7 @@
 
 Diagnosis-based, non-intrusive prospecting support for local-store marketing services (MVP).
 
-Status: under development. Current version is 01.02.00. Nothing is deployed by this repository itself. The sections below list only what is implemented. The production steps are ones you run yourself.
+Status: released. Current version is 01.02.00. Nothing is deployed by this repository itself. The sections below list only what is implemented. The production steps are ones you run yourself.
 
 This guide covers installation, local development on Windows (PowerShell), and production deployment to Cloudflare. Every command is written for PowerShell. Where bash differs, the bash command follows directly.
 
@@ -124,6 +124,10 @@ npm run screenshots
 ```
 
 The script starts the app on `http://localhost:18797` as the development Owner, using its own local database under `.wrangler/screenshots` and the fictional sample in `scripts/screenshot-seed.sql`. It writes `dashboard.png`, `lead-detail.png`, `draft-check.png` and `weekly-report.png` to `site/assets/screens/`, overwriting the existing files. It needs no keys, no environment variables and no network access. Requests to other hosts are blocked, so icons and web fonts do not appear in the images. The dashboard shows a fixed sample day instead of the run day. Stop anything already using port 18797 before running it.
+
+### Development-only scripts
+
+`scripts/i18n-factcheck.mjs` checks the translations with OpenAI. It reads `OPENAI_API_KEY` from the environment only, and it never prints the key or writes it to a file. `scripts/i18n-factcheck-fix.mjs` reads `GEMINI_API_KEY` in the same way. The application does not use `OPENAI_API_KEY`, and the production steps below do not set it.
 
 ## Production deployment
 
