@@ -15,6 +15,7 @@ import { D1OptOutNotifier } from '../adapters/d1/opt-out-notifier';
 import { D1WorkspaceRepository } from '../adapters/d1/workspaces';
 import { type TurnstileVerifyInput, verifyTurnstile } from '../adapters/turnstile';
 import type { AppEnvironment, Bindings } from '../env';
+import { resolveContactEmail } from '../contact-email';
 import { formatJst } from '../logger';
 import { resolveSiteBaseUrl } from '../site-links';
 import { type OptOutPageProps, OptOutPage } from '../views/opt-out';
@@ -72,6 +73,7 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
     const t = c.get('t');
     // Resolved first: a missing or invalid SITE_BASE_URL is an explicit error before anything is written.
     const siteBaseUrl = resolveSiteBaseUrl(c.env.SITE_BASE_URL, c.get('appEnv'));
+    const contactEmail = resolveContactEmail(c.env.CONTACT_EMAIL, c.get('appEnv'));
     const token = c.req.query('token') ?? '';
     const db = c.env.DB as unknown as D1Like;
     if (isWellFormedOptOutToken(token, RULES)) {
@@ -97,6 +99,7 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
         showLanguageSwitch: true,
         done: false,
         siteBaseUrl,
+        contactEmail,
       }),
     );
   });
@@ -108,6 +111,7 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
     const response = typeof body['cf-turnstile-response'] === 'string' ? body['cf-turnstile-response'] : '';
     const appEnv = c.get('appEnv');
     const siteBaseUrl = resolveSiteBaseUrl(c.env.SITE_BASE_URL, appEnv);
+    const contactEmail = resolveContactEmail(c.env.CONTACT_EMAIL, appEnv);
     const siteKey = siteKeyOf(c.env, appEnv);
     const log = c.get('log');
 
@@ -132,6 +136,7 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
             showLanguageSwitch: true,
             done: false,
             siteBaseUrl,
+            contactEmail,
           }),
           403,
         );
@@ -156,7 +161,15 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
 
     // Same response for every case above, so the reply never reveals whether a token exists.
     return c.html(
-      renderPage({ t, locale: c.get('locale'), nonce: c.get('secureHeadersNonce'), siteKey, done: true, siteBaseUrl }),
+      renderPage({
+        t,
+        locale: c.get('locale'),
+        nonce: c.get('secureHeadersNonce'),
+        siteKey,
+        done: true,
+        siteBaseUrl,
+        contactEmail,
+      }),
     );
   });
 

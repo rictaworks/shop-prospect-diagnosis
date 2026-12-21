@@ -26,7 +26,15 @@ async function renderLayout(props: {
 
 describe('Stop-contact page: document language', () => {
   it('sets the html lang attribute to the page locale', () => {
-    const html = String(OptOutPage({ t, locale: 'ja', done: true, siteBaseUrl: 'https://site.example.test' }));
+    const html = String(
+      OptOutPage({
+        t,
+        locale: 'ja',
+        done: true,
+        siteBaseUrl: 'https://site.example.test',
+        contactEmail: 'contact@example.com',
+      }),
+    );
     expect(html).toContain('<html lang="ja">');
   });
 });

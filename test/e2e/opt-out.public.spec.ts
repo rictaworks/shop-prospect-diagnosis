@@ -9,6 +9,7 @@ import {
   test,
   WORKSPACE_PATH,
 } from './support';
+import { identity } from './site-identity';
 
 // Public stop page (requirements 10, 14.3). The Rep server (port 18789) serves the page. The Owner server
 // shares the database, so the Owner's dashboard is read through a second browser context.
@@ -46,7 +47,7 @@ test('the stop page is a bare public page: heading, one button, no name, contact
   await expect(page.getByRole('button', { name: 'Stop contact' })).toBeVisible();
   await expect(page.locator('input:not([type=hidden]), textarea, select')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Dashboard' })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'info@rictaworks.jp' })).toBeVisible();
+  await expect(page.getByRole('link', { name: identity.contactEmail })).toBeVisible();
 });
 
 test('an unknown or malformed token renders exactly the same page as a valid one', async ({ page, request, global }) => {

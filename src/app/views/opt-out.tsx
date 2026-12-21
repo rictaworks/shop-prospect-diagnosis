@@ -23,6 +23,8 @@ export type OptOutPageProps = {
   done: boolean;
   /** Origin of the static site (validated by resolveSiteBaseUrl). */
   siteBaseUrl: string;
+  /** Contact address in the footer (validated by resolveContactEmail, issue #198). */
+  contactEmail: string;
   /** Shows the language switch. Absent on the done page, which has no token to return to (issue #186). */
   showLanguageSwitch?: boolean | undefined;
 };
@@ -130,6 +132,7 @@ export const OptOutPage: FC<OptOutPageProps> = ({
   verificationFailed,
   done,
   siteBaseUrl,
+  contactEmail,
   showLanguageSwitch,
 }) => (
   <>
@@ -175,7 +178,7 @@ export const OptOutPage: FC<OptOutPageProps> = ({
           </main>
           <footer class="footer">
             {showLanguageSwitch === true ? <LanguageSwitch t={t} locale={locale} token={token ?? ''} /> : null}
-            {t('optOut.footer.questions')} <a href={`mailto:${t('optOut.footer.email')}`}>{t('optOut.footer.email')}</a>
+            {t('optOut.footer.questions')} <a href={`mailto:${contactEmail}`}>{contactEmail}</a>
             <nav aria-label={t('siteLinks.label')} class="footer-links">
               {SITE_LINKS.map((link) => (
                 <a href={siteHref(siteBaseUrl, link.path)}>{t(link.labelKey)}</a>

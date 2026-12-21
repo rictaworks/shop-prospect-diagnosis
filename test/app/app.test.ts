@@ -168,7 +168,12 @@ describe('App Worker: failure code of an unhandled error (11.1)', () => {
     const res = await app.request(
       '/opt-out',
       { method: 'POST', body: new URLSearchParams({ token: '', 'cf-turnstile-response': '' }) },
-      { APP_ENV: 'production', TURNSTILE_SITE_KEY: 'site-key', SITE_BASE_URL: 'https://site.example.test' },
+      {
+        APP_ENV: 'production',
+        TURNSTILE_SITE_KEY: 'site-key',
+        SITE_BASE_URL: 'https://site.example.test',
+        CONTACT_EMAIL: 'ops@example.test',
+      },
     );
     expect(res.status).toBe(500);
     const entry = JSON.parse(err[0] ?? '{}') as Record<string, unknown>;

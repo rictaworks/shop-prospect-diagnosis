@@ -134,6 +134,7 @@ describe('README deployment guide (issue #117)', () => {
         'CF_ACCESS_TEAM_DOMAIN',
         'CF_ACCOUNT_ID',
         'CF_OBSERVABILITY_API_TOKEN',
+        'CONTACT_EMAIL',
         'DB',
         'DEV_AUTH_AS',
         'GOOGLE_CLIENT_ID',

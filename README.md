@@ -171,8 +171,9 @@ You run each step below yourself. Nothing in this repository deploys on its own.
    - `d1DatabaseId`: the `database_id` that the create command printed.
    - `appWorkerName`: `shop-prospect-diagnosis`. The admin `/incidents` page reads this name from `config/admin.json`, so keep this value.
    - `adminWorkerName`: the admin Worker name, for example `shop-prospect-diagnosis-admin`.
+   - `siteContactEmail`: the contact address shown on the stop page of the app, for example `contact@example.com`. The app needs it for its deploy config.
 
-   Leave the three `site` keys empty until step 10. Then generate the deploy configs:
+   Leave the other `site` keys (`siteRouteHost`, `siteZoneName`, `siteWorkerName`, `siteOperatorName`, `siteOperatorUrl`, `siteSourceUrl`) empty until step 10. Then generate the deploy configs:
 
    ```powershell
    npm run deploy:config
@@ -218,6 +219,7 @@ You run each step below yourself. Nothing in this repository deploys on its own.
    | `TURNSTILE_SECRET_KEY` | app | Secret key from step 7 | Yes |
    | `APP_BASE_URL` | app | Origin of the app, `https://app.example.com`, no path. Used for the stop-page link in drafts | Yes |
    | `SITE_BASE_URL` | app | URL of the product page on the static site, e.g. `https://www.example.com/shop-prospect-diagnosis`. A path is allowed; a trailing slash is optional; no query, fragment or credentials. Used by the footer and sidebar links | Yes |
+   | `CONTACT_EMAIL` | app | Not a secret, and not set with `wrangler secret put`. The contact address on the stop page, written into `wrangler.deploy.toml` from `siteContactEmail` in `operator.json` (step 2). Missing or invalid in production: the stop page answers 500 and names the code | Yes |
    | `WEB_ANALYTICS_TOKEN` | app | Cloudflare Web Analytics token: 32 lowercase hexadecimal characters. Any other value is ignored and no snippet is added | No |
    | `CF_ACCESS_TEAM_DOMAIN` | admin | Team domain from step 8 with the scheme, `https://<team-name>.cloudflareaccess.com` | Yes |
    | `CF_ACCESS_AUD` | admin | Application Audience (AUD) tag from step 8 | Yes |
@@ -278,7 +280,7 @@ You run each step below yourself. Nothing in this repository deploys on its own.
    The pages also name the operator. Set these four values in `operator.json` as well. The build puts them into every page in place of the placeholders in `site/`, and `npm run deploy:site` does not build without them:
 
    - `siteOperatorName`: the operator's name as the site shows it, for example `Example Operator`. Do not use the characters `<`, `>`, `"`, `'` or `&`.
-   - `siteContactEmail`: the contact address, for example `contact@example.com`.
+   - `siteContactEmail`: the contact address, for example `contact@example.com`. It is the same value as in step 2, which the app uses.
    - `siteOperatorUrl`: the operator's web site, an https address without a trailing slash, for example `https://example.com`.
    - `siteSourceUrl`: the source code of this app, an https address without a trailing slash. For a fork, use the fork's address, for example `https://github.com/example/shop-prospect-diagnosis`.
 

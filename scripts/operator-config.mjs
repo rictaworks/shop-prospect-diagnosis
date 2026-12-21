@@ -31,7 +31,7 @@ const TARGETS = Object.freeze({
   app: Object.freeze({
     template: 'wrangler.toml',
     output: 'wrangler.deploy.toml',
-    keys: Object.freeze(['appWorkerName', 'd1DatabaseId']),
+    keys: Object.freeze(['appWorkerName', 'd1DatabaseId', 'siteContactEmail']),
   }),
   admin: Object.freeze({
     template: 'wrangler.admin.toml',
@@ -235,6 +235,12 @@ function renderConfig(targetName, target, operator) {
     assertAnchor(target.template, lines, /^database_name\s*=/, 'database_name line');
     const at = lines.findIndex((line) => /^database_name\s*=/.test(line));
     lines.splice(at + 1, 0, `database_id = "${operator.d1DatabaseId}"`);
+    if (targetName === 'app') {
+      // The contact address of the stop page (issue #198) is a plain variable, not a secret.
+      assertAnchor(target.template, lines, /^APP_ENV\s*=/, 'APP_ENV line in [vars]');
+      const vars = lines.findIndex((line) => /^APP_ENV\s*=/.test(line));
+      lines.splice(vars + 1, 0, `CONTACT_EMAIL = "${operator.siteContactEmail}"`);
+    }
   }
 
   const nameKey = targetName === 'app' ? 'appWorkerName' : targetName === 'admin' ? 'adminWorkerName' : 'siteWorkerName';

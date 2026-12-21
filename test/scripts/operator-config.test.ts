@@ -28,7 +28,7 @@ const FIXTURE = {
 const OTHER_DATABASE_ID = '99999999-8888-4777-8666-555555555555';
 
 const TARGET_KEYS: Readonly<Record<string, readonly string[]>> = {
-  app: ['appWorkerName', 'd1DatabaseId'],
+  app: ['appWorkerName', 'd1DatabaseId', 'siteContactEmail'],
   admin: ['adminWorkerName', 'd1DatabaseId', 'appWorkerName'],
   site: [
     'siteWorkerName',
@@ -98,6 +98,7 @@ describe('scripts/operator-config.mjs (issue #162)', () => {
     expect(rawOf(out)).toEqual({
       ...template,
       name: FIXTURE.appWorkerName,
+      vars: { ...(template.vars as Record<string, string>), CONTACT_EMAIL: FIXTURE.siteContactEmail },
       d1_databases: [{ ...binding, database_id: FIXTURE.d1DatabaseId }],
     });
   });
@@ -218,6 +219,7 @@ describe('scripts/operator-config.mjs (issue #162)', () => {
   // O6
   it.each([
     ['app', { d1DatabaseId: 'not-a-uuid' }, 'd1DatabaseId'],
+    ['app', { siteContactEmail: 'not-an-address' }, 'siteContactEmail'],
     ['admin', { adminWorkerName: 'Acme_Admin' }, 'adminWorkerName'],
     ['site', { siteRouteHost: 'www.example.org' }, 'siteRouteHost'],
     ['site', { siteRouteHost: 'badexample.com' }, 'siteRouteHost'],
@@ -396,11 +398,29 @@ describe('scripts/operator-config.mjs site identity keys (issue #192)', () => {
     expect(result.stderr).toContain('siteSourceUrl');
   });
 
-  it('app and admin do not need the identity keys', () => {
+  it('admin does not need the identity keys', () => {
     const dir = workDir();
     writeOperator(dir, fixtureWith(Object.fromEntries(IDENTITY_KEYS.map((key) => [key, undefined]))));
-    expect(run(dir, ['app']).status).toBe(0);
     expect(run(dir, ['admin']).status).toBe(0);
+  });
+
+  it('app needs the contact address (issue #198): a missing siteContactEmail stops app with OPERATOR_VALUE_MISSING and writes nothing', () => {
+    const dir = workDir();
+    writeOperator(dir, fixtureWith({ siteContactEmail: undefined }));
+    const result = run(dir, ['app']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('OPERATOR_VALUE_MISSING');
+    expect(result.stderr).toContain('siteContactEmail');
+    expect(existsSync(join(dir, OUTPUT.app ?? ''))).toBe(false);
+  });
+
+  it('app does not need the other identity keys (issue #198)', () => {
+    const dir = workDir();
+    writeOperator(
+      dir,
+      fixtureWith({ siteOperatorName: undefined, siteOperatorUrl: undefined, siteSourceUrl: undefined }),
+    );
+    expect(run(dir, ['app']).status).toBe(0);
   });
 
   it('the example file lists the identity keys with empty values', () => {

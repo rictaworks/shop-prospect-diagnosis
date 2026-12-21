@@ -18,6 +18,9 @@ export type Bindings = {
   // Public origin of the static site (https://...), the base of the footer links to it. Required in production;
   // in development it may be left out and config/site.json devBaseUrl is used.
   SITE_BASE_URL?: string;
+  // Contact address shown on the stop page (issue #198). Required in production; written into wrangler.deploy.toml from
+  // siteContactEmail in operator.json. In development it may be left out and config/site-identity.dev.json is used.
+  CONTACT_EMAIL?: string;
 };
 
 // displayNameKey is an i18n key and is set only for the fixed development users.

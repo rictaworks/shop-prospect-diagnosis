@@ -118,6 +118,7 @@ function baseEnv(overrides: Env = {}): Env {
     DB: d1Over(db),
     APP_ENV: 'production',
     SITE_BASE_URL: 'https://site.example.test',
+    CONTACT_EMAIL: 'ops@example.test',
     TURNSTILE_SITE_KEY: SITE_KEY,
     TURNSTILE_SECRET_KEY: SECRET_KEY,
     ...overrides,
@@ -509,6 +510,7 @@ describe('App Worker mounts the opt-out route with the real D1 adapters (10)', (
       DB: d1Over(db),
       APP_ENV: 'production',
       SITE_BASE_URL: 'https://site.example.test',
+      CONTACT_EMAIL: 'ops@example.test',
       TURNSTILE_SITE_KEY: SITE_KEY,
     } as never;
     const page = await worker.fetch(
