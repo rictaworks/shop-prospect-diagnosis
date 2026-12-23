@@ -320,7 +320,7 @@ git tag --list
 
 `git describe --tags` prints the release tag you have checked out. `git tag --list` prints every release tag. The tags have fixed two-digit fields, so the last line is the newest release.
 
-To update, check out the newer tag (replace `<tag>`, including the angle brackets, with its name), then run the commands below. The migration and the Worker deploys are needed only when their files changed, but running them is always safe.
+To update, check out the newer tag (replace `<tag>`, including the angle brackets, with its name), then run the commands below. If you deployed 01.02.00, first add the values listed in "Upgrading from 01.02.00 to 01.03.00" (further down this section) to `operator.json`; otherwise `npm run deploy:config` stops with `OPERATOR_VALUE_MISSING`. The migration and the Worker deploys are needed only when their files changed, but running them is always safe.
 
 ```powershell
 git checkout <tag>
