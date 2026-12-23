@@ -2,7 +2,7 @@
 
 Diagnosis-based, non-intrusive prospecting support for local-store marketing services (MVP).
 
-Status: released. Current version is 01.02.00. Nothing is deployed by this repository itself. The sections below list only what is implemented. The production steps are ones you run yourself.
+Status: released. Current version is 01.03.00. Nothing is deployed by this repository itself. The sections below list only what is implemented. The production steps are ones you run yourself.
 
 This guide covers installation, local development on Windows (PowerShell), and production deployment to Cloudflare. Every command is written for PowerShell. Where bash differs, the bash command follows directly.
 
@@ -219,7 +219,7 @@ You run each step below yourself. Nothing in this repository deploys on its own.
    | `TURNSTILE_SECRET_KEY` | app | Secret key from step 7 | Yes |
    | `APP_BASE_URL` | app | Origin of the app, `https://app.example.com`, no path. Used for the stop-page link in drafts | Yes |
    | `SITE_BASE_URL` | app | URL of the product page on the static site, e.g. `https://www.example.com/shop-prospect-diagnosis`. A path is allowed; a trailing slash is optional; no query, fragment or credentials. Used by the footer and sidebar links | Yes |
-   | `CONTACT_EMAIL` | app | Not a secret, and not set with `wrangler secret put`. The contact address on the stop page, written into `wrangler.deploy.toml` from `siteContactEmail` in `operator.json` (step 2). Missing or invalid in production: the stop page answers 500 and names the code | Yes |
+   | `CONTACT_EMAIL` | app | Not a secret, and not set with `wrangler secret put`. The contact address on the stop page, written into `wrangler.deploy.toml` from `siteContactEmail` in `operator.json` (step 2). Missing or invalid in production: the stop request still works, and the stop page shows no contact address and logs `CONTACT_EMAIL_MISSING` or `CONTACT_EMAIL_INVALID` | Yes |
    | `WEB_ANALYTICS_TOKEN` | app | Cloudflare Web Analytics token: 32 lowercase hexadecimal characters. Any other value is ignored and no snippet is added | No |
    | `CF_ACCESS_TEAM_DOMAIN` | admin | Team domain from step 8 with the scheme, `https://<team-name>.cloudflareaccess.com` | Yes |
    | `CF_ACCESS_AUD` | admin | Application Audience (AUD) tag from step 8 | Yes |
@@ -346,6 +346,15 @@ npm run deploy:site
 - To set a new value, run `npx wrangler secret put NAME -c wrangler.deploy.toml` again (for an admin name, use `-c wrangler.admin.deploy.toml`).
 - If the app origin changes, update `APP_BASE_URL`, the Google redirect URI and the Turnstile hostname, then deploy again.
 - If the product page URL changes, update `SITE_BASE_URL`.
+
+### Upgrading from 01.02.00 to 01.03.00
+
+If you deployed 01.02.00, these operator values are new in 01.03.00. Add them to `operator.json` before the commands below. A value that is missing or in the wrong format stops the generator with `OPERATOR_VALUE_MISSING` or `OPERATOR_VALUE_INVALID` and names the key:
+
+- `siteContactEmail` (step 2): the contact address on the stop page and on the static pages. `npm run deploy:config`, `npm run deploy:app` and `npm run deploy:site` need it.
+- `siteOperatorName`, `siteOperatorUrl` and `siteSourceUrl` (step 10): the operator details on the static pages. `npm run deploy:site` needs them, so fill them in if you deploy the static pages yourself.
+
+Then run `npm run deploy:config`, `npm run deploy:app` and `npm run deploy:admin`, and `npm run deploy:site` if you deploy the static pages. The update needs no new secret. The stop page reads `CONTACT_EMAIL` from the generated `wrangler.deploy.toml`. If the stop page shows no contact address, check the log for `CONTACT_EMAIL_MISSING` or `CONTACT_EMAIL_INVALID`, correct `siteContactEmail` in `operator.json`, and run `npm run deploy:config` and `npm run deploy:app` again.
 
 ## Pages
 

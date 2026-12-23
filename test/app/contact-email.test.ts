@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import identity from '../../config/site-identity.dev.json';
-import { ContactEmailError, resolveContactEmail } from '../../src/app/contact-email';
+import { ContactEmailError, footerContactEmail, resolveContactEmail } from '../../src/app/contact-email';
 import worker from '../../src/app/index';
 import { CONTACT_EMAIL, createTestDb, testEnv } from './auth/harness';
 
@@ -64,6 +64,24 @@ describe('resolveContactEmail (issue #198)', () => {
   });
 });
 
+describe('footerContactEmail: the footer never stops a stop request (issue #200)', () => {
+  it('returns the address when it is valid', () => {
+    expect(footerContactEmail('help@acme.example.org', 'production')).toEqual({ email: 'help@acme.example.org' });
+  });
+
+  it('returns the code, and does not throw, when the address is missing in production', () => {
+    expect(footerContactEmail(undefined, 'production')).toEqual({ code: 'CONTACT_EMAIL_MISSING' });
+  });
+
+  it('returns the code, and does not throw, when the address is invalid', () => {
+    expect(footerContactEmail('not-an-address', 'production')).toEqual({ code: 'CONTACT_EMAIL_INVALID' });
+  });
+
+  it('returns the development identity in development when unset', () => {
+    expect(footerContactEmail(undefined, 'development')).toEqual({ email: identity.contactEmail });
+  });
+});
+
 describe('stop page contact address (issue #198)', () => {
   it('production: the footer links the address from CONTACT_EMAIL and no fixed address remains', async () => {
     const res = await request('/opt-out?token=x', testEnv(createTestDb(), { CONTACT_EMAIL: 'help@acme.example.org' }));
@@ -81,21 +99,34 @@ describe('stop page contact address (issue #198)', () => {
     expect(await res.text()).toContain(`href="mailto:${identity.contactEmail}"`);
   });
 
-  it('production: a missing CONTACT_EMAIL is an explicit 500 with its code and no footer address', async () => {
+  it('production: a missing CONTACT_EMAIL leaves the stop page working, with no contact address and an error code in the log (issue #200)', async () => {
     const lines = captureLogs();
     const { CONTACT_EMAIL: _omitted, ...rest } = testEnv(createTestDb());
     const res = await request('/opt-out?token=x', rest);
-    expect(res.status).toBe(500);
-    expect(await res.text()).not.toContain('mailto:');
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('name="token"');
+    expect(html).not.toContain('mailto:');
+    expect(lines.join('\n')).toContain('opt_out.contact_email_unavailable');
     expect(lines.join('\n')).toContain('CONTACT_EMAIL_MISSING');
   });
 
-  it('production: an invalid CONTACT_EMAIL is an explicit 500 (no fallback to another address)', async () => {
+  it('production: an invalid CONTACT_EMAIL leaves the stop page working, with no address and an error code in the log (issue #200)', async () => {
     const lines = captureLogs();
     const res = await request('/opt-out?token=x', testEnv(createTestDb(), { CONTACT_EMAIL: 'not-an-address' }));
-    expect(res.status).toBe(500);
-    expect(await res.text()).not.toContain('info@rictaworks.jp');
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).not.toContain('mailto:');
+    expect(html).not.toContain('not-an-address');
     expect(lines.join('\n')).toContain('CONTACT_EMAIL_INVALID');
+  });
+
+  it('accepts an address of exactly 254 characters and refuses 255 (the limit is shared with the operator.json check)', () => {
+    const at254 = `${'a'.repeat(254 - '@example.org'.length)}@example.org`;
+    expect(at254.length).toBe(254);
+    expect(resolveContactEmail(at254, 'production')).toBe(at254);
+    const at255 = `${'a'.repeat(255 - '@example.org'.length)}@example.org`;
+    expect(codeOf(() => resolveContactEmail(at255, 'production'))).toBe('CONTACT_EMAIL_INVALID');
   });
 
   it('the harness default is a test address, not the operator identity', () => {

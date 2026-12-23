@@ -14,9 +14,9 @@ import { recordMetricEvent } from '../adapters/d1/metrics';
 import { D1OptOutNotifier } from '../adapters/d1/opt-out-notifier';
 import { D1WorkspaceRepository } from '../adapters/d1/workspaces';
 import { type TurnstileVerifyInput, verifyTurnstile } from '../adapters/turnstile';
-import type { AppEnvironment, Bindings } from '../env';
-import { resolveContactEmail } from '../contact-email';
-import { formatJst } from '../logger';
+import { footerContactEmail } from '../contact-email';
+import type { AppEnv, AppEnvironment, Bindings } from '../env';
+import { type Logger, formatJst } from '../logger';
 import { resolveSiteBaseUrl } from '../site-links';
 import { type OptOutPageProps, OptOutPage } from '../views/opt-out';
 
@@ -59,6 +59,17 @@ function siteKeyOf(env: OptOutBindings, appEnv: string): string | undefined {
   throw new Error('TURNSTILE_SITE_KEY_MISSING');
 }
 
+// The footer's contact address (issue #198). A missing or invalid value never stops a stop request (issue #200): the
+// footer then shows no address, and the error code goes to the log.
+function footerContactOf(env: Bindings, appEnv: AppEnv, log: Logger): string | undefined {
+  const result = footerContactEmail(env.CONTACT_EMAIL, appEnv);
+  if ('code' in result) {
+    log.error('opt_out.contact_email_unavailable', { code: result.code });
+    return undefined;
+  }
+  return result.email;
+}
+
 export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOutEnvironment> {
   const fetchImpl = options.fetch ?? fetch;
   const app = new Hono<OptOutEnvironment>();
@@ -73,7 +84,6 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
     const t = c.get('t');
     // Resolved first: a missing or invalid SITE_BASE_URL is an explicit error before anything is written.
     const siteBaseUrl = resolveSiteBaseUrl(c.env.SITE_BASE_URL, c.get('appEnv'));
-    const contactEmail = resolveContactEmail(c.env.CONTACT_EMAIL, c.get('appEnv'));
     const token = c.req.query('token') ?? '';
     const db = c.env.DB as unknown as D1Like;
     if (isWellFormedOptOutToken(token, RULES)) {
@@ -99,7 +109,7 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
         showLanguageSwitch: true,
         done: false,
         siteBaseUrl,
-        contactEmail,
+        contactEmail: footerContactOf(c.env, c.get('appEnv'), c.get('log')),
       }),
     );
   });
@@ -111,7 +121,6 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
     const response = typeof body['cf-turnstile-response'] === 'string' ? body['cf-turnstile-response'] : '';
     const appEnv = c.get('appEnv');
     const siteBaseUrl = resolveSiteBaseUrl(c.env.SITE_BASE_URL, appEnv);
-    const contactEmail = resolveContactEmail(c.env.CONTACT_EMAIL, appEnv);
     const siteKey = siteKeyOf(c.env, appEnv);
     const log = c.get('log');
 
@@ -136,7 +145,7 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
             showLanguageSwitch: true,
             done: false,
             siteBaseUrl,
-            contactEmail,
+            contactEmail: footerContactOf(c.env, appEnv, log),
           }),
           403,
         );
@@ -168,7 +177,7 @@ export function createOptOutRoutes(options: OptOutRouteOptions = {}): Hono<OptOu
         siteKey,
         done: true,
         siteBaseUrl,
-        contactEmail,
+        contactEmail: footerContactOf(c.env, appEnv, log),
       }),
     );
   });
