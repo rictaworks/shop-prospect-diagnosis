@@ -349,12 +349,18 @@ npm run deploy:site
 
 ### Upgrading from 01.02.00 to 01.03.00
 
-If you deployed 01.02.00, these operator values are new in 01.03.00. Add them to `operator.json` before the commands below. A value that is missing or in the wrong format stops the generator with `OPERATOR_VALUE_MISSING` or `OPERATOR_VALUE_INVALID` and names the key:
+Operators who deployed 01.02.00 must add these values to `operator.json` before running the commands: `siteContactEmail` (needed by `npm run deploy:config`, `npm run deploy:app` and `npm run deploy:site`), `siteOperatorName`, `siteOperatorUrl` and `siteSourceUrl` (needed by `npm run deploy:site`).
 
-- `siteContactEmail` (step 2): the contact address on the stop page and on the static pages. `npm run deploy:config`, `npm run deploy:app` and `npm run deploy:site` need it.
-- `siteOperatorName`, `siteOperatorUrl` and `siteSourceUrl` (step 10): the operator details on the static pages. `npm run deploy:site` needs them, so fill them in if you deploy the static pages yourself.
+A value that is missing or in the wrong format stops the generator with `OPERATOR_VALUE_MISSING` or `OPERATOR_VALUE_INVALID`, and the message names the key.
 
-Then run `npm run deploy:config`, `npm run deploy:app` and `npm run deploy:admin`, and `npm run deploy:site` if you deploy the static pages. The update needs no new secret. The stop page reads `CONTACT_EMAIL` from the generated `wrangler.deploy.toml`. If the stop page shows no contact address, check the log for `CONTACT_EMAIL_MISSING` or `CONTACT_EMAIL_INVALID`, correct `siteContactEmail` in `operator.json`, and run `npm run deploy:config` and `npm run deploy:app` again.
+1. Run `npm run deploy:config`.
+2. Run `npm run deploy:app`.
+3. Run `npm run deploy:admin`.
+4. Run `npm run deploy:site` only if the operator deploys the static pages.
+
+The update needs no new secret. `CONTACT_EMAIL` is read from the generated `wrangler.deploy.toml`, which the generator writes from `siteContactEmail`.
+
+If the stop page shows no contact address: check the Worker logs for `CONTACT_EMAIL_MISSING` or `CONTACT_EMAIL_INVALID`, correct `siteContactEmail` in `operator.json`, then run `npm run deploy:config` and `npm run deploy:app` again.
 
 ## Pages
 
