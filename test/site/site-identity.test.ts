@@ -43,6 +43,7 @@ function project(operator: Record<string, string> | 'none' = 'none'): string {
   cpSync(resolve(ROOT, 'scripts/build-site.mjs'), join(dir, 'scripts/build-site.mjs'));
   cpSync(resolve(ROOT, 'scripts/site-identity.mjs'), join(dir, 'scripts/site-identity.mjs'));
   cpSync(resolve(ROOT, 'config/site-identity.dev.json'), join(dir, 'config/site-identity.dev.json'));
+  cpSync(resolve(ROOT, 'config/contact-email.json'), join(dir, 'config/contact-email.json'));
   cpSync(resolve(ROOT, 'site'), join(dir, 'site'), { recursive: true });
   if (operator !== 'none') writeFileSync(join(dir, 'operator.json'), JSON.stringify(operator));
   return dir;

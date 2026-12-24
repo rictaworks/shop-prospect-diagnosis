@@ -290,6 +290,25 @@ describe('POST /opt-out (stop request)', () => {
     ]);
   });
 
+  it('stops the lead and shows the received page in production without CONTACT_EMAIL: the footer never blocks a stop (issue #200)', async () => {
+    await seedLead('Engaged');
+    passTurnstile();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await request('POST', '/opt-out', baseEnv({ CONTACT_EMAIL: undefined }), {
+      token: TOKEN,
+      'cf-turnstile-response': 'turnstile-ok',
+    });
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain(en['optOut.done.title']);
+    expect(html).not.toContain('mailto:');
+    expect(leadState()).toBe('Stopped');
+    expect(errors.mock.calls.map((call) => String(call[0])).join('\n')).toContain('CONTACT_EMAIL_MISSING');
+    expect(rows('SELECT workspace_id, store_url, source FROM opt_outs')).toEqual([
+      { workspace_id: 'ws-1', store_url: 'example-shop.jp/menu', source: 'opt_out_page' },
+    ]);
+  });
+
   it('stops the lead, writes the ledger by normalized URL, records the stop, and shows the received page', async () => {
     await seedLead('Engaged');
     passTurnstile();

@@ -10,8 +10,8 @@ compatibility_date = "2026-12-10"
 [vars]
 APP_ENV = "production"
 # CONTACT_EMAIL (the contact address on the stop page) is written from siteContactEmail in operator.json by
-# scripts/operator-config.mjs, so it is not set here. Missing or invalid in production: the stop page returns 500
-# (CONTACT_EMAIL_MISSING / CONTACT_EMAIL_INVALID).
+# scripts/operator-config.mjs, so it is not set here. Missing or invalid in production, the stop request still works: the
+# stop page shows no contact address and logs CONTACT_EMAIL_MISSING or CONTACT_EMAIL_INVALID.
 # SITE_BASE_URL (the product page URL on the static site: https origin plus optional path) is required in production and is set per deployment, not here.
 # Missing or invalid: pages that link to the static site return 500 (SITE_BASE_URL_MISSING / SITE_BASE_URL_INVALID). See README.md, Production deployment, step 9.
 

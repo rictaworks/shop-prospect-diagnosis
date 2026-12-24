@@ -220,6 +220,8 @@ describe('scripts/operator-config.mjs (issue #162)', () => {
   it.each([
     ['app', { d1DatabaseId: 'not-a-uuid' }, 'd1DatabaseId'],
     ['app', { siteContactEmail: 'not-an-address' }, 'siteContactEmail'],
+    ['app', { siteContactEmail: `${'a'.repeat(243)}@example.org` }, 'siteContactEmail'],
+    ['site', { siteContactEmail: `${'a'.repeat(243)}@example.org` }, 'siteContactEmail'],
     ['admin', { adminWorkerName: 'Acme_Admin' }, 'adminWorkerName'],
     ['site', { siteRouteHost: 'www.example.org' }, 'siteRouteHost'],
     ['site', { siteRouteHost: 'badexample.com' }, 'siteRouteHost'],
@@ -412,6 +414,12 @@ describe('scripts/operator-config.mjs site identity keys (issue #192)', () => {
     expect(result.stderr).toContain('OPERATOR_VALUE_MISSING');
     expect(result.stderr).toContain('siteContactEmail');
     expect(existsSync(join(dir, OUTPUT.app ?? ''))).toBe(false);
+  });
+
+  it('accepts a contact address of exactly 254 characters (issue #200)', () => {
+    const dir = workDir();
+    writeOperator(dir, fixtureWith({ siteContactEmail: `${'a'.repeat(242)}@example.org` }));
+    expect(run(dir, ['app']).status).toBe(0);
   });
 
   it('app does not need the other identity keys (issue #198)', () => {

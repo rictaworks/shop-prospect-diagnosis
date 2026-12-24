@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "shop-prospect-diagnosis JSON endpoints"
-  version: "01.02.00"
+  version: "01.03.00"
   description: "These are endpoints of the app Worker that answer JSON, called by the app's own pages. This is not a public token-based API. The admin Worker has no JSON endpoint. Authentication is the session cookie set by Google sign-in, and a request without a valid session is redirected (303) to `/login`. With `APP_ENV=development` every request is signed in as a fixed development user without a cookie. After the session check, every endpoint requires an `Origin` header equal to the request's own origin, otherwise it answers 403. Every response carries an `X-Request-Id` header. AI keys are the user's own, sent in request headers for one call, never stored, logged or returned."
   license:
     name: MIT

@@ -3,10 +3,10 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // Release audit F-1 (issue #174): every place that holds the version names the same release. docs/RELEASING.md: the
-// release number is MM.mm.dd, and package.json keeps the semver form of the same number (01.02.00 -> 1.2.0).
+// release number is MM.mm.dd, and package.json keeps the semver form of the same number (01.03.00 -> 1.3.0).
 const ROOT = resolve(__dirname, '../..');
-const RELEASE = '01.02.00';
-const SEMVER = '1.2.0';
+const RELEASE = '01.03.00';
+const SEMVER = '1.3.0';
 
 const read = (rel: string): string => readFileSync(resolve(ROOT, rel), 'utf8');
 

@@ -59,7 +59,7 @@ describe('README status and OPENAI_API_KEY note (issue #193)', () => {
     expect(status).toBeDefined();
     expect(status).not.toContain('under development');
     expect(status).toMatch(/^Status: released\b/);
-    expect(README).toContain('Current version is 01.02.00.');
+    expect(README).toContain('Current version is 01.03.00.');
   });
 
   it('says OPENAI_API_KEY is read only by the development fact-check script, not by the application', () => {
